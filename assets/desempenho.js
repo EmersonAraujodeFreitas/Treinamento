@@ -872,7 +872,7 @@ function render() {
     <label class="mini">Mês <select id="desMes">${meses.map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></label>
     ${cons ? `<label class="mini">Operação <select id="desOp">${['Admissão', 'Serviços'].map(o => `<option${o === est.opF ? ' selected' : ''}>${o}</option>`).join('')}</select></label>` : ''}
     <label class="mini">Supervisor <select id="desSup"><option value="">Todos</option>${sups.map(s => `<option${s === est.sup ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
-    <label class="mini">Consultor <input type="search" id="desBusca" placeholder="Nome ou matrícula" value="${esc(est.busca)}"></label>
+    <label class="mini mon-busca-l">Consultor <div class="auto mon-auto" id="desAuto">${G.ic('search', '')}<input id="desBusca" placeholder="Digite o nome, matrícula ou supervisor…" autocomplete="off" spellcheck="false" value="${esc(est.busca)}"><ul class="auto-lista" hidden></ul></div></label>
     <span class="dica">${ult ? `Última importação: ${esc(ult.arquivo)} · ${new Date(ult.em).toLocaleDateString('pt-BR')} · ${ult.casados} no BD${ult.naoAchados ? ` · ${ult.naoAchados} fora do BD` : ''}` : ''}</span>
   </div>
   ${(() => { if (!cons) return ''; const antigos = [...new Set(D.dados.filter(d => d.fonte === est.fonte && !d.op && opDaLinha(d) === est.opF).map(d => d.mes))].sort(); return antigos.length ? `<div class="aviso-fluxo db-aviso">${G.ic('alert', '')}<span><b>${antigos.length} mês(es) de ${esc(est.opF)} ainda com a importação antiga</b> (${antigos.map(mesTxt).join(', ')}): colunas e quartis podem aparecer errados. Clique em <b>Importar relatório</b>, escolha <b>${esc(est.opF)}</b> e envie esses arquivos de novo (pode selecionar todos de uma vez).</span></div>` : ''; })()}
@@ -897,12 +897,36 @@ function render() {
   if (!fontes.length) return;
   if (b('desFonte')) b('desFonte').onchange = e => { est.fonte = e.target.value; est.mes = ''; est.grupo = 'Dashboard'; render(); };
   b('desMes').onchange = e => { est.mes = e.target.value; render(); };
-  b('desSup').onchange = e => { est.sup = e.target.value; render(); };
+  b('desSup').onchange = e => { est.sup = e.target.value; if (est.sup && est.busca && !D.dados.some(d => d.fonte === est.fonte && d.mes === est.mes && d.supervisor === est.sup && norm(d.nome) === norm(est.busca))) est.busca = ''; render(); };
   if (b('desLog')) b('desLog').onclick = async () => { let t = ''; try { t = JSON.stringify({ diag: NUVEM.diagDesempenho && NUVEM.diagDesempenho(), worker: NUVEM.versaoServidor ? await NUVEM.versaoServidor() : '', pendente: (JSON.parse(localStorage.getItem('inovacao_pendentes_v2') || '{}').valores || {}).desempenho || null, status: NUVEM.status && NUVEM.status(), log: JSON.parse(localStorage.getItem(KEY_LOG) || '[]') }, null, 1); await navigator.clipboard.writeText(t); toast('Diagnóstico copiado: cole aqui na conversa'); } catch (e) { const w = window.open('', '_blank'); if (w) w.document.body.innerText = t; } };
   if (b('desDiag') && NUVEM.versaoServidor) NUVEM.versaoServidor().then(v => { const el = document.getElementById('desDiag'); if (el && v !== null) el.insertAdjacentHTML('beforeend', ` · Worker <b>${esc(v || '?')}</b>${v && v < '2026-11-28-v13' ? ' <span class="tag ruim">publique o v13</span>' : ''}`); });
   if (b('desOp')) b('desOp').onchange = e => { est.opF = e.target.value; est.sup = ''; render(); };
   raiz.querySelectorAll('[data-opf]').forEach(x => x.onclick = () => { est.opF = x.dataset.opf; est.sup = ''; render(); });
-  b('desBusca').oninput = e => { est.busca = e.target.value; clearTimeout(render._t); render._t = setTimeout(() => { render(); const i = b('desBusca'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
+  // busca no modelo do BD; com supervisor escolhido, só a equipe dele (consultores do relatório deste mês e operação)
+  (function () {
+    const inp = b('desBusca'), ul = b('desAuto').querySelector('ul'); let itens = [], ativo = -1;
+    const vis = new Set(), lista = D.dados.filter(d => d.fonte === est.fonte && d.mes === est.mes && opDaLinha(d) === est.opF && (!est.sup || d.supervisor === est.sup)).filter(d => !vis.has(d.mat || norm(d.nome)) && vis.add(d.mat || norm(d.nome))).sort((a, c) => cmpTxt(a.nome, c.nome));
+    const aplicar = v => { est.busca = v; render(); };
+    const marcar = () => ul.querySelectorAll('li[data-i]').forEach((li, i) => li.classList.toggle('ativo', i === ativo));
+    function abrir() {
+      const q = norm(inp.value);
+      itens = lista.filter(d => !q || norm([d.nome, d.mat, d.supervisor].join(' ')).includes(q)).sort((a, c) => (norm(a.nome).startsWith(q) ? 0 : 1) - (norm(c.nome).startsWith(q) ? 0 : 1) || cmpTxt(a.nome, c.nome));
+      const topo = `<li class="sem">${q ? itens.length + ' de ' : ''}${lista.length} consultor${lista.length === 1 ? '' : 'es'} no relatório de ${mesTxt(est.mes)}${est.sup ? ' · equipe ' + esc(tituloN(est.sup).split(' ')[0]) : ''}</li>`;
+      ul.innerHTML = itens.length ? topo + itens.map((d, i) => `<li data-i="${i}"><span><b>${esc(String(d.nome).toUpperCase())}</b><br><small>${esc([d.mat && 'Mat. ' + d.mat, tituloN(d.supervisor), d.status || ''].filter(Boolean).join(' · '))}</small></span></li>`).join('') : `<li class="sem">Nenhum consultor${est.sup ? ' desta equipe' : ''} no relatório de ${mesTxt(est.mes)}</li>`;
+      ativo = itens.length && q ? 0 : -1; marcar(); ul.hidden = false;
+    }
+    const escolher = i => { const d = itens[i]; if (!d) return; ul.hidden = true; inp.value = tituloN(d.nome); aplicar(d.nome); };
+    inp.addEventListener('input', () => { abrir(); if (!inp.value.trim() && est.busca) aplicar(''); });
+    inp.addEventListener('focus', abrir);
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); ativo = Math.min(ativo + 1, itens.length - 1); marcar(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); ativo = Math.max(ativo - 1, 0); marcar(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (itens.length && ativo >= 0) escolher(ativo); else { ul.hidden = true; aplicar(inp.value.trim()); } }
+      else if (e.key === 'Escape') ul.hidden = true;
+    });
+    ul.addEventListener('mousedown', e => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); escolher(+li.dataset.i); } });
+    inp.addEventListener('blur', () => setTimeout(() => ul.hidden = true, 150));
+  })();
   const tabD = document.getElementById('desTab');
   if (b('desBloco')) b('desBloco').onchange = e => { est.bloco = e.target.value; render(); document.getElementById('desDetalhe').scrollIntoView({ block: 'start' }); };
   if (tabD) $('thead', tabD).addEventListener('click', e => { const th = e.target.closest('th[data-k]'); if (!th) return; est.ord = { k: th.dataset.k, asc: est.ord.k === th.dataset.k ? !est.ord.asc : ['nome', 'supervisor', 'mat'].includes(th.dataset.k) || todas.some(m => m.rotulo === th.dataset.k && m.tipo === 'quartil') }; render(); });

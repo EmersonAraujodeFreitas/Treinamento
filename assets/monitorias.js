@@ -317,7 +317,8 @@ function consultoresDoMes(mes) {
   const q = ler('inovacao_treinamento_quadro_v1', {}) || {}, bds = Object.values(q.bds || {}).filter(b => b && b.periodo).sort((a, b) => a.periodo.localeCompare(b.periodo) || String(a.em || '').localeCompare(String(b.em || '')));
   const doMes = bds.filter(b => b.periodo === mes), antes = bds.filter(b => b.periodo <= mes);
   const bd = doMes.length ? doMes[doMes.length - 1] : antes.length ? antes[antes.length - 1] : null;
-  const lista = bd ? (bd.itens || []).concat((bd.desl || []).map(c => ({ ...c, status: 'Desligado' }))) : (q.itens || []);
+  // só os consultores ativos do BD do mês (mesma regra do BD: não desligado e supervisor no quadro de gestão)
+  const lista = (bd ? bd.itens || [] : q.itens || []).filter(c => c && !/deslig/i.test(c.status || '') && !c.supForaQuadro);
   const vistos = new Set(); return lista.filter(c => c && c.nome && !vistos.has(norm(c.nome)) && vistos.add(norm(c.nome))).sort((a, b) => cmpTxt(a.nome, b.nome));
 }
 function dashboardMon(filtro, ant, mesesAsc, porMes) {
@@ -629,17 +630,22 @@ function render() {
   raiz.querySelectorAll('.mon-ir-mes').forEach(x => x.onclick = () => { est.mes = x.dataset.mes; est.pag = 1; render(); });
   if (b('monMais')) b('monMais').onclick = () => { est.pag++; render(); };
   b('monMes').onchange = e => { est.mes = e.target.value; est.pag = 1; render(); };
-  b('monSup').onchange = e => { est.sup = e.target.value; est.pag = 1; render(); };
+  b('monSup').onchange = e => { est.sup = e.target.value; est.pag = 1;
+    // consultor escolhido que não é da equipe nova sai da busca
+    if (est.sup && est.q && !consultoresDoMes(est.mes).some(c => norm(c.nome) === norm(est.q) && c.supervisor && (norm(c.supervisor) === norm(est.sup) || mesmoNome(c.supervisor, est.sup)))) est.q = '';
+    render(); };
   // busca igual à do BD: lista com nome, matrícula, supervisor e situação dos consultores do BD do mês
   (function () {
     const inp = b('monBusca'), ul = b('monAuto').querySelector('ul'); let itens = [], ativo = -1;
-    const lista = consultoresDoMes(est.mes);
+    // com supervisor escolhido, a lista mostra só a equipe dele
+    const lista = consultoresDoMes(est.mes).filter(c => !est.sup || (c.supervisor && (norm(c.supervisor) === norm(est.sup) || mesmoNome(c.supervisor, est.sup))));
     const aplicar = v => { est.q = v; est.pag = 1; render(); };
-    const marcar = () => ul.querySelectorAll('li').forEach((li, i) => li.classList.toggle('ativo', i === ativo));
+    const marcar = () => ul.querySelectorAll('li[data-i]').forEach((li, i) => li.classList.toggle('ativo', i === ativo));
     function abrir() {
       const q = norm(inp.value);
-      itens = lista.filter(c => !q || norm([c.nome, c.mat, c.login, c.supervisor].join(' ')).includes(q)).sort((a, c) => (norm(a.nome).startsWith(q) ? 0 : 1) - (norm(c.nome).startsWith(q) ? 0 : 1) || cmpTxt(a.nome, c.nome)).slice(0, 40);
-      ul.innerHTML = itens.length ? itens.map((c, i) => `<li data-i="${i}"><span><b>${esc(String(c.nome).toUpperCase())}</b><br><small>${esc([c.mat && 'Mat. ' + c.mat, c.supervisor, c.status || 'Ativo'].filter(Boolean).join(' · '))}</small></span></li>`).join('') : `<li class="sem">${lista.length ? 'Nenhum consultor encontrado' : 'Importe o BD deste mês em Colaboradores ativos → Base de dados'}</li>`;
+      itens = lista.filter(c => !q || norm([c.nome, c.mat, c.login, c.supervisor].join(' ')).includes(q)).sort((a, c) => (norm(a.nome).startsWith(q) ? 0 : 1) - (norm(c.nome).startsWith(q) ? 0 : 1) || cmpTxt(a.nome, c.nome));
+      const topo = `<li class="sem">${q ? itens.length + ' de ' : ''}${lista.length} consultor${lista.length === 1 ? '' : 'es'} no BD de ${mesTxt(est.mes)}${est.sup ? ' · equipe ' + esc(tituloNome(est.sup).split(' ')[0]) : ''}</li>`;
+      ul.innerHTML = itens.length ? topo + itens.map((c, i) => `<li data-i="${i}"><span><b>${esc(String(c.nome).toUpperCase())}</b><br><small>${esc([c.mat && 'Mat. ' + c.mat, c.supervisor, c.status || 'Ativo'].filter(Boolean).join(' · '))}</small></span></li>`).join('') : `<li class="sem">${lista.length ? 'Nenhum consultor encontrado' + (est.sup ? ' nesta equipe' : '') : est.sup ? 'Nenhum consultor desta equipe no BD do mês' : 'Importe o BD deste mês em Colaboradores ativos → Base de dados'}</li>`;
       ativo = itens.length && q ? 0 : -1; marcar(); ul.hidden = false;
     }
     const escolher = i => { const c = itens[i]; if (!c) return; ul.hidden = true; inp.value = tituloNome(c.nome); aplicar(c.nome); };

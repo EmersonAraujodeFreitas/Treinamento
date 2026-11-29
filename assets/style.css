@@ -1604,3 +1604,5 @@ html.menu-recolhido .btn-recolher svg{transform:rotate(180deg)}
 .mon-auto .auto-lista li b{font-size:13px;letter-spacing:.2px}.mon-auto .auto-lista li small{font-size:11.5px}
 .mon-auto>.ic{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--tinta-3);pointer-events:none}
 .mon-auto .auto-lista li{text-transform:none;letter-spacing:0;font-weight:400;color:var(--tinta)}.mon-auto .auto-lista li b{color:var(--tinta);font-weight:700}.mon-auto .auto-lista li small{text-transform:none;letter-spacing:0;font-weight:500}.mon-auto>input{text-transform:none;letter-spacing:0}
+.mon-auto .auto-lista{left:auto;right:0}
+.mon-auto .auto-lista li.sem:first-child{position:sticky;top:-4px;z-index:1;background:var(--superficie);font-size:12px;font-weight:600;border-bottom:1px solid var(--borda);border-radius:6px 6px 0 0}
