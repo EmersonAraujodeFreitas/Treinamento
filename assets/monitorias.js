@@ -118,15 +118,18 @@ function papelBD(mes, a) {
   const ex = bds.filter(b => b.periodo === mes).pop();
   if (ex) {
     const g = ex.gest.find(x => casaPessoa(a, { nome: x.nome }));
-    r = g && /supervis/i.test(g.cargo || '') ? 'Supervisor' : g && /monitor|qualidade|auditor/i.test(g.cargo || '') ? 'Monitor' : ehSup(ex) ? 'Supervisor' : 'Monitor';
+    const depois = bds.find(b => b.periodo > mes && ehSup(b));
+    // só vira monitor pelo BD quem foi promovido depois (aparece como supervisor num BD posterior); quem nunca foi supervisor no BD decide a base
+    r = g && /supervis/i.test(g.cargo || '') ? 'Supervisor' : g && /monitor|qualidade|auditor/i.test(g.cargo || '') ? 'Monitor' : ehSup(ex) ? 'Supervisor' : depois ? 'Monitor' : '';
   } else if (bds.length) {
     const antes = bds.filter(b => b.periodo < mes).pop(), prim = bds.find(ehSup);
-    if (antes) r = ehSup(antes) ? 'Supervisor' : 'Monitor'; // depois do 1º BD: vale o último BD antes do mês
+    if (antes) r = ehSup(antes) ? 'Supervisor' : prim && prim.periodo > mes ? 'Monitor' : ''; // depois do 1º BD: vale o último BD antes do mês
     else if (prim && prim !== bds[0]) r = 'Monitor'; // no 1º BD ainda não era supervisora: antes dele também não era
     // antes do 1º BD e já supervisora nele: o BD não diz (decide a base de monitorias)
   }
   cachePapelBD.m.set(k, r); return r;
 }
+const papeisFaixa = () => ((((ler(KEY_DES, {}) || {}).metasMon) || {}).papelFaixa) || [];
 const papeisManuais = () => ((((ler(KEY_DES, {}) || {}).metasMon) || {}).papel) || {};
 function perfilBase(xs) {
   // colunas extras: tipo de avaliador, operação/organização, monitor responsável, feedback e PEC
@@ -165,13 +168,11 @@ function perfilBase(xs) {
   // supervisores de cada mês pelo BD daquele mês (quem tinha equipe; e o BD ADM do mês, se foi guardado)
   const supsMesC = new Map();
   const supsDoMes = mes => { if (supsMesC.has(mes)) return supsMesC.get(mes); const bd = bdExatoDoMes(mes); const r = bd ? [...new Set(bd.itens.filter(c => c.status !== 'Desligado').map(c => c.supervisor).filter(Boolean).concat((bd.gestao || []).filter(g => /supervis/i.test(g.cargo || '') && !/deslig/i.test(g.status || '')).map(g => g.nome)))] : null; supsMesC.set(mes, r); return r; };
-  // supervisores que a base de monitorias registra para os consultores em cada mês
-  const supsBaseMes = new Map(); xs.forEach(m => { if (!m.supervisor) return; const k = String(m.data || '').slice(0, 7); if (!supsBaseMes.has(k)) supsBaseMes.set(k, new Set()); supsBaseMes.get(k).add(baseSup(m.supervisor)); });
-  // supervisor monitora a própria equipe; monitor avalia consultores de todas as equipes. Quem no mês avaliou
-  // principalmente consultores de outros supervisores estava atuando como monitor naquele mês
-  const propMes = new Map(); xs.forEach(m => { if (!m.avaliador || !m.supervisor) return; const k = String(m.data || '').slice(0, 7) + '|' + limpaAval(m.avaliador); const o = propMes.get(k) || { own: 0, tot: 0 }; o.tot++; if (casaPessoa(m.avaliador, { nome: baseSup(m.supervisor) })) o.own++; propMes.set(k, o); });
-  const papelMan = papeisManuais(), manC = new Map();
-  const manualDe = (mes, a) => { const k = mes + '|' + limpaAval(a); if (manC.has(k)) return manC.get(k); const pm = papelMan[mes] || {}; const e = Object.entries(pm).find(([n]) => casaPessoa(a, { nome: n })); const t = e ? e[1] : ''; manC.set(k, t); return t; };
+  const papelMan = papeisManuais(), papelFx = papeisFaixa(), manC = new Map();
+  const manualDe = (mes, a) => { const k = mes + '|' + limpaAval(a); if (manC.has(k)) return manC.get(k); const pm = papelMan[mes] || {}; const e = Object.entries(pm).find(([n]) => casaPessoa(a, { nome: n })); let t = e ? e[1] : '';
+    // faixa: "foi monitora até setembro" / "supervisora a partir de outubro"
+    if (!t) { const f = papelFx.filter(x => casaPessoa(a, { nome: x.nome }) && (x.ate ? mes <= x.ate : mes >= x.de)).sort((x, y) => String(y.ate || y.de).localeCompare(String(x.ate || x.de)))[0]; if (f) t = f.papel; }
+    manC.set(k, t); return t; };
   const tipoDe = m => {
     // 0) papel definido à mão para a pessoa naquele mês; 1) a coluna "Monitoria" da própria linha; 2) o papel da pessoa naquele mês na base;
     // 3) o BD daquele mês (tinha equipe = supervisor); 4) citado como monitor responsável no mês; 5) o cargo atual no BD ADM / BD
@@ -180,8 +181,7 @@ function perfilBase(xs) {
     // o BD do mês (ou a linha do tempo dos BDs) manda: quem não era supervisor naquele mês avaliava como monitor
     if (a && String(a).trim() && pareceNome(limpaAval(a))) { const t = papelBD(mes, a); if (t) return t;
       // sem BD que responda: se a base do mês tem supervisores e a pessoa não é supervisora de nenhum consultor, era monitora
-      const sb = supsBaseMes.get(mes); if (sb && sb.size && ![...sb].some(n => casaPessoa(a, { nome: n }))) return 'Monitor';
-      const pr = propMes.get(mes + '|' + limpaAval(a)); if (pr && pr.tot >= 3 && pr.own / pr.tot < .5) return 'Monitor'; }
+    }
     if (tipoK) { const v = norm(m.campos[tipoK] || ''); if (v) return v.includes('supervis') ? 'Supervisor' : 'Monitor'; }
     if (!a || !String(a).trim()) return '';
     const o = papelMes.get(mes + '|' + limpaAval(a)); if (o && (o.S || o.M)) return o.S > o.M ? 'Supervisor' : 'Monitor';
@@ -189,7 +189,7 @@ function perfilBase(xs) {
     const rs = respMes.get(mes); if (rs && [...rs].some(r => r === limpaAval(a) || mesmoNome(r, limpaAval(a)))) return 'Monitor';
     const atual = pessoaTipo(a);
     // hoje é supervisor, mas no BD daquele mês não tinha equipe: naquele mês avaliava como monitor
-    if (sm && atual === 'Supervisor') return 'Monitor';
+
     return atual || 'Monitor';
   };
   const fbDe = m => { if (!fbK) return null; const v = m.campos[fbK]; if (v === undefined || v === null || v === '') return false; const c = confDe(v); return c === undefined ? true : c === null ? null : c > 0; };
@@ -703,10 +703,14 @@ function metasCompletas() {
   const M = montarMetas(P, doMes, tudo); M.mes = est.mes; M.doMes = doMes; M.P = P; return M;
 }
 // papel (monitor/supervisor) definido à mão só para o mês aberto
-function definirPapel(nome, papel) {
+function definirPapel(nome, papel, faixa) {
   const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}, pp = mm.papel = mm.papel || {}, m = pp[est.mes] = pp[est.mes] || {};
   Object.keys(m).forEach(n => { if (mesmoNome(n, nome)) delete m[n]; });
-  if (papel) m[tituloNome(nome)] = papel;
+  if (faixa) {
+    // monitor ATÉ este mês (vale para os anteriores) ou supervisor A PARTIR deste mês (vale para os seguintes)
+    mm.papelFaixa = (mm.papelFaixa || []).filter(x => !(mesmoNome(x.nome, nome) && x.papel === papel));
+    if (papel === 'Monitor') mm.papelFaixa.push({ nome: tituloNome(nome), papel, ate: est.mes }); else mm.papelFaixa.push({ nome: tituloNome(nome), papel, de: est.mes });
+  } else if (papel) m[tituloNome(nome)] = papel;
   if (!Object.keys(m).length) delete pp[est.mes];
   gravar(KEY_DES, D2); cacheTxt = null; // refaz o tipo de cada monitoria
   if (window.NUVEM && NUVEM.ativo && NUVEM.ativo()) NUVEM.publicarAgora();
@@ -731,7 +735,7 @@ function abrirMetasMon(M) {
     <h3 class="q-mm-t q-mm-resp">Monitor responsável por célula · ${mesTxt(M.mes)}</h3>
     <p class="dica">Vale de ${mesTxt(M.mes)} em diante, até você trocar de novo. Os meses anteriores continuam com quem estava.</p>
     <div class="mm-resp">${opsK.map(k => { const cel = M.opsNome[k], r = respCelula(mt, M.mes, cel, M.doMes, M.P), nomes = [...new Set(M.linhasMon.map(l => tituloNome(l.nome)).concat(r && !r.auto ? [r.nome] : []))].sort(cmpTxt); return `<label class="campo"><span>${esc(cel)}</span><select data-resp="${esc(k)}"><option value="">Automático${r && r.auto ? ' (' + esc(r.nome) + ')' : ''}</option>${nomes.map(n => `<option${r && !r.auto && n === r.nome ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><small class="dica">${r && !r.auto ? (r.de === M.mes ? 'definido neste mês' : 'desde ' + mesTxt(r.de)) : 'quem mais monitorou a célula no mês'}</small></label>`; }).join('')}</div>
-    ${(() => { const pm = papeisManuais()[M.mes] || {}, xs = Object.entries(pm); return `<p class="dica mm-papeis">O papel de cada pessoa vem do histórico do mês (coluna de tipo da base, BD de ${mesTxt(M.mes)} e monitor responsável). Use ${G.ic('up', '')}/${G.ic('down', '')} para mover alguém entre monitores e supervisores só em ${mesTxt(M.mes)}.${xs.length ? ' Definido à mão neste mês: ' + xs.map(([n, t]) => `<span class="mm-pp">${esc(n)} = ${esc(t.toLowerCase())} <button type="button" class="btn btn-sec btn-mini" data-despapel="${esc(n)}">desfazer</button></span>`).join(' ') : ''}</p>`; })()}
+    ${(() => { const pm = papeisManuais()[M.mes] || {}, xs = Object.entries(pm); return `<p class="dica mm-papeis">O papel de cada pessoa vem do histórico do mês (coluna de tipo da base, BD de ${mesTxt(M.mes)} e monitor responsável). Use ${G.ic('up', '')}/${G.ic('down', '')} para mover alguém entre monitores e supervisores. <label class="ck mm-fx"><input type="checkbox" id="mmFaixa" checked> aplicar também aos outros meses (para monitor: ${mesTxt(M.mes)} e anteriores; para supervisor: ${mesTxt(M.mes)} em diante)</label>${xs.length ? ' Definido à mão neste mês: ' + xs.map(([n, t]) => `<span class="mm-pp">${esc(n)} = ${esc(t.toLowerCase())} <button type="button" class="btn btn-sec btn-mini" data-despapel="${esc(n)}">desfazer</button></span>`).join(' ') : ''}${papeisFaixa().length ? ' Regras de papel: ' + papeisFaixa().map((x, i) => `<span class="mm-pp">${esc(x.nome)} = ${esc(x.papel.toLowerCase())} ${x.ate ? 'até ' + mesTxt(x.ate) : 'a partir de ' + mesTxt(x.de)} <button type="button" class="btn btn-sec btn-mini" data-desfx="${i}">desfazer</button></span>`).join(' ') : ''}</p>`; })()}
     <h3 class="q-mm-t q-mm-mon">Meta monitores</h3>
     <div class="tabela-wrap"><table class="tabela mm-tab" id="mmMon">${cab('Nome monitor')}<tbody>${M.linhasMon.map(l => linha(l, false)).join('') || `<tr><td colspan="12" class="dica">Nenhum monitor encontrado ${M.temADM ? 'no BD ADM (cargo com MONITOR ou QUALIDADE)' : 'na base'}.</td></tr>`}</tbody></table></div>
     <div class="mm-add"><input id="mmNovoNome" placeholder="Nome do monitor"><input id="mmNovoOp" list="mmOps" placeholder="Operação"><button type="button" class="btn btn-sec btn-mini" id="mmAdd">${G.ic('plus', '')}Adicionar monitor ou operação</button></div>
@@ -760,8 +764,9 @@ function abrirMetasMon(M) {
   };
   f.querySelectorAll('.mm-del').forEach(ligarDel);
   const reabrir = () => { document.getElementById('dlgMetaMon').close(); render(); abrirMetasMon(); };
-  f.querySelectorAll('.mm-papel').forEach(bt => bt.onclick = () => { definirPapel(bt.closest('tr').dataset.nome, bt.dataset.para); toast(`${tituloNome(bt.closest('tr').dataset.nome).split(' ')[0]} agora conta como ${bt.dataset.para.toLowerCase()} em ${mesTxt(M.mes)}`); reabrir(); });
+  f.querySelectorAll('.mm-papel').forEach(bt => bt.onclick = () => { const fx = document.getElementById('mmFaixa') && document.getElementById('mmFaixa').checked, nm = tituloNome(bt.closest('tr').dataset.nome).split(' ')[0], para = bt.dataset.para; definirPapel(bt.closest('tr').dataset.nome, para, fx); toast(fx ? `${nm} conta como ${para.toLowerCase()} ${para === 'Monitor' ? 'até' : 'a partir de'} ${mesTxt(M.mes)}` : `${nm} agora conta como ${para.toLowerCase()} em ${mesTxt(M.mes)}`); reabrir(); });
   f.querySelectorAll('[data-despapel]').forEach(bt => bt.onclick = () => { definirPapel(bt.dataset.despapel, ''); reabrir(); });
+  f.querySelectorAll('[data-desfx]').forEach(bt => bt.onclick = () => { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; mm.papelFaixa = (mm.papelFaixa || []).filter((_, i) => i !== +bt.dataset.desfx); gravar(KEY_DES, D2); cacheTxt = null; if (window.NUVEM && NUVEM.ativo && NUVEM.ativo()) NUVEM.publicarAgora(); reabrir(); });
   pintarFora();
   document.getElementById('mmAdd').onclick = () => {
     const nome = document.getElementById('mmNovoNome').value.trim(), op = document.getElementById('mmNovoOp').value.trim();
