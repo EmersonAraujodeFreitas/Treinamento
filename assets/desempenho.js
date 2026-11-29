@@ -1100,7 +1100,11 @@ A.pulsoDesempenho = () => {
     const qg = ms.find(m => m.tipo === 'quartil' && m.grupo === 'Geral');
     const q = [1, 2, 3, 4].map(n => qg ? ls.filter(d => String(V(d, qg) || '').includes(String(n))).length : 0);
     const qCols = ms.filter(m => m.tipo === 'quartil' && m.grupo !== 'Geral');
-    const alerta = ls.filter(d => qCols.filter(m => String(V(d, m) || '').includes('4')).length >= 2).map(d => ({ nome: d.nome, info: d.supervisor }));
+    // detalhe: em quais indicadores está no Q4, quantos são e o quartil geral; supervisor com o turno que está cobrindo
+    const supTxt = n => { const m = /^(.*?)\s+-\s+(.+)$/.exec(String(n || '')); return m ? `${tituloN(m[1])} (cobrindo ${m[2].toLowerCase()})` : tituloN(n || 'Sem supervisor'); };
+    const alerta = ls.map(d => ({ d, q4: qCols.filter(m => String(V(d, m) || '').includes('4')).map(m => (m.ref || m.grupo || '').replace(/^Ponto$/, 'ABS')) }))
+      .filter(x => x.q4.length >= 2).sort((a, b) => b.q4.length - a.q4.length || cmpTxt(a.d.supervisor, b.d.supervisor) || cmpTxt(a.d.nome, b.d.nome))
+      .map(({ d, q4 }) => ({ nome: d.nome, sup: d.supervisor, q4, geral: qg ? String(V(d, qg) || '').replace(/\D/g, '') : '', info: `${supTxt(d.supervisor)} · Q4 em ${q4.length}: ${[...new Set(q4)].join(', ')}${qg && V(d, qg) ? ` · geral Q${String(V(d, qg)).replace(/\D/g, '')}` : ''}` }));
     return { op, mes, n: ls.length, itens, q, alerta };
   }).filter(Boolean);
   if (!ops.length) return null;
