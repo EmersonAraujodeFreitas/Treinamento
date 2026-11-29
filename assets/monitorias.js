@@ -167,6 +167,9 @@ function perfilBase(xs) {
   const supsDoMes = mes => { if (supsMesC.has(mes)) return supsMesC.get(mes); const bd = bdExatoDoMes(mes); const r = bd ? [...new Set(bd.itens.filter(c => c.status !== 'Desligado').map(c => c.supervisor).filter(Boolean).concat((bd.gestao || []).filter(g => /supervis/i.test(g.cargo || '') && !/deslig/i.test(g.status || '')).map(g => g.nome)))] : null; supsMesC.set(mes, r); return r; };
   // supervisores que a base de monitorias registra para os consultores em cada mês
   const supsBaseMes = new Map(); xs.forEach(m => { if (!m.supervisor) return; const k = String(m.data || '').slice(0, 7); if (!supsBaseMes.has(k)) supsBaseMes.set(k, new Set()); supsBaseMes.get(k).add(baseSup(m.supervisor)); });
+  // supervisor monitora a própria equipe; monitor avalia consultores de todas as equipes. Quem no mês avaliou
+  // principalmente consultores de outros supervisores estava atuando como monitor naquele mês
+  const propMes = new Map(); xs.forEach(m => { if (!m.avaliador || !m.supervisor) return; const k = String(m.data || '').slice(0, 7) + '|' + limpaAval(m.avaliador); const o = propMes.get(k) || { own: 0, tot: 0 }; o.tot++; if (casaPessoa(m.avaliador, { nome: baseSup(m.supervisor) })) o.own++; propMes.set(k, o); });
   const papelMan = papeisManuais(), manC = new Map();
   const manualDe = (mes, a) => { const k = mes + '|' + limpaAval(a); if (manC.has(k)) return manC.get(k); const pm = papelMan[mes] || {}; const e = Object.entries(pm).find(([n]) => casaPessoa(a, { nome: n })); const t = e ? e[1] : ''; manC.set(k, t); return t; };
   const tipoDe = m => {
@@ -177,7 +180,8 @@ function perfilBase(xs) {
     // o BD do mês (ou a linha do tempo dos BDs) manda: quem não era supervisor naquele mês avaliava como monitor
     if (a && String(a).trim() && pareceNome(limpaAval(a))) { const t = papelBD(mes, a); if (t) return t;
       // sem BD que responda: se a base do mês tem supervisores e a pessoa não é supervisora de nenhum consultor, era monitora
-      const sb = supsBaseMes.get(mes); if (sb && sb.size && ![...sb].some(n => casaPessoa(a, { nome: n }))) return 'Monitor'; }
+      const sb = supsBaseMes.get(mes); if (sb && sb.size && ![...sb].some(n => casaPessoa(a, { nome: n }))) return 'Monitor';
+      const pr = propMes.get(mes + '|' + limpaAval(a)); if (pr && pr.tot >= 3 && pr.own / pr.tot < .5) return 'Monitor'; }
     if (tipoK) { const v = norm(m.campos[tipoK] || ''); if (v) return v.includes('supervis') ? 'Supervisor' : 'Monitor'; }
     if (!a || !String(a).trim()) return '';
     const o = papelMes.get(mes + '|' + limpaAval(a)); if (o && (o.S || o.M)) return o.S > o.M ? 'Supervisor' : 'Monitor';
@@ -339,7 +343,7 @@ function montarMetas(P, doMes, todasMon) {
     doMes.forEach(m => { if (m._t !== 'Monitor' || !pareceNome(limpaAval(m.avaliador)) && !cad.some(p => casaPessoa(m.avaliador, p))) return; const p = cad.find(x => casaPessoa(m.avaliador, x)) || { nome: tituloNome(limpaAval(m.avaliador)), daBase: true }; if (naoPessoa(p.nome)) return; const k = [...mes_.keys()].find(n => mesmoNome(n, p.nome)) || p.nome; if (!mes_.has(k)) mes_.set(k, p); });
     monsP = [...mes_.values()];
     // quem foi monitor neste mês não entra como supervisor neste mês (a não ser que também tenha lançado como supervisor e com mais monitorias)
-    supsP = supsP.filter(p => !monsP.some(x => mesmoNome(x.nome, p.nome)) || papelNoMes(p) === 'Supervisor');
+    supsP = supsP.filter(p => papelBD(est.mes, p.nome) !== 'Monitor' && (!monsP.some(x => mesmoNome(x.nome, p.nome)) || papelNoMes(p) === 'Supervisor'));
     monsP = monsP.filter(p => !supsP.some(x => mesmoNome(x.nome, p.nome))); }
   // monitor acrescentado à mão só vale no mês em que foi salvo
   if (mt._de === est.mes) (mt.extra || []).forEach(x => { if (!monsP.some(p => mesmoNome(p.nome, x.nome))) monsP.push({ nome: x.nome, manual: true, opManual: x.op }); });
