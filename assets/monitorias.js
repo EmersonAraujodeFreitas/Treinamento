@@ -285,6 +285,14 @@ function totMeta(ls, metaTot) {
 }
 const cabMeta = (t, ehSup) => `<thead><tr><th>${t}</th><th>Operação</th><th class="dir">Qtd</th><th class="dir">Meta</th><th class="dir">Redução</th><th class="dir">M. feitas</th><th class="dir">Feedback</th><th>Entrega</th><th>Status</th><th class="dir">${ehSup ? 'Média equipe' : 'Nota média'}</th></tr></thead>`;
 
+// sugestões da busca: só os consultores do BD do mês consultado (o BD daquele mês; sem ele, o último BD anterior)
+function consultoresDoMes(mes) {
+  const q = ler('inovacao_treinamento_quadro_v1', {}) || {}, bds = Object.values(q.bds || {}).filter(b => b && b.periodo).sort((a, b) => a.periodo.localeCompare(b.periodo) || String(a.em || '').localeCompare(String(b.em || '')));
+  const doMes = bds.filter(b => b.periodo === mes), antes = bds.filter(b => b.periodo <= mes);
+  const bd = doMes.length ? doMes[doMes.length - 1] : antes.length ? antes[antes.length - 1] : null;
+  const lista = bd ? (bd.itens || []).concat(bd.desl || []) : (q.itens || []);
+  return [...new Set(lista.map(c => c && c.nome).filter(Boolean).map(n => tituloNome(n)))].sort(cmpTxt);
+}
 function dashboardMon(filtro, ant, mesesAsc, porMes) {
   const tudo = todas();
   const P = perfilBase(tudo);
@@ -572,8 +580,8 @@ function render() {
   <div class="des-filtros cartao">
     <label class="mini">Mês <select id="monMes">${meses.map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}${porMes[m] ? ` (${porMes[m].length})` : ''}</option>`).join('')}</select></label>
     <label class="mini">Supervisor <select id="monSup"><option value="">Todos</option>${sups.map(s => `<option${s === est.sup ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
-    <label class="mini">Consultor ou avaliador <input type="search" id="monBusca" list="monSug" placeholder="Nome, matrícula, supervisor…" value="${esc(est.q)}"></label>
-    <datalist id="monSug">${[...new Set(tudo.map(m => m.nome).concat(tudo.map(m => m.avaliador)).concat(((ler('inovacao_treinamento_quadro_v1', {}) || {}).itens || []).map(c => c.nome)).filter(Boolean).map(n => tituloNome(n)))].sort(cmpTxt).slice(0, 800).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label class="mini">Consultor <input type="search" id="monBusca" list="monSug" placeholder="Nome ou matrícula do consultor" value="${esc(est.q)}"></label>
+    <datalist id="monSug">${consultoresDoMes(est.mes).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
   </div>
   ${dash ? dash.html : (() => { if (!qn) return `<div class="vazio"><b>Nenhuma monitoria em ${mesTxt(est.mes)}.</b><p>Lance uma monitoria ou importe a planilha da qualidade.</p></div>`; const outros = meses.filter(k => k !== est.mes && (porMes[k] || []).some(f_)).map(k => [k, porMes[k].filter(f_).length]); return `<div class="vazio"><b>Nada encontrado para “${esc(est.q)}” em ${mesTxt(est.mes)}.</b>${alvoBD ? `<p>No BD: <b>${esc(alvoBD.nome)}</b>${alvoBD.supervisor ? ' · ' + esc(alvoBD.supervisor) : ''}${alvoBD.status ? ' · ' + esc(alvoBD.status) : ''}</p>` : ''}${outros.length ? `<p>Encontrado em: ${outros.map(([k, n]) => `<button type="button" class="chip-f mon-ir-mes" data-mes="${k}">${mesTxt(k)} · ${n}</button>`).join(' ')}</p>` : '<p>Sem monitorias com esse nome em nenhum mês.</p>'}</div>`; })()}
   <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('clipboard')}</span><div><h2>Monitorias do mês</h2><p>${filtro.length.toLocaleString('pt-BR')} registro(s)${filtro.length > vis.length ? ` · mostrando ${vis.length}` : ''}</p></div></header>
