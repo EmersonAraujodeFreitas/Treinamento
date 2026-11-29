@@ -423,7 +423,7 @@ function montarMetas(P, doMes, todasMon) {
   linhasMon.sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
   // aba META importada com a base do mês: ela define quem estava ativo, a Qtd, a meta e a redução daquele mês
   // (o que for salvo em ⚙ Metas para o mesmo mês continua valendo por cima); as feitas vêm das monitorias
-  const pl = metaPlanilha(est.mes);
+  const pl = metaPlanilha(est.mes), bdExato = !!bdExatoDoMes(est.mes);
   if (pl && (pl.sup.length || pl.mon.length)) {
     const own = mt._de === est.mes;
     const mk = (tipo, r) => {
@@ -431,16 +431,22 @@ function montarMetas(P, doMes, todasMon) {
       const minhas = tipo === 'mon' && r.op && comCel ? todasP.filter(m => chaveOp(opM(m)) === chaveOp(r.op)) : todasP;
       const k = tipo === 'sup' ? 'sup:' + norm(r.nome) : 'mon:' + norm(r.nome) + '|' + chaveOp(r.op || '');
       const ant = tipo === 'sup' ? linhasSup.find(x => mesmoNome(baseSup(x.nome), r.nome)) : null;
-      const qtd = own && (mt.qtd || {})[k] != null ? mt.qtd[k] : r.qtd ?? (ant ? ant.qtd : 0), red = own && (mt.red || {})[k] ? mt.red[k] : r.red || 0;
-      const nSet = own ? (mt.n || {})[k] : null, n = nSet ?? (qtd && r.meta != null ? Math.round((r.meta + red) / qtd) : tipo === 'sup' ? PADRAO_N.sup : PADRAO_N.mon);
-      const meta = nSet != null || r.meta == null ? Math.max(0, qtd * n - red) : r.meta;
+      // supervisor com BD do mês: a Qtd é a equipe no BD daquele mês (a planilha só dá o multiplicador)
+      const qtd = own && (mt.qtd || {})[k] != null ? mt.qtd[k] : tipo === 'sup' && bdExato ? (ant ? ant.qtdBD : 0) : r.qtd ?? (ant ? ant.qtd : 0), red = own && (mt.red || {})[k] ? mt.red[k] : r.red || 0;
+      const nSet = own ? (mt.n || {})[k] : null, n = nSet ?? (r.qtd && r.meta != null ? Math.round((r.meta + (r.red || 0)) / r.qtd) : tipo === 'sup' ? PADRAO_N.sup : PADRAO_N.mon);
+      const meta = nSet != null || r.meta == null || (tipo === 'sup' && bdExato) ? Math.max(0, qtd * n - red) : r.meta;
       const consM = new Set(minhas.map(m => norm(m.nome))).size, feitas = minhas.length || r.feitas || 0;
       const daEquipe = tipo === 'sup' ? doMes.filter(m => mesmoNome(m.supervisor || '', r.nome) || (ant && ant.eq.some(c => norm(c.nome) === norm(m.nome)))) : [];
       return { ...(ant || {}), tipo, chave: k, nome: ant ? ant.nome : r.nome, op: own && (mt.op || {})[k] ? mt.op[k] : r.op || (ant && ant.op) || '', opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
         feitas, fb: minhas.length ? minhas.reduce((a, m) => a + (m._fbN || 0), 0) : r.fb || 0, notaDada: media_(minhas.map(m => m.nota)), mediaEquipe: tipo === 'sup' ? media_(daEquipe.map(m => m.nota)) : undefined, equipe: daEquipe, minhas, consM, porCons: consM ? Math.round(minhas.length / consM) : null, planilha: true };
     };
     const fora = new Set(mt.fora || []);
-    linhasSup = pl.sup.map(r => mk('sup', r)).filter(l => !fora.has(l.chave)).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
+    // com o BD do mês, só fica quem era supervisor nele (tinha equipe) ou lançou monitorias como supervisor no mês
+    const supCalc = linhasSup;
+    linhasSup = pl.sup.map(r => mk('sup', r)).filter(l => !fora.has(l.chave) && (!bdExato || l.qtd || l.feitas)).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
+    // quem tinha equipe no BD do mês e não está na aba META também entra (o BD manda)
+    if (bdExato) supCalc.filter(l => l.qtdBD && !linhasSup.some(x => mesmoNome(baseSup(x.nome), baseSup(l.nome)))).forEach(l => linhasSup.push(l));
+    linhasSup.sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
     linhasMon = pl.mon.map(r => mk('mon', r)).filter(l => !fora.has(l.chave)).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
   }
   // avaliadores da base que não batem com ninguém (aparecem como aviso)
