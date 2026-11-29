@@ -1560,3 +1560,38 @@ html.menu-recolhido .btn-recolher svg{transform:rotate(180deg)}
 .ds-op-esc label.on{border-color:var(--marca);box-shadow:0 0 0 3px color-mix(in srgb,var(--marca) 18%,transparent)}
 .ds-op-esc input{position:absolute;opacity:0;pointer-events:none}.ds-op-esc b{font-size:15px}.ds-op-esc small{font-size:12px;color:var(--tinta-3)}
 .ds-cols summary{cursor:pointer;font-size:12.5px;color:var(--tinta-3);margin:8px 0}
+/* Desempenho · análise completa */
+.an-frases{margin:0;padding-left:18px;display:grid;gap:6px;font-size:13.5px;line-height:1.45}
+.an-var{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.an-var li{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:7px 10px;border-radius:9px;background:var(--sup-2);font-size:13px}
+.an-var b{font-weight:600;color:var(--tinta-2);font-size:12px}.an-var em{font-style:normal;font-weight:800;font-size:12.5px}.an-var em.b{color:#1baf7a}.an-var em.r{color:#d03b3b}
+.an-trans-g{display:grid;grid-template-columns:minmax(260px,1.1fr) 1fr 1fr;gap:16px;align-items:start}
+@media (max-width:900px){.an-trans-g{grid-template-columns:1fr}}
+.an-trans{border-collapse:separate;border-spacing:4px;width:100%}
+.an-trans th{font-size:11.5px;color:var(--tinta-3);font-weight:600;text-align:center}
+.an-trans td{text-align:center;font-weight:800;font-size:15px;height:44px;border-radius:9px;background:color-mix(in srgb,var(--c) calc(var(--a)*70%),var(--sup-2))}
+.an-trans td.sobe{--c:#1baf7a}.an-trans td.cai{--c:#d03b3b}.an-trans td.fica{--c:#8a96a8}
+.an-mov ul{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:300px;overflow:auto}
+.an-mov li{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:6px 8px;border-radius:8px;cursor:pointer;border-left:3px solid var(--c)}
+.an-mov.b li{--c:#1baf7a}.an-mov.r li{--c:#d03b3b}.an-mov li:hover{background:var(--sup-2)}
+.an-mov li small{grid-column:1;font-size:11.5px;color:var(--tinta-3)}.an-mov li>span{grid-column:2;grid-row:1/3;align-self:center;white-space:nowrap}
+.an-sel{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:10px}.an-sel select{max-width:320px}
+.an-r{font-size:13px;color:var(--tinta-2);padding:6px 10px;border-radius:8px;background:var(--sup-2)}
+.an-cors{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.an-cors li{display:grid;grid-template-columns:minmax(180px,1.4fr) 1fr 56px 110px;gap:10px;align-items:center;font-size:12.5px}
+.an-cors button{font:inherit;text-align:left;background:none;border:0;color:var(--marca);cursor:pointer;padding:0}
+.an-cors i{height:10px;border-radius:6px;background:var(--sup-3);overflow:hidden}.an-cors i b{display:block;height:100%;border-radius:6px}.an-cors i b.b{background:#1baf7a}.an-cors i b.r{background:#d03b3b}
+.an-cors em{font-style:normal;font-weight:800;text-align:right}.an-cors small{color:var(--tinta-3)}
+.an-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
+.an-stats span{display:flex;flex-direction:column;padding:8px 10px;border-radius:10px;background:var(--sup-2)}.an-stats small{font-size:11px;color:var(--tinta-3)}.an-stats b{font-size:16px}
+/* Monitorias · análise da qualidade */
+.q-ana .q-sec-t{display:flex;align-items:center;gap:8px}
+.q-ana-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.q-ana-kpis>div{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:14px;background:var(--superficie);border:1px solid var(--borda)}
+.q-ana-kpis small{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--tinta-3);font-weight:700}
+.q-ana-kpis b{font-size:24px;line-height:1.1}.q-ana-kpis b.b{color:#1baf7a}.q-ana-kpis b.r{color:#d03b3b}
+.q-ana-kpis em{font-style:normal;font-size:11.5px;color:var(--tinta-3)}
+.q-dif-r{color:#d03b3b}.q-dif-a{color:#c98a00}.q-dif-b{color:#1baf7a}
+.q-semmon{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;max-height:340px;overflow:auto}
+.q-semmon li{padding:6px 9px;border-radius:8px;background:var(--sup-2);cursor:pointer}.q-semmon li:hover{outline:1px solid var(--borda-forte)}
+.q-semmon b{display:block;font-size:12.5px}.q-semmon small{font-size:11px;color:var(--tinta-3)}

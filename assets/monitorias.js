@@ -297,6 +297,34 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   const quem = {}; const quemDe = a => { const k = limpaAval(a); if (k in quem) return quem[k]; const p = pessoasM.find(x => casaPessoa(a, x)); return (quem[k] = p ? { nome: tituloNome(p.nome), tipo: p.tipo } : { nome: tituloNome(limpaAval(a)), tipo: '' }); };
   const agA = {}; filtro.forEach(m => { if (!m.avaliador || !String(m.avaliador).trim()) return; const q = quemDe(m.avaliador), cel = (M0.opM ? M0.opM(m) : P.opDe(m)) || ''; const k = q.nome + '|' + chaveOp(cel); const x = agA[k] = agA[k] || { nome: q.nome, tipo: q.tipo || m._t, cel, n: 0, fb: 0, notas: [] }; x.n++; x.fb += m._fbN || 0; if (m.nota !== null && m.nota !== undefined) x.notas.push(m.nota); });
   const tabAval = Object.values(agA).map(x => ({ ...x, nota: media_(x.notas) })).sort((a, b) => cmpTxt(a.nome, b.nome) || cmpTxt(a.cel || 'zz', b.cel || 'zz'));
+  // ---------- análise da qualidade ----------
+  // cobertura: consultores ativos do BD (no filtro de supervisor) com pelo menos 1 monitoria no mês
+  const vigF = M0.vig.filter(c => !est.sup || (c.supervisor && (norm(c.supervisor) === norm(est.sup) || mesmoNome(c.supervisor, est.sup))));
+  const monitorados = new Set(filtro.map(m => norm(m.nome)));
+  const cobertos = vigF.filter(c => monitorados.has(norm(c.nome))), semMon = vigF.filter(c => !monitorados.has(norm(c.nome))).sort((a, b) => cmpTxt(a.supervisor, b.supervisor) || cmpTxt(a.nome, b.nome));
+  const porCons = {}; filtro.forEach(m => { const k = norm(m.nome); porCons[k] = (porCons[k] || 0) + 1; });
+  const qtdPorCons = Object.values(porCons), mediaPorCons = qtdPorCons.length ? qtdPorCons.reduce((a, b) => a + b, 0) / qtdPorCons.length : null;
+  // distribuição das notas
+  const FAIXAS = [['< 70%', 0, 70], ['70–80%', 70, 80], ['80–85%', 80, 85], ['85–90%', 85, 90], ['90–95%', 90, 95], ['95–99%', 95, 99.995], ['100%', 99.995, 101]];
+  const notasF = filtro.map(m => m.nota).filter(v => v !== null && v !== undefined && isFinite(v));
+  const distN = FAIXAS.map(([t, a, b]) => notasF.filter(v => v >= a && v < b).length);
+  // ritmo do mês: lançadas por dia (acumulado) × meta distribuída nos dias úteis
+  const [ano_, mes_] = String(est.mes || '').split('-').map(Number), diasMesA = ano_ ? new Date(ano_, mes_, 0).getDate() : 30;
+  const uteis = []; for (let d = 1; d <= diasMesA; d++) { const w = new Date(ano_, mes_ - 1, d).getDay(); if (w !== 0) uteis.push(d); }
+  const porDia = Array(diasMesA + 1).fill(0); filtro.forEach(m => { const d = +String(m.data || '').slice(8, 10); if (d) porDia[d]++; });
+  const acum = []; let s_ = 0; for (let d = 1; d <= diasMesA; d++) { s_ += porDia[d]; acum.push(s_); }
+  const metaTot = (M.linhasSup.reduce((a, l) => a + l.meta, 0) + M.linhasMon.reduce((a, l) => a + l.meta, 0)) || null;
+  const metaAc = metaTot ? Array.from({ length: diasMesA }, (_, i) => metaTot * uteis.filter(d => d <= i + 1).length / uteis.length) : null;
+  const hojeD = new Date(), ehMesAtual = ano_ === hojeD.getFullYear() && mes_ === hojeD.getMonth() + 1, ateDia = ehMesAtual ? hojeD.getDate() : diasMesA;
+  // por tipo de monitoria (Gravação, Online, Lado a lado…)
+  const porCanal = {}; filtro.forEach(m => { const c = m.canal || 'Não informado'; const x = porCanal[c] = porCanal[c] || { n: 0, notas: [], fb: 0 }; x.n++; if (isFinite(m.nota)) x.notas.push(m.nota); x.fb += m._fbN || 0; });
+  const canais = Object.entries(porCanal).map(([c, x]) => ({ c, n: x.n, nota: media_(x.notas), fb: x.fb })).sort((a, b) => b.n - a.n);
+  // calibração: mesmo consultor avaliado por supervisor e por monitor no mês
+  const calib = {}; filtro.forEach(m => { if (!isFinite(m.nota) || (m._t !== 'Supervisor' && m._t !== 'Monitor')) return; const k = norm(m.nome); const x = calib[k] = calib[k] || { sup: m.supervisor, S: [], Mo: [] }; (m._t === 'Supervisor' ? x.S : x.Mo).push(m.nota); });
+  const calEq = {}; Object.values(calib).filter(x => x.S.length && x.Mo.length).forEach(x => { const k = x.sup || '—'; const e = calEq[k] = calEq[k] || { n: 0, s: [], mo: [] }; e.n++; e.s.push(media_(x.S)); e.mo.push(media_(x.Mo)); });
+  const calib_ = Object.entries(calEq).map(([sup, e]) => ({ sup, n: e.n, s: media_(e.s), mo: media_(e.mo) })).map(x => ({ ...x, dif: x.s - x.mo })).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif));
+  // evolução dos últimos meses
+  const ult = mesesAsc.slice(-6), evo = ult.map(k => { const xs = porMes[k] || []; marcar(xs); const ns = xs.map(m => m.nota).filter(v => isFinite(v)); return { k, n: xs.length, nota: media_(ns), fb: xs.length ? xs.filter(m => (m._fbN || 0) > 0).length / xs.length * 100 : null }; });
   const respOp = o => { const r = respCelula(mt, est.mes, o, filtro, P); return r ? r.nome : ''; };
   const sup = filtro.filter(m => m._t === 'Supervisor'), mon = filtro.filter(m => m._t === 'Monitor');
   const notas = filtro.map(m => m.nota), md = media_(notas), mdAnt = media_(ant.map(m => m.nota));
@@ -376,6 +404,31 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
     <div class="pn-grade"><div><h3 class="db-h3">Monitorias lançadas × feedback realizado</h3><div id="qMonFb"></div></div><div><h3 class="db-h3">Nota dada pelos monitores a cada equipe</h3><div id="qMonEq"></div></div></div>
     ${porOrganizacao(M.linhasMon, 'Organização')}
     <div class="tabela-wrap"><table class="tabela q-meta"><caption class="q-cap q-mm-mon">Meta monitores</caption>${cabMeta('Nome monitor', false)}<tbody>${M.linhasMon.length ? M.linhasMon.map(l => linhaMeta(l, false)).join('') + totMeta(M.linhasMon, metaMon) : '<tr><td colspan="10" class="dica">Nenhum monitor encontrado no BD ADM nem na base.</td></tr>'}</tbody></table></div></article>
+  <section class="q-sec q-ana">
+    <h2 class="q-sec-t">${G.ic('search', '')} Análise da qualidade · ${mesTxt(est.mes)}</h2>
+    <div class="q-ana-kpis">
+      <div><small>Cobertura do mês</small><b>${vigF.length ? fmt(cobertos.length / vigF.length * 100, 0) + '%' : '—'}</b><em>${cobertos.length} de ${vigF.length} consultores ativos monitorados</em></div>
+      <div><small>Monitorias por consultor</small><b>${mediaPorCons === null ? '—' : fmt(mediaPorCons, 1)}</b><em>média entre os monitorados · máx. ${qtdPorCons.length ? Math.max(...qtdPorCons) : 0}</em></div>
+      <div><small>Abaixo da meta de nota</small><b>${notasF.length ? fmt(notasF.filter(v => v < metaN).length / notasF.length * 100, 0) + '%' : '—'}</b><em>${notasF.filter(v => v < metaN).length} monitorias abaixo de ${fmt(metaN, 0)}%</em></div>
+      <div><small>Notas 100%</small><b>${notasF.length ? fmt(distN[6] / notasF.length * 100, 0) + '%' : '—'}</b><em>${distN[6]} monitorias sem nenhum erro</em></div>
+      ${metaAc ? `<div><small>Ritmo até ${ateDia}/${String(mes_).padStart(2, '0')}</small><b class="${acum[ateDia - 1] >= metaAc[ateDia - 1] ? 'b' : 'r'}">${fmt(metaAc[ateDia - 1] ? acum[ateDia - 1] / metaAc[ateDia - 1] * 100 : 0, 0)}%</b><em>${acum[ateDia - 1]} lançadas · esperado ${fmt(metaAc[ateDia - 1], 0)} até o dia</em></div>` : ''}
+    </div>
+    <div class="pn-grade">
+      <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('histogram')}</span><div><h2>Distribuição das notas</h2><p>Quantas monitorias em cada faixa de nota final · meta ${fmt(metaN, 0)}%</p></div></header><div id="qDistN"></div></article>
+      <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('activity')}</span><div><h2>Ritmo do mês</h2><p>Monitorias lançadas acumuladas por dia${metaAc ? ' × meta distribuída nos dias úteis (seg. a sáb.)' : ''}</p></div></header><div id="qRitmo"></div></article>
+    </div>
+    <div class="pn-grade">
+      <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('chart')}</span><div><h2>Últimos ${ult.length} meses</h2><p>Volume de monitorias, nota média e % com feedback realizado</p></div></header><div id="qEvoV"></div><div id="qEvoN"></div></article>
+      <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('headset')}</span><div><h2>Por tipo de monitoria</h2><p>Volume, nota média e feedbacks em cada tipo (gravação, online, lado a lado…)</p></div></header>
+        ${canais.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Tipo</th><th class="dir">Monitorias</th><th class="dir">% do total</th><th class="dir">Nota média</th><th class="dir">Feedbacks</th></tr></thead><tbody>${canais.map(x => `<tr><td><b>${esc(x.c)}</b></td><td class="dir">${x.n}</td><td class="dir">${fmt(x.n / (filtro.length || 1) * 100, 0)}%</td><td class="dir">${tagNota(x.nota)}</td><td class="dir">${x.fb}</td></tr>`).join('')}</tbody></table></div>` : '<p class="dica">A base não tem o tipo de monitoria.</p>'}</article>
+    </div>
+    <div class="pn-grade">
+      <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('scale')}</span><div><h2>Calibração supervisor × monitor</h2><p>Consultores avaliados pelos dois no mês · diferença grande indica critérios diferentes entre quem avalia</p></div></header>
+        ${calib_.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Equipe</th><th class="dir">Consultores</th><th class="dir">Nota do supervisor</th><th class="dir">Nota dos monitores</th><th class="dir">Diferença</th></tr></thead><tbody>${calib_.map(x => `<tr><td><b>${esc(tituloNome(x.sup))}</b></td><td class="dir">${x.n}</td><td class="dir">${tagNota(x.s)}</td><td class="dir">${tagNota(x.mo)}</td><td class="dir"><b class="${Math.abs(x.dif) >= 5 ? 'q-dif-r' : Math.abs(x.dif) >= 2 ? 'q-dif-a' : 'q-dif-b'}">${x.dif > 0 ? '+' : x.dif < 0 ? '−' : ''}${fmt(Math.abs(x.dif), 1)} p.p.</b></td></tr>`).join('')}</tbody></table></div><p class="dica">Positivo = o supervisor dá nota maior que os monitores para os mesmos consultores. Acima de 5 p.p. vale uma calibração.</p>` : '<p class="dica">Nenhum consultor foi avaliado por supervisor e monitor no mesmo mês.</p>'}</article>
+      <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('users')}</span><div><h2>Sem monitoria no mês (${semMon.length})</h2><p>Consultores ativos no BD que ainda não foram monitorados${est.sup ? ' · equipe filtrada' : ''}</p></div></header>
+        ${semMon.length ? `<ul class="q-semmon">${semMon.slice(0, 80).map(c => `<li data-nome="${esc(c.nome)}"><b>${esc(tituloNome(c.nome))}</b><small>${esc(tituloNome(c.supervisor || ''))}${c.operacao ? ' · ' + esc(c.operacao) : ''}</small></li>`).join('')}</ul>${semMon.length > 80 ? `<p class="dica">+ ${semMon.length - 80} consultores.</p>` : ''}` : '<p class="dica">Todos os consultores ativos já têm monitoria no mês.</p>'}</article>
+    </div>
+  </section>
   ${tabAval.length ? `<article class="cartao"><header class="cab-card"><span class="icb">${G.ic('clipboard')}</span><div><h2>Monitorias por avaliador e célula · ${mesTxt(est.mes)}</h2><p>Monitorias lançadas, soma de feedback realizado e média da nota final de quem avaliou, em cada célula (mês pela data de lançamento)</p></div></header>
     <div class="tabela-wrap"><table class="tabela q-aval"><thead><tr><th>Avaliador</th><th>Célula</th><th class="dir">Monitorias lançadas</th><th class="dir">Soma de feedback realizado</th><th class="dir">% com feedback</th><th class="dir">Média de nota final</th></tr></thead>
     ${[['Supervisor', 'Supervisores', 'q-mm-sup'], ['Monitor', 'Monitores', 'q-mm-mon'], ['', 'Outros avaliadores', '']].map(([t, tit, cls]) => { const xs = tabAval.filter(x => (x.tipo || '') === t); if (!xs.length) return ''; const n = xs.reduce((a, x) => a + x.n, 0), fb = xs.reduce((a, x) => a + x.fb, 0), nt = media_(xs.flatMap(x => x.notas)); return `<tbody><tr class="q-aval-g ${cls}"><th colspan="6">${tit}</th></tr>
@@ -399,6 +452,11 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   </div>`;
   const depois = () => {
     const el = id => document.getElementById(id);
+    if (el('qDistN')) DB.agrupadas(el('qDistN'), FAIXAS.map(f => f[0]), [{ nome: 'Monitorias', cor: '#2a78d6', valores: distN }], { altura: 220, fmt: v => fmt(v, 0) });
+    if (el('qRitmo')) DB.linhasCat(el('qRitmo'), acum.slice(0, ateDia).map((_, i) => String(i + 1)), [{ nome: 'Lançadas (acumulado)', cor: '#1baf7a', valores: acum.slice(0, ateDia) }].concat(metaAc ? [{ nome: 'Meta até o dia', cor: '#8a96a8', valores: metaAc.slice(0, ateDia).map(v => Math.round(v)) }] : []), { altura: 220, min: 0, fmt: v => fmt(v, 0) });
+    if (el('qEvoV')) DB.agrupadas(el('qEvoV'), evo.map(x => mesTxt(x.k)), [{ nome: 'Monitorias', cor: '#6a2c91', valores: evo.map(x => x.n) }], { altura: 180, fmt: v => fmt(v, 0) });
+    if (el('qEvoN')) DB.linhasCat(el('qEvoN'), evo.map(x => mesTxt(x.k)), [{ nome: 'Nota média', cor: '#2a78d6', valores: evo.map(x => x.nota) }, { nome: '% com feedback', cor: '#eda100', valores: evo.map(x => x.fb) }], { altura: 200, min: 0, fmt: v => fmt(v, 1) + '%' });
+    raiz.querySelectorAll('.q-semmon [data-nome]').forEach(x => x.onclick = () => A.abrirFicha && A.abrirFicha(x.dataset.nome));
     const sl = M.linhasSup.filter(l => l.feitas || l.meta);
     if (el('qSupFb')) DB.agrupadas(el('qSupFb'), sl.map(l => curto(tituloNome(l.nome)) + (l.op ? ' · ' + String(l.op).replace(/Admiss[ãa]o/i, 'Adm.').replace(/Servi[çc]os/i, 'Serv.') : '')), [{ nome: 'Lançadas', cor: '#1d4f91', valores: sl.map(l => l.feitas) }, { nome: 'Feedback realizado', cor: '#1baf7a', valores: sl.map(l => l.fb) }, { nome: 'Meta', cor: '#c9d3df', valores: sl.map(l => l.meta || null) }], { fmt: v => fmt(v, 0) });
     if (el('qSupEq')) DB.agrupadas(el('qSupEq'), M.linhasSup.map(l => curto(tituloNome(l.nome)) + (l.op ? ' · ' + String(l.op).replace(/Admiss[ãa]o/i, 'Adm.').replace(/Servi[çc]os/i, 'Serv.') : '')), [{ nome: 'Média da equipe', cor: '#1baf7a', valores: M.linhasSup.map(l => l.mediaEquipe) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 });

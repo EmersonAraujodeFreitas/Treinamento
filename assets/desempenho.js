@@ -163,6 +163,16 @@ const ID_COLS = ['matricula', 'id', 'consultor', 'supervisor', 'ies', 'status'];
 const GRUPOS = [['view geral', 'Geral'], ['tabulacao', 'Pós-chamada'], ['pos chamada', 'Pós-chamada'], ['tempo medio de atendimento', 'TMA'], ['tma', 'TMA'], ['chamadas', 'Chamadas'], ['shortcall', 'Shortcall'], ['short call', 'Shortcall'], ['carga horaria', 'Carga horária'], ['forponto', 'Ponto'], ['ponto', 'Ponto'], ['pesquisa', 'C-SAT'], ['satisfacao', 'C-SAT'], ['qualidade', 'Qualidade'], ['aceite', 'Aceite'], ['matricula', 'Matrícula'], ['pausa', 'Pausa'], ['hubspot', 'HubSpot'], ['medicina', 'Medicina'], ['aderencia', 'Aderência'], ['reingresso', 'Reingresso']];
 const ACR = new Set(['GP', 'EAD', 'GSP', 'PEAD', 'ABS', 'TMA', 'C-SAT', 'CSAT', 'NPS', 'ID', 'IES', 'UVA', 'UJ', 'EAD|GSP']);
 const grupoNome = g => { const n = norm(g); if (!n) return ''; const a = GRUPOS.find(([k]) => n.includes(k)); return a ? a[1] : g.charAt(0).toUpperCase() + g.slice(1).toLowerCase(); };
+/* nome curto para mostrar (sem "Grupo · Indicador"): Ponto · ABS → ABS; C-SAT · C-SAT final → C-SAT final; Aceite · Total → Aceite */
+const SO_SUB = new Set(['Ponto', 'Qualidade', 'Retenção', 'Pausa', 'HubSpot', 'C-SAT', 'Aderência', 'Medicina', 'Pós-chamada', 'Carga horária', 'Reingresso']);
+function rotCurto(m) {
+  if (!m) return ''; const g = m.grupo || '', sub = String(m.sub || '').trim(), ns = norm(sub), ng = norm(g);
+  if (g === 'Geral' || g === 'Outros') return sub || m.rotulo;
+  if (m.tipo === 'quartil') return 'Quartil ' + (m.ref ? m.ref : g).replace(/^(.)/, c => c.toLowerCase()).replace(/^abs$/i, 'ABS');
+  if (!sub || /^(total|media|qtd|quantidade|volume)$/.test(ns)) return g;
+  if (ns.includes(ng) || ng.includes(ns) || SO_SUB.has(g)) return sub;
+  return g + ' ' + (/^[A-Z0-9-]{2,}$/.test(sub) ? sub : sub.charAt(0).toLowerCase() + sub.slice(1));
+}
 const subNome = s => String(s).replace(/\s+/g, ' ').trim().split(' ').map((w, i) => { const u = w.toUpperCase(); const keep = ACR.has(u) || /^[A-Z]{2,4}(\|[A-Z]{2,4})+$/.test(w); const t = keep ? u : w.toLowerCase(); return i === 0 && !keep ? t.charAt(0).toUpperCase() + t.slice(1) : t; }).join(' ');
 function acharConsolidados(abas) { const out = []; abas.forEach((a, ia) => { const d = acharConsolidado([a]); if (d) out.push({ ia, iCab: d.iCab }); }); return out; }
 // aba "Performance Agentes - ADM OUT" → Admissão / outubro; "… SERV OUT" → Serviços
@@ -409,7 +419,7 @@ const celula = (mt, v) => mt.tipo === 'quartil' ? tagQ(v) : mt.tipo === 'texto' 
 /* ---------------- dashboard do desempenho (guias de análise) ---------------- */
 const fmtTipo = (mt, v) => v === null || v === undefined ? '—' : valorTxt(mt, v);
 const curtoN = v => v >= 1e4 ? fmt(v / 1000, 0) + 'k' : v >= 1e3 ? fmt(v / 1000, 1) + 'k' : fmt(v, 0);
-const GUIAS = [['geral', 'Visão geral', 'chart'], ['consultores', 'Consultores', 'users'], ['quartis', 'Quartis · Pit Stop', 'trophy'], ['supervisores', 'Supervisores', 'award'], ['organizacao', 'Organização', 'layers'], ['tempos', 'Tempos e pausas', 'clock'], ['evolucao', 'Evolução', 'activity'], ['tabela', 'Tabela', 'clipboard']];
+const GUIAS = [['geral', 'Visão geral', 'chart'], ['consultores', 'Consultores', 'users'], ['quartis', 'Quartis · Pit Stop', 'trophy'], ['supervisores', 'Supervisores', 'award'], ['organizacao', 'Organização', 'layers'], ['tempos', 'Tempos e pausas', 'clock'], ['evolucao', 'Evolução', 'activity'], ['analise', 'Análise completa', 'search'], ['tabela', 'Tabela', 'clipboard']];
 const mediaA = xs => { const v = xs.filter(x => x !== null && x !== undefined && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const cardA = (ic, tit, sub, corpo, acoes = '') => `<article class="cartao"><header class="cab-card"><span class="icb">${G.ic(ic)}</span><div><h2>${tit}</h2><p>${sub}</p></div>${acoes ? `<div class="cab-acoes">${acoes}</div>` : ''}</header>${corpo}</article>`;
 const tituloN = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase());
@@ -558,7 +568,7 @@ function dashboardDes(ctx) {
       // destaques
       const indOpc = todas.filter(m => m.tipo !== 'quartil' && m.tipo !== 'texto');
       if (!est.ind || !indOpc.some(m => m.rotulo === est.ind)) est.ind = (mTot || aTot || indOpc[0] || {}).rotulo;
-      const sel = document.getElementById('dbInd'); sel.innerHTML = indOpc.map(m => `<option value="${esc(m.rotulo)}"${m.rotulo === est.ind ? ' selected' : ''}>${esc(m.rotulo)}</option>`).join('');
+      const sel = document.getElementById('dbInd'); sel.innerHTML = indOpc.map(m => `<option value="${esc(m.rotulo)}"${m.rotulo === est.ind ? ' selected' : ''}>${esc(rotCurto(m))}</option>`).join('');
       sel.onchange = e => { est.ind = e.target.value; render(); };
       const ind = indOpc.find(m => m.rotulo === est.ind);
       const ord = ind ? linhas.filter(d => V(d, ind) !== null).sort((a, b) => (V(b, ind) - V(a, ind)) * (ind.sentido < 0 ? -1 : 1)) : [];
@@ -574,6 +584,77 @@ function dashboardDes(ctx) {
           <tbody>${qOrd.map(({ d, qs }) => `<tr><td data-nome="${esc(d.nome)}"><b>${esc(d.nome)}</b><small>${esc(d.supervisor)}</small></td>${qs.map(x => `<td><i class="qc q${x}">${x ? 'Q' + x : '–'}</i></td>`).join('')}<td class="db-qn">${qs.filter(x => x === 1).length}</td><td class="db-qn r">${qs.filter(x => x === 4).length}</td></tr>`).join('')}</tbody></table></div>`;
         document.getElementById('dbQord').onchange = e => { est.qord = e.target.value; render(); };
       }
+    };
+  }
+
+  if (g === 'analise') {
+    // ---------- indicadores numéricos disponíveis para cruzar ----------
+    const numericos = todas.filter(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && linhas.some(d => V(d, m) !== null));
+    const opts = numericos.map(m => ({ id: m.rotulo, rot: rotCurto(m), get: p => V(p.d, m), fmt: v => fmtTipo(m, v), mt: m }));
+    if (perfil.some(p => p.nq !== null)) opts.push({ id: '__nq', rot: 'Monitorias · nota média do mês (qualidade)', get: p => p.nq === null ? null : p.nq / 100, fmt: v => fmt(v * 100, 1) + '%', mt: { tipo: 'pct', sentido: 1 } });
+    if (perfil.some(p => p.casa !== null && p.casa !== undefined)) opts.push({ id: '__casa', rot: 'Tempo de casa (meses)', get: p => p.casa ?? null, fmt: v => fmt(v, 0) + ' m', mt: { tipo: 'somar', sentido: 0 } });
+    const opt = id => opts.find(o => o.id === id);
+    const pref = (...ms) => (ms.find(m => m && opt(m.rotulo)) || {}).rotulo;
+    if (!opt(est.ax)) est.ax = pref(nmon, csat, abs, pausa) || (opts.find(o => o.id === '__nq') || opts[0] || {}).id;
+    if (!opt(est.ay)) est.ay = pref(mTot, aTot, cTot) || (opts[1] || opts[0] || {}).id;
+    if (!opt(est.ah)) est.ah = pref(aTot, mTot, cTot) || (opts[0] || {}).id;
+    const pearson = (xs, ys) => { const n = xs.length; if (n < 4) return null; const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n; let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < n; i++) { const a = xs[i] - mx, b = ys[i] - my; sxy += a * b; sxx += a * a; syy += b * b; } return sxx && syy ? sxy / Math.sqrt(sxx * syy) : null; };
+    const forca = r => r === null ? 'sem dados suficientes' : Math.abs(r) >= .7 ? 'forte' : Math.abs(r) >= .4 ? 'moderada' : Math.abs(r) >= .2 ? 'fraca' : 'praticamente nenhuma';
+    const pares = (ox, oy) => perfil.map(p => ({ p, x: ox.get(p), y: oy.get(p) })).filter(v => v.x !== null && v.y !== null && isFinite(v.x) && isFinite(v.y));
+    // ---------- 1. o que mudou em relação ao mês anterior ----------
+    const varias = mesAnt ? numericos.filter(m => m.sentido && m.tipo !== 'texto').map(m => { const a = ag(m, linhas), b = ag(m, ant); if (a === null || b === null || !b) return null; const rel = (a - b) / Math.abs(b); return { m, a, b, rel, bom: rel * m.sentido > 0 }; }).filter(x => x && isFinite(x.rel) && Math.abs(x.rel) >= .02) : [];
+    const melhores = varias.filter(x => x.bom).sort((a, b) => Math.abs(b.rel) - Math.abs(a.rel)).slice(0, 5), piores = varias.filter(x => !x.bom).sort((a, b) => Math.abs(b.rel) - Math.abs(a.rel)).slice(0, 5);
+    const rotM = m => rotCurto(m);
+    const linhaVar = x => `<li><span>${esc(rotM(x.m))}</span><b>${fmtTipo(x.m, x.b)} → ${fmtTipo(x.m, x.a)}</b><em class="${x.bom ? 'b' : 'r'}">${x.rel > 0 ? '▲' : '▼'} ${fmt(Math.abs(x.rel) * 100, 1)}%</em></li>`;
+    // ---------- 2. movimentação de quartil geral ----------
+    const qAnt = new Map(); if (qg && mesAnt) ant.forEach(d => { const k = String(V(d, qg) || '').match(/[1-4]/); if (k) qAnt.set(d.mat || norm(d.nome), +k[0]); });
+    const trans = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], subiram = [], cairam = []; let novos = 0;
+    perfil.forEach(p => { const qa = qAnt.get(p.d.mat || norm(p.d.nome)), qb = p.qgv; if (!qb) return; if (!qa) { novos++; return; } trans[qa - 1][qb - 1]++; if (qb < qa) subiram.push({ p, qa, qb }); if (qb > qa) cairam.push({ p, qa, qb }); });
+    const temTrans = qAnt.size && trans.flat().some(Boolean), maxT = Math.max(1, ...trans.flat());
+    const matrizT = `<table class="an-trans"><thead><tr><th>Mês anterior ↓ · Agora →</th>${[1, 2, 3, 4].map(n => `<th><span class="qt q${n}">Q${n}</span></th>`).join('')}</tr></thead><tbody>${trans.map((l, i) => `<tr><th><span class="qt q${i + 1}">Q${i + 1}</span></th>${l.map((n, j) => `<td class="${j < i ? 'sobe' : j > i ? 'cai' : 'fica'}" style="--a:${n / maxT}">${n || ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    const listaMov = (xs, tit, cls) => `<div class="an-mov ${cls}"><h3 class="db-h3">${tit} (${xs.length})</h3>${xs.length ? `<ul>${xs.sort((a, b) => Math.abs(b.qa - b.qb) - Math.abs(a.qa - a.qb)).slice(0, 15).map(x => `<li data-nome="${esc(x.p.d.nome)}"><b>${esc(tituloN(x.p.d.nome))}</b><small>${esc(tituloN(x.p.d.supervisor))}</small><span><span class="qt q${x.qa}">Q${x.qa}</span> → <span class="qt q${x.qb}">Q${x.qb}</span></span></li>`).join('')}</ul>` : '<p class="dica">Ninguém.</p>'}</div>`;
+    // ---------- 3. concentração (Pareto) ----------
+    const oh = opt(est.ah), valsH = oh ? perfil.map(p => oh.get(p)).filter(v => v !== null && isFinite(v)) : [];
+    const ordD = [...valsH].sort((a, b) => b - a), totH = ordD.reduce((a, b) => a + b, 0);
+    const parte = f => { const n = Math.max(1, Math.round(ordD.length * f)); return totH ? ordD.slice(0, n).reduce((a, b) => a + b, 0) / totH : null; };
+    let ac = 0, metade = 0; for (const v of ordD) { ac += v; metade++; if (totH && ac >= totH / 2) break; }
+    const curva = [.1, .2, .3, .4, .5, .6, .7, .8, .9, 1].map(parte);
+    // ---------- 4. distribuição ----------
+    const vs = [...valsH].sort((a, b) => a - b), n = vs.length, media = n ? vs.reduce((a, b) => a + b, 0) / n : null, mediana = n ? (n % 2 ? vs[n >> 1] : (vs[n / 2 - 1] + vs[n / 2]) / 2) : null;
+    const dp = n > 1 ? Math.sqrt(vs.reduce((a, b) => a + (b - media) ** 2, 0) / (n - 1)) : null, cv = media ? dp / Math.abs(media) : null;
+    const nb = Math.min(8, Math.max(3, Math.round(Math.sqrt(n)))), lo = n ? vs[0] : 0, hi = n ? vs[n - 1] : 0, larg = (hi - lo) / nb || 1;
+    const bins = Array.from({ length: nb }, (_, i) => ({ de: lo + i * larg, ate: lo + (i + 1) * larg, n: 0 })); vs.forEach(v => { const i = Math.min(nb - 1, Math.floor((v - lo) / larg)); bins[i].n++; });
+    const zeros = valsH.filter(v => v === 0).length;
+    // ---------- 5. correlações automáticas com o resultado ----------
+    const alvo = opt(est.ay);
+    const cors = alvo ? opts.filter(o => o.id !== alvo.id).map(o => { const ps = pares(o, alvo); return { o, r: pearson(ps.map(p => p.x), ps.map(p => p.y)), n: ps.length }; }).filter(c => c.r !== null && c.n >= 8).sort((a, b) => Math.abs(b.r) - Math.abs(a.r)).slice(0, 8) : [];
+    const ox = opt(est.ax), oy = opt(est.ay), psXY = ox && oy ? pares(ox, oy) : [], rXY = pearson(psXY.map(p => p.x), psXY.map(p => p.y));
+    // ---------- 6. resumo em frases ----------
+    const frases = [];
+    if (melhores[0]) frases.push(`Maior melhora do mês: <b>${esc(rotM(melhores[0].m))}</b> (${melhores[0].rel > 0 ? '+' : '−'}${fmt(Math.abs(melhores[0].rel) * 100, 1)}%).`);
+    if (piores[0]) frases.push(`Maior piora: <b>${esc(rotM(piores[0].m))}</b> (${piores[0].rel > 0 ? '+' : '−'}${fmt(Math.abs(piores[0].rel) * 100, 1)}%).`);
+    if (temTrans) frases.push(`<b>${subiram.length}</b> consultor(es) subiram de quartil geral e <b>${cairam.length}</b> caíram${novos ? ` · ${novos} sem quartil no mês anterior` : ''}.`);
+    if (oh && totH && ordD.length >= 5) frases.push(`Os 20% melhores fazem <b>${fmt((parte(.2) || 0) * 100, 0)}%</b> de ${esc(oh.rot.toLowerCase())}; metade do total sai de <b>${metade}</b> de ${ordD.length} consultores${zeros ? ` · ${zeros} com zero` : ''}.`);
+    if (cors[0]) frases.push(`O que mais anda junto com ${esc(alvo.rot.toLowerCase())}: <b>${esc(cors[0].o.rot)}</b> (correlação ${forca(cors[0].r)}, ${cors[0].r > 0 ? 'positiva' : 'negativa'}).`);
+    const altoRisco = perfil.filter(p => p.risco >= 50).length; if (altoRisco) frases.push(`<b>${altoRisco}</b> consultor(es) com risco alto (quartil, faltas, medidas, qualidade e ABS somados).`);
+    const sel = (id, v) => `<select id="${id}">${opts.map(o => `<option value="${esc(o.id)}"${o.id === v ? ' selected' : ''}>${esc(o.rot)}</option>`).join('')}</select>`;
+    corpo = `
+    ${frases.length ? `<article class="cartao an-resumo"><header class="cab-card"><span class="icb">${G.ic('sparkles')}</span><div><h2>Leitura rápida de ${mesTxt(mes)}</h2><p>Calculado com os dados deste mês${mesAnt ? ` e de ${mesTxt(mesAnt)}` : ''} · ${linhas.length} consultores no filtro</p></div></header><ul class="an-frases">${frases.map(f => `<li>${f}</li>`).join('')}</ul></article>` : ''}
+    ${varias.length ? `<div class="pn-grade">${cardA('up', 'O que melhorou', `Comparado a ${mesTxt(mesAnt)} · já considera se o indicador é melhor para cima ou para baixo`, `<ul class="an-var">${melhores.map(linhaVar).join('') || '<li class="dica">Nada melhorou mais de 2%.</li>'}</ul>`)}${cardA('alert', 'O que piorou', `Comparado a ${mesTxt(mesAnt)}`, `<ul class="an-var">${piores.map(linhaVar).join('') || '<li class="dica">Nada piorou mais de 2%.</li>'}</ul>`)}</div>` : ''}
+    ${temTrans ? cardA('activity', 'Movimentação de quartil geral', `De ${mesTxt(mesAnt)} para ${mesTxt(mes)} · verde = subiu, vermelho = caiu, cinza = ficou`, `<div class="an-trans-g"><div>${matrizT}</div>${listaMov(subiram, 'Subiram', 'b')}${listaMov(cairam, 'Caíram', 'r')}</div>`) : ''}
+    ${cardA('target', 'Correlação entre indicadores', 'Cada ponto é um consultor · linhas tracejadas = mediana · r de Pearson: perto de +1 andam juntos, perto de −1 andam ao contrário, perto de 0 não têm relação', `<div class="an-sel"><label class="mini">Eixo X ${sel('anX', est.ax)}</label><label class="mini">Eixo Y ${sel('anY', est.ay)}</label><span class="an-r">${rXY === null ? 'r —' : `r = <b>${fmt(rXY, 2)}</b> · relação ${forca(rXY)}${rXY !== null && Math.abs(rXY) >= .2 ? (rXY > 0 ? ' positiva' : ' negativa') : ''} · ${psXY.length} consultores`}</span></div><div id="anMat"></div>
+      ${cors.length ? `<h3 class="db-h3">O que mais se relaciona com ${esc(oy ? oy.rot : '')}</h3><ul class="an-cors">${cors.map(c => `<li><button type="button" data-ax="${esc(c.o.id)}">${esc(c.o.rot)}</button><i><b class="${c.r >= 0 ? 'b' : 'r'}" style="width:${Math.abs(c.r) * 100}%"></b></i><em>${c.r >= 0 ? '+' : '−'}${fmt(Math.abs(c.r), 2)}</em><small>${forca(c.r)}</small></li>`).join('')}</ul><p class="dica">Correlação não é causa: mostra o que costuma andar junto. Clique num indicador para ver o gráfico.</p>` : ''}`)}
+    ${oh ? cardA('histogram', 'Distribuição e concentração', `Como ${esc(oh.rot.toLowerCase())} se espalha entre os consultores`, `<div class="an-sel"><label class="mini">Indicador ${sel('anH', est.ah)}</label></div>
+      <div class="an-stats">${[['Média', media], ['Mediana', mediana], ['Desvio padrão', dp], ['Menor', n ? vs[0] : null], ['Maior', n ? vs[n - 1] : null]].map(([t, v]) => `<span><small>${t}</small><b>${v === null ? '—' : oh.fmt(v)}</b></span>`).join('')}<span><small>Variação (CV)</small><b>${cv === null ? '—' : fmt(cv * 100, 0) + '%'}</b></span><span><small>Consultores</small><b>${n}</b></span></div>
+      <div class="pn-grade"><div><h3 class="db-h3">Faixas de resultado</h3><div id="anHist"></div></div><div><h3 class="db-h3">Concentração (Pareto)</h3><div id="anPar"></div><p class="dica">Ex.: no ponto 20%, quanto do total os 20% melhores fazem.${cv !== null ? ` CV ${cv > .6 ? 'alto: resultado muito desigual entre consultores' : cv > .3 ? 'moderado' : 'baixo: equipe homogênea'}.` : ''}</p></div></div>`) : ''}`;
+    depois = () => {
+      const el = id => raiz.querySelector('#' + id);
+      if (el('anMat') && ox && oy) DB.matriz(el('anMat'), psXY.map(v => ({ x: v.x, y: v.y, nome: tituloN(v.p.d.nome) })), { xRot: ox.rot, yRot: oy.rot, fx: ox.fmt, fy: oy.fmt, quadrantes: ['Alto nos dois', 'Alto só no X', 'Alto só no Y', 'Baixo nos dois'] });
+      if (el('anHist')) DB.agrupadas(el('anHist'), bins.map(b => `${oh.fmt(b.de)}–${oh.fmt(b.ate)}`), [{ nome: 'Consultores', cor: '#2a78d6', valores: bins.map(b => b.n) }], { altura: 220, fmt: v => fmt(v, 0) });
+      if (el('anPar')) DB.linhasCat(el('anPar'), ['10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%', '100%'], [{ nome: '% do total', cor: '#b06ad9', valores: curva.map(v => v === null ? null : v * 100) }], { altura: 220, min: 0, fmt: v => fmt(v, 0) + '%' });
+      ['anX', 'anY', 'anH'].forEach(id => { if (el(id)) el(id).onchange = e => { est[{ anX: 'ax', anY: 'ay', anH: 'ah' }[id]] = e.target.value; render(); }; });
+      raiz.querySelectorAll('[data-ax]').forEach(b => b.onclick = () => { est.ax = b.dataset.ax; render(); });
+      raiz.querySelectorAll('.an-mov [data-nome], .db-matriz [data-nome]').forEach(x => x.onclick = () => A.abrirFicha && A.abrirFicha(x.dataset.nome));
     };
   }
 
@@ -678,7 +759,7 @@ function dashboardDes(ctx) {
     const ind = indOpc.find(m => m.rotulo === est.evo);
     const KEYS = [cTot, aTot, mTot, ader, abs, csat, nmon, efet, pausa].filter(Boolean);
     corpo = mesesAsc.length < 2 ? `<div class="vazio"><b>Importe mais de um mês</b><p>A evolução aparece quando houver pelo menos dois meses do relatório de indicadores.</p></div>` : `
-    ${cardA('activity', 'Evolução do indicador', 'Operação e cada supervisor, mês a mês', '<div id="dbEvoOp"></div><h3 class="db-h3">Por supervisor</h3><div id="dbEvoSup"></div>', `<select id="dbEvoSel" class="db-sel">${indOpc.map(m => `<option value="${esc(m.rotulo)}"${m.rotulo === est.evo ? ' selected' : ''}>${esc(m.rotulo)}</option>`).join('')}</select>`)}
+    ${cardA('activity', 'Evolução do indicador', 'Operação e cada supervisor, mês a mês', '<div id="dbEvoOp"></div><h3 class="db-h3">Por supervisor</h3><div id="dbEvoSup"></div>', `<select id="dbEvoSel" class="db-sel">${indOpc.map(m => `<option value="${esc(m.rotulo)}"${m.rotulo === est.evo ? ' selected' : ''}>${esc(rotCurto(m))}</option>`).join('')}</select>`)}
     ${cardA('clipboard', 'Mês a mês', 'Principais indicadores da operação · cor = melhor/pior que o mês anterior', `<div class="tabela-wrap"><table class="tabela db-mm"><thead><tr><th>Indicador</th>${mesesAsc.map(m => `<th class="dir">${mesTxt(m)}</th>`).join('')}</tr></thead><tbody>${KEYS.map(mt => { const vs = mesesAsc.map(m => ag(mt, base(m))); return `<tr><td>${esc(mt.rotulo.replace(/ · Total$/, ''))}</td>${vs.map((v, i) => { const p = i ? vs[i - 1] : null; const c = p === null || v === null || !mt.sentido ? '' : (v - p) * mt.sentido > 0 ? 'db-h-bom' : (v - p) * mt.sentido < 0 ? 'db-h-ruim' : ''; return `<td class="dir ${c}">${fmtTipo(mt, v)}</td>`; }).join('')}</tr>`; }).join('')}</tbody></table></div>`)}`;
     depois = () => {
       if (mesesAsc.length < 2 || !ind) return;
@@ -759,13 +840,13 @@ function render() {
   let kpis;
   if (cons) {
     const esc_ = [['Chamadas', 'total', 'headset'], ['Aceite', 'total', 'check'], ['Matrícula', 'total', 'award'], ['Ponto', 'abs', 'calendar'], ['C-SAT', 'c-sat final', 'star'], ['Aderência', 'aderencia', 'clock']].map(([g, s, ic]) => [achar(todas, g, s), ic]).filter(([m]) => m);
-    kpis = kp('Consultores', baseKpi.length, mesTxt(est.mes) + (est.sup ? ' · ' + esc(est.sup.split(' ')[0]) : ''), '#0f3a6b', 'users') + esc_.map(([m, ic], i) => kp(m.gOrig ? (norm(m.gOrig) === norm(m.sOrig) ? m.gOrig : m.gOrig + (/^total$/i.test(m.sOrig) ? '' : ' · ' + m.sOrig)) : m.grupo === m.sub ? m.sub : m.grupo + (/^total$/i.test(m.sub) ? '' : ' · ' + m.sub), valorTxt(m, agregar(m, baseKpi, todas)), ['pct', 'tempoMedio'].includes(m.tipo) ? 'operação (média ponderada)' : 'total', cores[i], ic)).join('');
+    kpis = kp('Consultores', baseKpi.length, mesTxt(est.mes) + (est.sup ? ' · ' + esc(est.sup.split(' ')[0]) : ''), '#0f3a6b', 'users') + esc_.map(([m, ic], i) => kp(rotCurto(m), valorTxt(m, agregar(m, baseKpi, todas)), ['pct', 'tempoMedio'].includes(m.tipo) ? 'operação (média ponderada)' : 'total', cores[i], ic)).join('');
   } else {
     kpis = kp('Consultores', linhas.length, mesTxt(est.mes), '#0f3a6b') + mets.slice(0, 5).map((mt, i) => { const v = agregar(mt, linhas, mets); return kp(mt.rotulo, valorTxt(mt, v), (['media', 'tempoMedio', 'pct'].includes(mt.tipo) ? 'média da equipe' : 'total') + (D.metas[mt.rotulo] ? ` · meta ${esc(D.metas[mt.rotulo].valor)}${mt.tipo === 'pct' ? '%' : ''}` : ''), cores[i]); }).join('');
   }
   const qg = cons ? todas.find(m => m.tipo === 'quartil' && m.grupo === 'Geral') || todas.find(m => m.tipo === 'quartil') : null;
   const distQ = qg ? [1, 2, 3, 4].map(n => [n, baseKpi.filter(d => String(V(d, qg) || '').includes(String(n))).length]) : null;
-  const rotCol = mt => cons && est.grupo !== 'Resumo' && est.grupo !== 'Tudo' ? (mt.tipo === 'quartil' ? mt.rotulo.replace(mt.grupo + ' · ', '') : mt.sub) : mt.rotulo.replace(/^(.+?) · Total$/, '$1');
+  const rotCol = mt => cons && est.grupo !== 'Resumo' && est.grupo !== 'Tudo' ? (mt.tipo === 'quartil' ? mt.rotulo.replace(mt.grupo + ' · ', '') : mt.sub) : rotCurto(mt);
   const cabecalho = () => {
     const th = (k, t, cls = 'dir', tit = '') => `<th class="${cls}" data-k="${esc(k)}"${tit ? ` title="${esc(tit)}"` : ''}>${esc(t)}</th>`;
     const cruz = cruzar ? `${th('x.faltas', cons ? 'FALTAS' : 'Faltas', 'dir', 'Faltas lançadas no site no mês')}${th('x.atest', cons ? 'ATESTADO (DIAS)' : 'Atestado (dias)')}${th('x.medidas', cons ? 'MEDIDAS' : 'Medidas')}${th('x.mon', cons ? 'MONITORIA' : 'Monitoria', 'dir', 'Monitorias feitas no site')}${th('x.trein', cons ? 'TREINAMENTOS' : 'Treinamentos')}` : '';
@@ -950,7 +1031,7 @@ function abrirMetas() {
   if (!dlg) { document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg dlg-grande" id="dlgDes"><form method="dialog" class="dlg-in" id="desForm" novalidate></form></dialog>`); dlg = document.getElementById('dlgDes'); }
   const f = document.getElementById('desForm'), mets = metricasDe(est.fonte).filter(m => m.tipo !== 'quartil' && m.tipo !== 'texto');
   f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('target')}</span><div><h2>Metas · ${esc(est.fonte)}</h2><p>Meta mensal por consultor. Deixe em branco para não usar meta. Aparece como % de atingimento ao lado do valor.</p></div></header>
-    <div class="linhas">${mets.map(mt => { const m = D.metas[mt.rotulo] || {}; return `<div class="linha ds-meta" data-rot="${esc(mt.rotulo)}"><b>${esc(mt.rotulo)}</b><input class="mt-v" placeholder="${ehTempo(mt.tipo) ? 'hh:mm:ss' : mt.tipo === 'pct' ? '% (ex.: 30)' : 'valor'}" value="${esc(m.valor ?? '')}"><select class="mt-s"><option value="maior"${m.sentido !== 'menor' ? ' selected' : ''}>quanto maior, melhor</option><option value="menor"${m.sentido === 'menor' ? ' selected' : ''}>quanto menor, melhor</option></select></div>`; }).join('')}</div>
+    <div class="linhas">${mets.map(mt => { const m = D.metas[mt.rotulo] || {}; return `<div class="linha ds-meta" data-rot="${esc(mt.rotulo)}"><b>${esc(rotCurto(mt))}</b><input class="mt-v" placeholder="${ehTempo(mt.tipo) ? 'hh:mm:ss' : mt.tipo === 'pct' ? '% (ex.: 30)' : 'valor'}" value="${esc(m.valor ?? '')}"><select class="mt-s"><option value="maior"${m.sentido !== 'menor' ? ' selected' : ''}>quanto maior, melhor</option><option value="menor"${m.sentido === 'menor' ? ' selected' : ''}>quanto menor, melhor</option></select></div>`; }).join('')}</div>
     <div class="dlg-rod"><small class="msg"></small><span><button class="btn btn-sec" value="cancelar" formnovalidate>Cancelar</button> <button type="button" class="btn btn-pri" id="mtSalvar">${G.ic('check')}Salvar metas</button></span></div>`;
   G.icones(f); dlg.showModal();
   document.getElementById('mtSalvar').onclick = () => {

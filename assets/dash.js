@@ -72,9 +72,12 @@ function linhasCat(el, cats, series, o = {}) {
   series.forEach((se, k) => {
     const pts = se.valores.map((v, i) => v === null || !isFinite(v) ? null : [x(i), y(v), v, i]).filter(Boolean);
     if (pts.length > 1) s += `<path class="g-linha" pathLength="1" style="--d:${k * 150}ms;stroke:${se.cor}" d="M${pts.map(p => p[0] + ',' + p[1]).join(' L')}"/>`;
-    pts.forEach(p => s += `<g data-tip="${esc(`<b>${esc(cats[p[3]])}</b><br>${esc(se.nome)}: ${o.fmt ? o.fmt(p[2]) : fmt(p[2])}`)}"><circle class="db-pt" cx="${p[0]}" cy="${p[1]}" r="11" fill="${se.cor}"/><text x="${p[0]}" y="${p[1] + 3.5}" text-anchor="middle" class="db-pt-t">${o.curto ? o.curto(p[2]) : fmt(p[2], 0)}</text></g>`);
+    // muitas categorias (ex.: dias do mês): pontos pequenos, valor só no último e no tooltip
+    const denso = cats.length > 12;
+    pts.forEach((p, j) => s += `<g data-tip="${esc(`<b>${esc(cats[p[3]])}</b><br>${esc(se.nome)}: ${o.fmt ? o.fmt(p[2]) : fmt(p[2])}`)}">${denso ? `<circle cx="${p[0]}" cy="${p[1]}" r="${j === pts.length - 1 ? 4.5 : 2.5}" fill="${se.cor}"/><circle cx="${p[0]}" cy="${p[1]}" r="9" fill="transparent"/>${j === pts.length - 1 ? `<text x="${p[0] - 6}" y="${p[1] - 8}" text-anchor="end" class="g-val">${o.curto ? o.curto(p[2]) : fmt(p[2], 0)}</text>` : ''}` : `<circle class="db-pt" cx="${p[0]}" cy="${p[1]}" r="11" fill="${se.cor}"/><text x="${p[0]}" y="${p[1] + 3.5}" text-anchor="middle" class="db-pt-t">${o.curto ? o.curto(p[2]) : fmt(p[2], 0)}</text>`}</g>`);
   });
-  cats.forEach((c, i) => s += `<text class="g-x" x="${x(i)}" y="${H - 10}" text-anchor="middle">${esc(c.length > 12 && cats.length > 5 ? c.slice(0, 10) + '…' : c)}</text>`);
+  const passo = cats.length > 12 ? Math.ceil(cats.length / 10) : 1;
+  cats.forEach((c, i) => (i % passo && i !== cats.length - 1) ? null : s += `<text class="g-x" x="${x(i)}" y="${H - 10}" text-anchor="middle">${esc(c.length > 12 && cats.length > 5 ? c.slice(0, 10) + '…' : c)}</text>`);
   el.innerHTML = s + '</svg>' + `<div class="g-leg">${series.map(se => `<span><i style="background:${se.cor}"></i>${esc(se.nome)}</span>`).join('')}</div>`;
 }
 /* matriz de dispersão com quadrantes nas medianas */
