@@ -101,6 +101,32 @@ function lerAbaMeta(aba) {
   ['sup', 'mon'].forEach(t => { const v = new Set(); out[t] = out[t].filter(r => { const k = norm(r.nome) + '|' + norm(r.op); if (v.has(k)) return false; v.add(k); return true; }); });
   return out;
 }
+/* papel da pessoa num mês pelo BD (cruzamento BD × base de monitorias, mês a mês):
+   - BD daquele mês: cargo no BD ADM do mês; ou é supervisor de alguém no BD GERAL → Supervisor; senão → Monitor
+   - mês sem BD: antes do primeiro BD em que a pessoa aparece como supervisora → Monitor (ex.: Ana Julia até setembro);
+     depois de um BD em que já era supervisora → Supervisor */
+let cachePapelBD = { txt: null, m: new Map() };
+function papelBD(mes, a) {
+  const t = localStorage.getItem('inovacao_treinamento_quadro_v1') || '';
+  if (cachePapelBD.txt !== t) cachePapelBD = { txt: t, m: new Map(), bds: null };
+  const k = mes + '|' + limpaAval(a); if (cachePapelBD.m.has(k)) return cachePapelBD.m.get(k);
+  if (!cachePapelBD.bds) { let q = {}; try { q = JSON.parse(t || '{}') || {}; } catch (e) { /* segue */ }
+    cachePapelBD.bds = Object.values(q.bds || {}).filter(b => b && b.periodo && Array.isArray(b.itens)).sort((x, y) => x.periodo.localeCompare(y.periodo) || String(x.em || '').localeCompare(String(y.em || '')))
+      .map(b => ({ periodo: b.periodo, sups: [...new Set(b.itens.filter(c => c.status !== 'Desligado').map(c => baseSup(c.supervisor)).filter(Boolean))], gest: b.gestao || [] })); }
+  const bds = cachePapelBD.bds, ehSup = b => b.sups.some(n => casaPessoa(a, { nome: n })) || b.gest.some(g => /supervis/i.test(g.cargo || '') && !/deslig/i.test(g.status || '') && casaPessoa(a, { nome: g.nome }));
+  let r = '';
+  const ex = bds.filter(b => b.periodo === mes).pop();
+  if (ex) {
+    const g = ex.gest.find(x => casaPessoa(a, { nome: x.nome }));
+    r = g && /supervis/i.test(g.cargo || '') ? 'Supervisor' : g && /monitor|qualidade|auditor/i.test(g.cargo || '') ? 'Monitor' : ehSup(ex) ? 'Supervisor' : 'Monitor';
+  } else if (bds.length) {
+    const antes = bds.filter(b => b.periodo < mes).pop(), prim = bds.find(ehSup);
+    if (antes) r = ehSup(antes) ? 'Supervisor' : 'Monitor'; // depois do 1º BD: vale o último BD antes do mês
+    else if (prim && prim !== bds[0]) r = 'Monitor'; // no 1º BD ainda não era supervisora: antes dele também não era
+    // antes do 1º BD e já supervisora nele: o BD não diz (decide a base de monitorias)
+  }
+  cachePapelBD.m.set(k, r); return r;
+}
 const papeisManuais = () => ((((ler(KEY_DES, {}) || {}).metasMon) || {}).papel) || {};
 function perfilBase(xs) {
   // colunas extras: tipo de avaliador, operação/organização, monitor responsável, feedback e PEC
@@ -139,6 +165,8 @@ function perfilBase(xs) {
   // supervisores de cada mês pelo BD daquele mês (quem tinha equipe; e o BD ADM do mês, se foi guardado)
   const supsMesC = new Map();
   const supsDoMes = mes => { if (supsMesC.has(mes)) return supsMesC.get(mes); const bd = bdExatoDoMes(mes); const r = bd ? [...new Set(bd.itens.filter(c => c.status !== 'Desligado').map(c => c.supervisor).filter(Boolean).concat((bd.gestao || []).filter(g => /supervis/i.test(g.cargo || '') && !/deslig/i.test(g.status || '')).map(g => g.nome)))] : null; supsMesC.set(mes, r); return r; };
+  // supervisores que a base de monitorias registra para os consultores em cada mês
+  const supsBaseMes = new Map(); xs.forEach(m => { if (!m.supervisor) return; const k = String(m.data || '').slice(0, 7); if (!supsBaseMes.has(k)) supsBaseMes.set(k, new Set()); supsBaseMes.get(k).add(baseSup(m.supervisor)); });
   const papelMan = papeisManuais(), manC = new Map();
   const manualDe = (mes, a) => { const k = mes + '|' + limpaAval(a); if (manC.has(k)) return manC.get(k); const pm = papelMan[mes] || {}; const e = Object.entries(pm).find(([n]) => casaPessoa(a, { nome: n })); const t = e ? e[1] : ''; manC.set(k, t); return t; };
   const tipoDe = m => {
@@ -146,6 +174,10 @@ function perfilBase(xs) {
     // 3) o BD daquele mês (tinha equipe = supervisor); 4) citado como monitor responsável no mês; 5) o cargo atual no BD ADM / BD
     const a = m.avaliador, mes = String(m.data || '').slice(0, 7);
     if (a && String(a).trim()) { const t = manualDe(mes, a); if (t) return t; }
+    // o BD do mês (ou a linha do tempo dos BDs) manda: quem não era supervisor naquele mês avaliava como monitor
+    if (a && String(a).trim() && pareceNome(limpaAval(a))) { const t = papelBD(mes, a); if (t) return t;
+      // sem BD que responda: se a base do mês tem supervisores e a pessoa não é supervisora de nenhum consultor, era monitora
+      const sb = supsBaseMes.get(mes); if (sb && sb.size && ![...sb].some(n => casaPessoa(a, { nome: n }))) return 'Monitor'; }
     if (tipoK) { const v = norm(m.campos[tipoK] || ''); if (v) return v.includes('supervis') ? 'Supervisor' : 'Monitor'; }
     if (!a || !String(a).trim()) return '';
     const o = papelMes.get(mes + '|' + limpaAval(a)); if (o && (o.S || o.M)) return o.S > o.M ? 'Supervisor' : 'Monitor';
@@ -269,7 +301,7 @@ function montarMetas(P, doMes, todasMon) {
   // consultores ativos no mês: o BD daquele mês (ou o último anterior). Mês sem BD importado (ex.: janeiro):
   // os consultores monitorados no próprio mês, com o supervisor que a base registrou
   const bdRef = bdDoMes(est.mes);
-  const vig = bdRef ? bdRef.itens.filter(c => c.status !== 'Desligado' && !c.supForaQuadro) : (() => { const mp = new Map(); todasMon.forEach(m => { if (String(m.data || '').slice(0, 7) !== est.mes || !m.nome) return; const k = norm(m.nome); if (!mp.has(k)) mp.set(k, { nome: m.nome, mat: m.matricula, supervisor: m.supervisor || '', status: 'Ativo', daBase: true }); else if (!mp.get(k).supervisor && m.supervisor) mp.get(k).supervisor = m.supervisor; }); return [...mp.values()]; })();
+  const vig = bdRef ? bdRef.itens.filter(c => c.status !== 'Desligado' && !c.supForaQuadro) : (() => { const mp = new Map(); todasMon.forEach(m => { if (String(m.data || '').slice(0, 7) !== est.mes || !m.nome) return; const k = norm(m.nome); const sp = m.supervisor && papelBD(est.mes, m.supervisor) === 'Monitor' ? '' : m.supervisor || ''; if (!mp.has(k)) mp.set(k, { nome: m.nome, mat: m.matricula, supervisor: sp, status: 'Ativo', daBase: true }); else if (!mp.get(k).supervisor && sp) mp.get(k).supervisor = sp; }); return [...mp.values()]; })();
   const qtdOrigem = bdRef ? (bdRef.periodo === est.mes ? 'BD de ' + mesTxt(est.mes) : 'BD de ' + mesTxt(bdRef.periodo) + ' (último antes deste mês)') : 'consultores monitorados no mês (não há BD importado até ' + mesTxt(est.mes) + ')';
   // operação de cada consultor: a mais frequente na base de qualidade; sem monitoria, a do BD
   const opCons = {}; todasMon.forEach(m => { const o = P.opDe(m); if (!o) return; const k = norm(m.nome); const c = opCons[k] = opCons[k] || {}; c[o] = (c[o] || 0) + 1; });
