@@ -65,6 +65,8 @@ function bdDoMes(mes) {
   return bds.length ? bds[bds.length - 1] : null;
 }
 // "KELLY DOS SANTOS - TARDE" e "Kelly dos Santos" são a mesma supervisora
+// "DESLIGADO", "SEM SUPERVISOR", "-"… na coluna de supervisor não são pessoas
+const supValido = n => { const x = norm(String(n || '')).trim(); return !!x && !/deslig|^sem\b|^nao |^n\/a$|^-+$|^#|inativ|afastad|^ferias$/.test(x); };
 const baseSup = n => String(n || '').replace(/\s+-\s+.*$/, '').trim();
 // férias que pegam pelo menos 15 dias do mês (sem datas na aba: vale o mês do BD)
 function feriasNoMes(f, mes) {
@@ -156,7 +158,7 @@ function perfilBase(xs) {
   const falha = Object.keys(critT).filter(k => pecDoItem(k) || critT[k].s / critT[k].n < .5 || /^(nao|não|atraso|erro|falta|faltou|deixou|tranferiu|transferiu|protocolo prenchido|protocolo preenchido inc|utilizou|interrompeu)/.test(norm(k)));
   const conf = Object.keys(critT).filter(k => !falha.includes(k));
   const q = ler('inovacao_treinamento_quadro_v1', {}) || {};
-  const supsBD = [...new Set((q.itens || []).filter(c => c.status !== 'Desligado' && !c.supForaQuadro).map(c => c.supervisor).filter(Boolean))];
+  const supsBD = [...new Set((q.itens || []).filter(c => c.status !== 'Desligado' && !c.supForaQuadro).map(c => c.supervisor).filter(supValido))];
   // supervisores do BD e do BD ADM: quem avaliou e é supervisor → Supervisor; os demais avaliadores → Monitor
   const gestS = ((ler('inovacao_treinamento_gestao_v1', {}) || {}).itens || q.gestao || []).filter(g => /supervis/i.test(g.cargo || '')).map(g => ({ nome: g.nome, login: g.login, mat: g.mat }));
   const supsP0 = gestS.concat(supsBD.filter(n => !gestS.some(g => mesmoNome(g.nome, n))).map(n => ({ nome: n })));
@@ -325,13 +327,13 @@ function montarMetas(P, doMes, todasMon) {
   const consPorOp = {}; vig.forEach(c => { const o = opDeCons(c); if (o) { const k = chaveOp(o); opsNome[k] = opsNome[k] || o; consPorOp[k] = (consPorOp[k] || 0) + 1; } });
   // supervisores e monitores: BD ADM (cargo); sem BD ADM, o que aparece na base
   let supsP = gest.filter(g => /supervis/i.test(g.cargo || '')).map(g => ({ nome: g.nome, login: g.login, mat: g.mat, ies: g.ies, grupo: g.grupo }));
-  if (!supsP.length) supsP = [...new Set(vig.map(c => c.supervisor).filter(Boolean))].map(n => ({ nome: n }));
+  if (!supsP.length) supsP = [...new Set(vig.map(c => c.supervisor).filter(supValido))].map(n => ({ nome: n }));
   // nome de equipe/setor no BD ADM (ex.: "Qualidade Unijorge e UVA") não é pessoa
   const naoPessoa = n => /qualidade|unijorge|\buva\b|\buj\b|equipe|setor|geral|time /i.test(n || '');
   let monsP = gest.filter(g => /monitor|qualidade|auditor/i.test(g.cargo || '') && !/supervis|coorden|gerent/i.test(g.cargo || '') && !naoPessoa(g.nome)).map(g => ({ nome: g.nome, login: g.login, mat: g.mat }));
   if (!monsP.length) { const vistos = new Map(); todasMon.filter(m => m._t === 'Monitor' && pareceNome(m.avaliador) && !supsP.some(s => casaPessoa(m.avaliador, s))).forEach(m => { const k = limpaAval(m.avaliador); if (!vistos.has(k)) vistos.set(k, { nome: tituloNome(m.avaliador) }); }); monsP = [...vistos.values()]; }
   // supervisores com equipe no BD do mês que não estão no BD ADM atual (ex.: quem saiu depois); nomes repetidos em formatos diferentes viram um só
-  vig.forEach(c => { const n = baseSup(c.supervisor); if (n && !naoPessoa(n) && !supsP.some(p => mesmoNome(baseSup(p.nome), n))) supsP.push({ nome: n }); });
+  vig.forEach(c => { const n = baseSup(c.supervisor); if (n && supValido(n) && !naoPessoa(n) && !supsP.some(p => mesmoNome(baseSup(p.nome), n))) supsP.push({ nome: n }); });
   { const u = []; supsP.forEach(p => { if (!u.some(x => mesmoNome(baseSup(x.nome), baseSup(p.nome)))) u.push(p); }); supsP = u; }
   // papel no mês consultado pelo que a pessoa lançou na base: quem era monitor naquele mês fica em monitores, mesmo que hoje seja supervisor
   const papelNoMes = p => { let s = 0, mo = 0; doMes.forEach(m => { if (m.avaliador && casaPessoa(m.avaliador, p)) { if (m._t === 'Supervisor') s++; else if (m._t === 'Monitor') mo++; } }); return !(s + mo) ? '' : s > mo ? 'Supervisor' : 'Monitor'; };
@@ -688,7 +690,7 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
     if (el('qSupEq')) DB.agrupadas(el('qSupEq'), rotPrim(se), [{ nome: 'Média da equipe', cor: '#1baf7a', valores: se.map(l => l.mediaEquipe) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 });
     const ml = M.linhasMon.filter(l => l.feitas);
     if (el('qMonFb')) DB.agrupadas(el('qMonFb'), rotPrim(ml), [{ nome: 'Lançadas', cor: '#6a2c91', valores: ml.map(l => l.feitas) }, { nome: 'Feedback realizado', cor: '#d58ae8', valores: ml.map(l => l.fb) }, { nome: 'Meta', cor: '#c9d3df', valores: ml.map(l => l.meta || null) }], { fmt: v => fmt(v, 0) });
-    if (el('qMonEq')) { const eqs = [...new Set(mon.map(m => m.supervisor).filter(Boolean))].sort(cmpTxt); DB.agrupadas(el('qMonEq'), eqs.map(s => tituloNome(s).split(' ')[0]), [{ nome: 'Nota dos monitores', cor: '#b06ad9', valores: eqs.map(s => media_(mon.filter(m => m.supervisor === s).map(m => m.nota))) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 }); }
+    if (el('qMonEq')) { const eqs = [...new Set(mon.map(m => m.supervisor).filter(supValido))].sort(cmpTxt); DB.agrupadas(el('qMonEq'), eqs.map(s => tituloNome(s).split(' ')[0]), [{ nome: 'Nota dos monitores', cor: '#b06ad9', valores: eqs.map(s => media_(mon.filter(m => m.supervisor === s).map(m => m.nota))) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 }); }
     raiz.querySelectorAll('[data-falha]').forEach(x => x.onclick = () => { est.falha = x.dataset.falha; render(); });
     raiz.querySelectorAll('[data-pec]').forEach(x => x.onclick = () => { est.pecSel = x.dataset.pec; est.falha = ''; render(); });
     raiz.querySelectorAll('[data-oft]').forEach(x => x.onclick = () => { est.ofT = x.dataset.oft; render(); });
@@ -807,7 +809,7 @@ function render() {
   const meses = [...new Set(Object.keys(porMes).concat(hoje().slice(0, 7)))].filter(Boolean).sort().reverse();
   if (!meses.includes(est.mes)) est.mes = meses[0];
   const doMes = porMes[est.mes] || [];
-  const sups = [...new Set(doMes.map(m => m.supervisor).filter(Boolean))].sort(cmpTxt);
+  const sups = [...new Set(doMes.map(m => m.supervisor).filter(supValido))].sort(cmpTxt);
   // busca: nome, matrícula, supervisor, avaliador e campos da planilha; cruza com o BD (matrícula, login, nome completo)
   const qn = norm(est.q || '').trim();
   let alvoBD = null;

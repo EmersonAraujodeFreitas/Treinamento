@@ -826,7 +826,7 @@ function render() {
   const opsMes = [...new Set(linhas.map(opDaLinha))].sort(cmpTxt);
   linhas = linhas.filter(d => opDaLinha(d) === est.opF);
   const doMes = linhas;
-  const sups = [...new Set(linhas.map(d => d.supervisor).filter(Boolean))].sort(cmpTxt);
+  const sups = [...new Set(linhas.map(d => d.supervisor).filter(x => x && !/deslig|^sem\b|^-+$/i.test(norm(x))))].sort(cmpTxt);
   if (est.sup) linhas = linhas.filter(d => d.supervisor === est.sup);
   if (est.busca) linhas = linhas.filter(d => norm(d.nome).includes(norm(est.busca)) || String(d.mat).includes(est.busca));
   linhas = linhas.map(d => ({ ...d, x: cruzar ? cruzamento(d, d.mes) : {} }));
