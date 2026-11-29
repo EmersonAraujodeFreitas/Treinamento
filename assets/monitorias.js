@@ -83,12 +83,15 @@ function perfilBase(xs) {
   const monsG = ((ler('inovacao_treinamento_gestao_v1', {}) || {}).itens || q.gestao || []).filter(g => /monitor|qualidade|auditor/i.test(g.cargo || '') && !/supervis|coorden|gerent/i.test(g.cargo || '')).map(g => ({ nome: g.nome, login: g.login, mat: g.mat }));
   const cacheT = new Map();
   const pessoaTipo = a => { const k = limpaAval(a); if (cacheT.has(k)) return cacheT.get(k); const t = monsG.some(s => casaPessoa(a, s)) ? 'Monitor' : supsP0.some(s => casaPessoa(a, s)) ? 'Supervisor' : ''; cacheT.set(k, t); return t; };
+  // papel de cada pessoa em cada mês, pela coluna "Monitoria" da base (ex.: Ana Julia monitora em setembro e supervisora em outubro)
+  const papelMes = new Map();
+  if (tipoK) xs.forEach(m => { const v = norm(m.campos[tipoK] || ''); if (!v || !m.avaliador) return; const k = String(m.data || '').slice(0, 7) + '|' + limpaAval(m.avaliador); const o = papelMes.get(k) || { S: 0, M: 0 }; if (v.includes('supervis')) o.S++; else o.M++; papelMes.set(k, o); });
   const tipoDe = m => {
-    // primeiro quem avaliou (monitor ou supervisor do BD ADM / BD); depois a coluna "Monitoria"; vazia = monitor
-    const a = m.avaliador; const pt = a && String(a).trim() ? pessoaTipo(a) : '';
-    if (pt) return pt;
+    // 1) a coluna "Monitoria" da própria linha (histórico real); 2) o papel da pessoa naquele mês; 3) o cargo atual no BD ADM / BD
     if (tipoK) { const v = norm(m.campos[tipoK] || ''); if (v) return v.includes('supervis') ? 'Supervisor' : 'Monitor'; }
-    return a && String(a).trim() ? 'Monitor' : '';
+    const a = m.avaliador; if (!a || !String(a).trim()) return '';
+    const o = papelMes.get(String(m.data || '').slice(0, 7) + '|' + limpaAval(a)); if (o && (o.S || o.M)) return o.S > o.M ? 'Supervisor' : 'Monitor';
+    return pessoaTipo(a) || 'Monitor';
   };
   const fbDe = m => { if (!fbK) return null; const v = m.campos[fbK]; if (v === undefined || v === null || v === '') return false; const c = confDe(v); return c === undefined ? true : c === null ? null : c > 0; };
   const fbN = m => { if (!fbK) return 0; const v = m.campos[fbK]; if (typeof v === 'number') return v; return fbDe(m) ? 1 : 0; };
@@ -210,6 +213,14 @@ function montarMetas(P, doMes, todasMon) {
   const naoPessoa = n => /qualidade|unijorge|\buva\b|\buj\b|equipe|setor|geral|time /i.test(n || '');
   let monsP = gest.filter(g => /monitor|qualidade|auditor/i.test(g.cargo || '') && !/supervis|coorden|gerent/i.test(g.cargo || '') && !naoPessoa(g.nome)).map(g => ({ nome: g.nome, login: g.login, mat: g.mat }));
   if (!monsP.length) { const vistos = new Map(); todasMon.filter(m => m._t === 'Monitor' && pareceNome(m.avaliador) && !supsP.some(s => casaPessoa(m.avaliador, s))).forEach(m => { const k = limpaAval(m.avaliador); if (!vistos.has(k)) vistos.set(k, { nome: tituloNome(m.avaliador) }); }); monsP = [...vistos.values()]; }
+  // papel no mês consultado pelo que a pessoa lançou na base: quem era monitor naquele mês fica em monitores, mesmo que hoje seja supervisor
+  const papelNoMes = p => { let s = 0, mo = 0; doMes.forEach(m => { if (m.avaliador && casaPessoa(m.avaliador, p)) { if (m._t === 'Supervisor') s++; else if (m._t === 'Monitor') mo++; } }); return !(s + mo) ? '' : s > mo ? 'Supervisor' : 'Monitor'; };
+  const supsPap = supsP.map(p => [p, papelNoMes(p)]), monsPap = monsP.map(p => [p, papelNoMes(p)]);
+  supsP = supsPap.filter(([, r]) => r !== 'Monitor').map(([p]) => p).concat(monsPap.filter(([, r]) => r === 'Supervisor').map(([p]) => p));
+  monsP = monsPap.filter(([, r]) => r !== 'Supervisor').map(([p]) => p).concat(supsPap.filter(([, r]) => r === 'Monitor').map(([p]) => p));
+  // quem avaliou no mês e não está no BD ADM (ex.: monitor que saiu da empresa): entra pelo papel da base
+  { const vistos = new Map(); doMes.forEach(m => { if (!pareceNome(m.avaliador) || (m._t !== 'Monitor' && m._t !== 'Supervisor')) return; if (supsP.some(p => casaPessoa(m.avaliador, p)) || monsP.some(p => casaPessoa(m.avaliador, p))) return; const k = limpaAval(m.avaliador); const o = vistos.get(k) || { nome: tituloNome(k), S: 0, M: 0 }; if (m._t === 'Supervisor') o.S++; else o.M++; vistos.set(k, o); });
+    vistos.forEach(o => { if (naoPessoa(o.nome)) return; (o.S > o.M ? supsP : monsP).push({ nome: o.nome, daBase: true }); }); }
   (mt.extra || []).forEach(x => { if (!monsP.some(p => mesmoNome(p.nome, x.nome))) monsP.push({ nome: x.nome, manual: true, opManual: x.op }); });
   // pessoas excluídas da tela de metas (continuam na base; só saem das metas e do dashboard)
   const fora = new Set(mt.fora || []);
