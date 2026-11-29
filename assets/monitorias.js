@@ -193,7 +193,13 @@ function metasDoMes(mes) {
   const legado = Object.assign({}, base); delete legado.porMes; delete legado.resp;
   let de = '', esc_ = legado;
   if (mes && pm[mes]) { de = mes; esc_ = pm[mes]; }
-  else { const ks = Object.keys(pm).filter(k => !mes || k < mes).sort(); if (ks.length) { de = ks[ks.length - 1]; esc_ = pm[de]; } }
+  else { const ks = Object.keys(pm).filter(k => !mes || k < mes).sort(); if (ks.length) { de = ks[ks.length - 1]; esc_ = pm[de]; }
+    else if (mes) {
+      // metas antigas (de antes de existir meta por mês) foram feitas para o quadro atual: não valem para meses passados.
+      // Mês anterior ao primeiro mês com metas próprias (ou ao BD atual) usa o padrão (×4 supervisor, ×2 monitor)
+      const q = ler('inovacao_treinamento_quadro_v1', {}) || {}, prim = Object.keys(pm).sort()[0] || q.periodo || '';
+      if (prim && mes < prim) esc_ = { nota: legado.nota };
+    } }
   return Object.assign({}, DEF_METAS, JSON.parse(JSON.stringify(esc_ || {})), { resp: base.resp || {}, _de: de, _mes: mes });
 }
 const metasMon = () => metasDoMes(est.mes);
@@ -320,7 +326,7 @@ function montarMetas(P, doMes, todasMon) {
     const minhas = doTipo(dele(p, doMes), 'Supervisor'), daEquipe = doMes.filter(m => norm(m.supervisor) === norm(p.nome) || mesmoNome(m.supervisor || '', p.nome) || eq.some(c => norm(c.nome) === norm(m.nome)));
     const consM = new Set(minhas.map(m => norm(m.nome))).size;
     return { tipo: 'sup', consM, porCons: consM ? Math.round(minhas.length / consM) : null, chave: k, nome: p.nome, op, opAuto, eq, qtd, qtdBD, n, nPadrao: nSet === undefined || nSet === null, red, meta, feitas: minhas.length, fb: minhas.reduce((a, m) => a + (m._fbN || 0), 0), notaDada: media_(minhas.map(m => m.nota)), mediaEquipe: media_(daEquipe.map(m => m.nota)), equipe: daEquipe };
-  }).filter(l => l.qtdBD || l.feitas || (mt.qtd || {})[l.chave] != null).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
+  }).filter(l => bdRef ? l.qtdBD || l.feitas || (mt._de === est.mes && (mt.qtd || {})[l.chave] != null) : l.feitas).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
   // férias: pelo BD do mês (status no BD ADM ou aba de férias). Supervisor de férias fica sem meta
   { const bdM = bdDoMes(est.mes), gestM = bdM && bdM.gestao && bdM.gestao.length ? bdM.gestao : (!q.periodo || q.periodo <= est.mes ? gest : []);
     const ferM = bdM && bdM.periodo === est.mes ? bdM.ferias || [] : [];
