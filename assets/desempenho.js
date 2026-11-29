@@ -1082,16 +1082,29 @@ A.pulsoDesempenho = () => {
   const DD = ler(KEY, {}) || {};
   const f = Object.keys(DD.modelos || {}).find(k => DD.modelos[k].consolidado); if (!f) return null;
   const md = DD.modelos[f], ms = comIndice(md);
-  const meses = [...new Set((DD.dados || []).filter(d => d.fonte === f).map(d => d.mes))].sort(); const mes = meses[meses.length - 1]; if (!mes) return null;
-  // Admissão e Serviços têm critérios diferentes: o pulso usa Admissão (ou Serviços, se só houver ela)
-  const opP = DD.dados.some(d => d.fonte === f && d.mes === mes && opDaLinha(d) === 'Admissão') ? 'Admissão' : 'Serviços';
-  const ls = DD.dados.filter(d => d.fonte === f && d.mes === mes && opDaLinha(d) === opP), ant = DD.dados.filter(d => d.fonte === f && d.mes === meses[meses.length - 2] && opDaLinha(d) === opP);
-  const itens = [['Aceite', 'total', 'Aceites'], ['Matrícula', 'total', 'Matrículas'], ['Aderência', 'aderencia', 'Aderência'], ['Ponto', 'abs', 'ABS'], ['C-SAT', 'c-sat final', 'C-SAT'], ['Qualidade', 'nota monitor', 'Nota monitor']].map(([g, s_, r]) => { const mt = achar(ms, g, s_); if (!mt) return null; const v = agregar(mt, ls, ms); return v === null ? null : { r, txt: valorTxt(mt, v), delta: typeof DB !== 'undefined' ? DB.delta(v, agregar(mt, ant, ms), mt.sentido ?? 1, mt.tipo === 'pct' ? 'pct' : 'n') : '' }; }).filter(Boolean);
-  const qg = ms.find(m => m.tipo === 'quartil' && m.grupo === 'Geral');
-  const q = [1, 2, 3, 4].map(n => qg ? ls.filter(d => String(V(d, qg) || '').includes(String(n))).length : 0);
-  const qCols = ms.filter(m => m.tipo === 'quartil' && m.grupo !== 'Geral');
-  const alerta = ls.filter(d => qCols.filter(m => String(V(d, m) || '').includes('4')).length >= 2).map(d => ({ nome: d.nome, info: d.supervisor }));
-  return { mes, n: ls.length, itens, q, alerta };
+  // Admissão e Serviços têm critérios diferentes: um pulso para cada operação, cada um no seu último mês
+  const ops = ['Admissão', 'Serviços'].map(op => {
+    const meses = [...new Set((DD.dados || []).filter(d => d.fonte === f && opDaLinha(d) === op).map(d => d.mes))].sort(); const mes = meses[meses.length - 1]; if (!mes) return null;
+    const ls = DD.dados.filter(d => d.fonte === f && d.mes === mes && opDaLinha(d) === op), ant = DD.dados.filter(d => d.fonte === f && d.mes === meses[meses.length - 2] && opDaLinha(d) === op);
+    const item = (r, mt) => { if (!mt) return null; const v = agregar(mt, ls, ms); return v === null ? null : { r, txt: valorTxt(mt, v), delta: typeof DB !== 'undefined' ? DB.delta(v, agregar(mt, ant, ms), mt.sentido ?? 1, mt.tipo === 'pct' ? 'pct' : 'n') : '' }; };
+    const comuns = [['Aderência', 'aderencia', 'Aderência'], ['Ponto', 'abs', 'ABS'], ['C-SAT', 'c-sat final', 'C-SAT'], ['Qualidade', 'nota monitor', 'Nota monitor']];
+    let itens;
+    if (op === 'Serviços') {
+      const rv = achar(ms, 'Retenção', 'revertidos'), cc = achar(ms, 'Retenção', 'cancelados');
+      const taxa = xs => { const a = rv ? agregar(rv, xs, ms) : null, b = cc ? agregar(cc, xs, ms) : null; return a !== null && b !== null && a + b > 0 ? a / (a + b) : null; };
+      const tx = taxa(ls), txA = taxa(ant);
+      itens = [item('Aceites reingresso', achar(ms, 'Aceite reingresso', 'aceites reingresso - total')), item('Matrículas reingresso', achar(ms, 'Matrícula reingresso', 'matricula reingresso - total')), item('Revertidos', rv),
+        tx === null ? null : { r: 'Taxa de reversão', txt: fmt(tx * 100, 1) + '%', delta: typeof DB !== 'undefined' ? DB.delta(tx, txA, 1, 'pct') : '' }]
+        .concat(comuns.map(([g, s_, r]) => item(r, achar(ms, g, s_)))).filter(Boolean);
+    } else itens = [['Aceite', 'total', 'Aceites'], ['Matrícula', 'total', 'Matrículas']].concat(comuns).map(([g, s_, r]) => item(r, achar(ms, g, s_))).filter(Boolean);
+    const qg = ms.find(m => m.tipo === 'quartil' && m.grupo === 'Geral');
+    const q = [1, 2, 3, 4].map(n => qg ? ls.filter(d => String(V(d, qg) || '').includes(String(n))).length : 0);
+    const qCols = ms.filter(m => m.tipo === 'quartil' && m.grupo !== 'Geral');
+    const alerta = ls.filter(d => qCols.filter(m => String(V(d, m) || '').includes('4')).length >= 2).map(d => ({ nome: d.nome, info: d.supervisor }));
+    return { op, mes, n: ls.length, itens, q, alerta };
+  }).filter(Boolean);
+  if (!ops.length) return null;
+  return { ...ops[0], ops };
 };
 /* para o relatório mensal e o painel */
 A.indicadorMes = (mes, grupo, sub) => {

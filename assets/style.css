@@ -1631,3 +1631,10 @@ tr.q-ferias td{background:rgba(237,161,0,.06)}
 .q-org-q .q-org-n{justify-self:center}
 .q-org-cab{font-size:10.5px;font-weight:700;color:var(--tinta-3);text-transform:uppercase;white-space:nowrap}
 .q-org-cab span:nth-child(n+3){text-align:center}.q-org-cab span:last-child{text-align:right}
+.pn-pulso-op+.pn-pulso-op{margin-top:16px;padding-top:14px;border-top:1px solid var(--borda)}
+.pn-pulso-t{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:.03em}
+.pn-pulso-t small{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--tinta-3)}
+.pn-pulso-t.adm{color:#1d5fae}.pn-pulso-t.serv{color:#6a2c91}
+.pn-pulso-t svg{width:16px;height:16px}
+.pn-pulso-k{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px}
+.pn-pulso-k>.pn-pi{flex:1 1 140px}
