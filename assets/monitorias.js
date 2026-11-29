@@ -279,21 +279,14 @@ function montarMetas(P, doMes, todasMon) {
     const minhas = doTipo(dele(p, doMes), 'Supervisor'), daEquipe = doMes.filter(m => norm(m.supervisor) === norm(p.nome) || mesmoNome(m.supervisor || '', p.nome) || eq.some(c => norm(c.nome) === norm(m.nome)));
     return { tipo: 'sup', chave: k, nome: p.nome, op, opAuto, eq, qtd, qtdBD, n, nPadrao: nSet === undefined || nSet === null, red, meta, feitas: minhas.length, fb: minhas.reduce((a, m) => a + (m._fbN || 0), 0), notaDada: media_(minhas.map(m => m.nota)), mediaEquipe: media_(daEquipe.map(m => m.nota)), equipe: daEquipe };
   }).filter(l => l.qtdBD || l.feitas || (mt.qtd || {})[l.chave] != null).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
-  // férias: pelo BD do mês (status no BD ADM ou aba de férias). Supervisor de férias fica sem meta e a equipe dele
-  // passa para o supervisor do turno oposto da mesma operação (ou quem o BD já colocou no lugar)
+  // férias: pelo BD do mês (status no BD ADM ou aba de férias). Supervisor de férias fica sem meta
   { const bdM = bdDoMes(est.mes), gestM = bdM && bdM.gestao && bdM.gestao.length ? bdM.gestao : (!q.periodo || q.periodo <= est.mes ? gest : []);
     const ferM = bdM && bdM.periodo === est.mes ? bdM.ferias || [] : [];
     const gDe = n => gestM.find(g => mesmoNome(g.nome, baseSup(n)));
-    const turnoDe = l => { const g = gDe(l.nome); if (g && g.turno) return norm(g.turno); const t = {}; l.eq.forEach(c => { if (c.turno) t[norm(c.turno)] = (t[norm(c.turno)] || 0) + 1; }); return Object.entries(t).sort((a, b) => b[1] - a[1])[0]?.[0] || ''; };
     linhasSup.forEach(l => { const g = gDe(l.nome); l.ferias = !!(g && /ferias|afast|licen/.test(norm(g.status || ''))) || ferM.some(f => mesmoNome(f.nome, baseSup(l.nome)) && feriasNoMes(f, est.mes)); });
-    linhasSup.filter(l => l.ferias).forEach(l => {
-      const tl = turnoDe(l), area = o => { const n = norm(o || ''); return /admiss|capta/.test(n) ? 'adm' : /servic|perman/.test(n) ? 'serv' : ''; }, ies = o => { const n = norm(o || ''); return /\buva\b/.test(n) ? 'uva' : /\buj\b|unijorge/.test(n) ? 'uj' : ''; };
-      // só quem é da MESMA organização (Admissão ≠ Serviços, mesmo sendo da mesma IES): pela operação mostrada e pela da equipe no BD
-      const cand = linhasSup.filter(x => x !== l && !x.ferias && chaveOp(x.op) === chaveOp(l.op) && area(x.op) === area(l.op) && ies(x.op) === ies(l.op) && (!x.opAuto || !l.opAuto || area(x.opAuto) === area(l.opAuto)));
-      const sub = cand.find(x => tl && turnoDe(x) && turnoDe(x) !== tl) || cand[0];
-      if (sub && l.eq.length) { sub.eq = sub.eq.concat(l.eq); sub.qtdBD += l.qtdBD; if ((mt.qtd || {})[sub.chave] == null) sub.qtd = sub.qtdBD; sub.meta = sub.n ? Math.max(0, sub.qtd * sub.n - sub.red) : 0; (sub.cobre = sub.cobre || []).push(l.nome); l.assume = sub.nome; }
-      l.n = 0; l.meta = 0;
-    });
+    // a equipe de quem está de férias é a que o BD do mês define: os consultores já vêm com o supervisor que assumiu.
+    // O supervisor de férias só fica sem meta (se ainda tiver consultores no BD, avisa)
+    linhasSup.filter(l => l.ferias).forEach(l => { l.n = 0; l.meta = 0; });
   }
   // metas antigas (de antes de existir meta por mês) valem para todos os meses: num mês passado, monitor acrescentado à mão
   // que não monitorou nada naquele mês não entra (ex.: quem só chegou depois)
@@ -363,7 +356,7 @@ function porOrganizacao(linhas, tit) {
 }
 function linhaMeta(l, ehSup) {
   const p = l.meta ? l.feitas / l.meta : null, ok = !l.meta || l.feitas >= l.meta;
-  const nota = l.ferias ? `<small class="q-fer">férias${l.assume ? ' · equipe com ' + esc(tituloNome(l.assume).split(' ')[0]) : ''}</small>` : l.cobre ? `<small class="q-fer cobre">cobrindo ${esc(l.cobre.map(n => tituloNome(n).split(' ')[0]).join(', '))}</small>` : '';
+  const nota = l.ferias ? `<small class="q-fer">férias · sem meta${l.qtdBD ? ` · ainda com ${l.qtdBD} consultor(es) no BD` : ''}</small>` : l.cobre ? `<small class="q-fer cobre">cobrindo ${esc(l.cobre.map(n => tituloNome(n).split(' ')[0]).join(', '))}</small>` : '';
   if (l.ferias) return `<tr class="q-ferias"><td><b>${esc(tituloNome(l.nome))}</b>${nota}</td><td>${esc(l.op || '—')}</td><td class="dir">${l.qtd || 0}</td><td class="dir">—</td><td class="dir"></td><td class="dir">${l.feitas || 0}</td><td class="dir">${l.fb || 0}</td><td></td><td><span class="q-st fer">FÉRIAS</span></td><td class="dir">${ehSup ? tagNota(l.mediaEquipe) : tagNota(l.notaDada)}</td></tr>`;
   return `<tr><td><b>${esc(tituloNome(l.nome))}</b>${nota}</td><td>${esc(l.op || '—')}</td><td class="dir">${l.qtd || 0}</td><td class="dir">${l.meta ? `<b>${l.meta}</b>` : '—'}</td><td class="dir">${l.red || ''}</td><td class="dir">${l.feitas || 0}</td><td class="dir">${l.fb || 0}</td>
     <td class="q-ent">${p === null ? '' : `<div class="q-ent-b"><i style="width:${Math.min(100, p * 100)}%;background:${p >= 1 ? '#1baf7a' : p >= .7 ? '#eda100' : '#d03b3b'}"></i></div><b>${fmt(p * 100, 2)}%</b>`}</td>
@@ -598,7 +591,7 @@ function abrirMetasMon(M) {
   if (!document.getElementById('dlgMetaMon')) document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg dlg-grande" id="dlgMetaMon"><form method="dialog" class="dlg-in" id="mmForm"></form></dialog>`);
   const f = document.getElementById('mmForm'), opsK = Object.keys(M.opsNome).sort();
   const multSel = (v, sup) => `<select class="mm-n">${[['', `padrão (×${sup ? PADRAO_N.sup : PADRAO_N.mon})`], ['1', '× 1'], ['2', '× 2'], ['3', '× 3'], ['4', '× 4']].map(([k, t]) => `<option value="${k}"${String(v ?? '') === k ? ' selected' : ''}>${t}</option>`).join('')}${v !== undefined && v !== null && !['1', '2', '3', '4'].includes(String(v)) ? `<option value="${v}" selected>× ${v}</option>` : ''}</select>`;
-  const linha = (l, sup) => `<tr data-k="${esc(l.chave)}" data-pk="${esc(l.chave)}" data-tipo="${sup ? 'sup' : 'mon'}" data-nome="${esc(l.nome)}" data-op0="${esc(l.opAuto || '')}"${l.manual ? ' data-manual="1"' : ''} data-q="${l.qtdBD}" data-p="${l.ferias ? 0 : sup ? PADRAO_N.sup : PADRAO_N.mon}" data-f="${l.feitas}"${l.ferias ? ' class="q-ferias"' : ''}><td><b>${esc(tituloNome(l.nome))}</b>${l.ferias ? `<small class="q-fer">férias no BD · sem meta${l.assume ? ' · equipe com ' + esc(tituloNome(l.assume).split(' ')[0]) : ''}</small>` : l.cobre ? `<small class="q-fer cobre">cobrindo ${esc(l.cobre.map(n => tituloNome(n).split(' ')[0]).join(', '))} (Qtd inclui a equipe)</small>` : ''}</td>
+  const linha = (l, sup) => `<tr data-k="${esc(l.chave)}" data-pk="${esc(l.chave)}" data-tipo="${sup ? 'sup' : 'mon'}" data-nome="${esc(l.nome)}" data-op0="${esc(l.opAuto || '')}"${l.manual ? ' data-manual="1"' : ''} data-q="${l.qtdBD}" data-p="${l.ferias ? 0 : sup ? PADRAO_N.sup : PADRAO_N.mon}" data-f="${l.feitas}"${l.ferias ? ' class="q-ferias"' : ''}><td><b>${esc(tituloNome(l.nome))}</b>${l.ferias ? `<small class="q-fer">férias no BD · sem meta${l.qtdBD ? ` · ainda com ${l.qtdBD} consultor(es) no BD` : ''}</small>` : l.cobre ? `<small class="q-fer cobre">cobrindo ${esc(l.cobre.map(n => tituloNome(n).split(' ')[0]).join(', '))} (Qtd inclui a equipe)</small>` : ''}</td>
     <td><input class="mm-op" list="mmOps" value="${esc((mt.op || {})[l.chave] || '')}" placeholder="${esc(l.opAuto || l.op || 'escolha a operação')}"></td>
     <td class="dir mm-qtd"><input type="number" min="0" class="mm-q" value="${(mt.qtd || {})[l.chave] ?? ''}" placeholder="${l.qtdBD}" title="Consultores ativos no BD: ${l.qtdBD}. Digite só se quiser outro número."></td>
     <td>${multSel((mt.n || {})[l.chave], sup)}</td>

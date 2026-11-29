@@ -988,7 +988,7 @@ F('atImpBD').addEventListener('change', async e => {
 const filtroSt = (c, st) => !st ? vigente(c) : st === '__todos' ? true : st === '__deslig' ? c.status === 'Desligado' : st === '__fora' ? c.supForaQuadro && c.status !== 'Desligado' : c.status === st && !c.supForaQuadro;
 function renderQuadro() {
   const tem = quadro.itens.length > 0;
-  F('atQuadroResumo').hidden = !tem; F('atTQuadro').parentElement.hidden = !tem; F('atQuadroStatus').hidden = !tem; F('atBuscaQuadro').hidden = !tem; F('atQuadroBD').hidden = !tem;
+  F('atQuadroResumo').hidden = !tem; F('atTQuadro').parentElement.hidden = !tem; F('atQuadroStatus').hidden = !tem; F('atBuscaQuadro').hidden = !tem; F('atQuadroBD').hidden = !tem; F('atExtrairBD').hidden = !tem; F('atExtrairHist').hidden = !tem || Object.keys(quadro.bds || {}).length < 2;
   if (!tem) { F('atQuadroInfo').textContent = 'Importe o BD GERAL (.xlsx ou .xlsm) para trazer todos os colaboradores da operação. CPF e RG não são importados.'; return; }
   F('atQuadroInfo').textContent = `${quadro.periodo ? 'BD de ' + rotuloPeriodo(quadro.periodo) + ' · ' : ''}${quadro.arquivo} · importado em ${new Date(quadro.importadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · abas: ${(quadro.abas || []).join(', ')}`;
   // filtro de BD: o atual (padrão) ou um BD anterior, só para consulta
@@ -1156,6 +1156,27 @@ F('atQuadroSelReg').onclick = () => {
 F('atBuscaQuadro').addEventListener('input', renderQuadro);
 F('atQuadroStatus').addEventListener('change', renderQuadro);
 F('atQuadroBD').addEventListener('change', () => { QSEL.clear(); renderQuadro(); });
+/* extração do BD importado (CSV para Excel): o BD escolhido ou todos os meses. CPF e RG nunca foram importados, então não saem. */
+const CAB_EXT = [['Mês do BD', null], ['Arquivo', null], ['Nome', 'nome'], ['Matrícula', 'mat'], ['ID Olos', 'idOlos'], ['Login', 'login'], ['Supervisor', 'supervisor'], ['Gerente', 'gerente'], ['Grupo', 'grupo'], ['IES', 'ies'], ['Operação', 'operacao'], ['Status', 'status'], ['Escala', 'escala'], ['Turno', 'turno'], ['Admissão', 'admissao'], ['Desligamento', 'desligamento'], ['Bairro', 'bairro'], ['Cidade', 'cidade'], ['Supervisor fora do BD ADM', 'supForaQuadro']];
+function linhasExtracao(bd) {
+  const vistos = new Set(), xs = [];
+  (bd.itens || []).concat((bd.desl || []).map(c => ({ ...c, status: 'Desligado' }))).forEach(c => { const k = norm(c.mat || c.nome); if (!c.nome || vistos.has(k)) return; vistos.add(k); xs.push(c); });
+  return xs.sort((a, b) => cmpTxt(a.supervisor, b.supervisor) || cmpTxt(a.nome, b.nome)).map(c => CAB_EXT.map(([t, k]) => k === null ? (t === 'Arquivo' ? bd.arquivo || '' : rotuloPeriodo(bd.periodo)) : k === 'admissao' || k === 'desligamento' ? dataBR(c[k]) : k === 'supForaQuadro' ? (c[k] ? 'Sim' : '') : c[k] ?? ''));
+}
+const baixarExt = (nome, lin) => A.baixar(nome, '﻿' + [CAB_EXT.map(x => x[0]), ...lin].map(x => x.map(A.csvCel).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+F('atExtrairBD').onclick = () => {
+  const bds = quadro.bds || {}, sel = F('atQuadroBD').value, ord = Object.entries(bds).sort((a, b) => ordemBD(b[1], a[1]));
+  const bd = sel && bds[sel] ? bds[sel] : ord.length ? ord[0][1] : { itens: quadro.itens, periodo: quadro.periodo, arquivo: quadro.arquivo };
+  if (!bd || !(bd.itens || []).length) return toast('Nenhum BD importado para extrair');
+  baixarExt(`BD-${bd.periodo || 'atual'}-${hoje()}.csv`, linhasExtracao(bd)); toast(`BD de ${rotuloPeriodo(bd.periodo)} extraído`);
+};
+F('atExtrairHist').onclick = () => {
+  const ord = Object.values(quadro.bds || {}).sort(ordemBD);
+  if (!ord.length) return toast('Nenhum BD importado para extrair');
+  // um BD por mês (o último importado daquele mês)
+  const porMes = new Map(); ord.forEach(b => porMes.set(b.periodo, b));
+  baixarExt(`BD-historico-${hoje()}.csv`, [...porMes.values()].flatMap(linhasExtracao)); toast(`${porMes.size} mês(es) de BD extraídos`);
+};
 F('atTQuadro').addEventListener('click', e => {
   const b = e.target.closest('[data-treinar]'); if (!b) return;
   const c = quadro.itens.find(x => (x.mat || x.nome) === b.dataset.treinar); if (!c) return;
