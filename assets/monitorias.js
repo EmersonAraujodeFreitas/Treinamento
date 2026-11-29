@@ -287,7 +287,9 @@ function montarMetas(P, doMes, todasMon) {
     const turnoDe = l => { const g = gDe(l.nome); if (g && g.turno) return norm(g.turno); const t = {}; l.eq.forEach(c => { if (c.turno) t[norm(c.turno)] = (t[norm(c.turno)] || 0) + 1; }); return Object.entries(t).sort((a, b) => b[1] - a[1])[0]?.[0] || ''; };
     linhasSup.forEach(l => { const g = gDe(l.nome); l.ferias = !!(g && /ferias|afast|licen/.test(norm(g.status || ''))) || ferM.some(f => mesmoNome(f.nome, baseSup(l.nome)) && feriasNoMes(f, est.mes)); });
     linhasSup.filter(l => l.ferias).forEach(l => {
-      const tl = turnoDe(l), cand = linhasSup.filter(x => x !== l && !x.ferias && chaveOp(x.op) === chaveOp(l.op));
+      const tl = turnoDe(l), area = o => { const n = norm(o || ''); return /admiss|capta/.test(n) ? 'adm' : /servic|perman/.test(n) ? 'serv' : ''; }, ies = o => { const n = norm(o || ''); return /\buva\b/.test(n) ? 'uva' : /\buj\b|unijorge/.test(n) ? 'uj' : ''; };
+      // só quem é da MESMA organização (Admissão ≠ Serviços, mesmo sendo da mesma IES): pela operação mostrada e pela da equipe no BD
+      const cand = linhasSup.filter(x => x !== l && !x.ferias && chaveOp(x.op) === chaveOp(l.op) && area(x.op) === area(l.op) && ies(x.op) === ies(l.op) && (!x.opAuto || !l.opAuto || area(x.opAuto) === area(l.opAuto)));
       const sub = cand.find(x => tl && turnoDe(x) && turnoDe(x) !== tl) || cand[0];
       if (sub && l.eq.length) { sub.eq = sub.eq.concat(l.eq); sub.qtdBD += l.qtdBD; if ((mt.qtd || {})[sub.chave] == null) sub.qtd = sub.qtdBD; sub.meta = sub.n ? Math.max(0, sub.qtd * sub.n - sub.red) : 0; (sub.cobre = sub.cobre || []).push(l.nome); l.assume = sub.nome; }
       l.n = 0; l.meta = 0;
