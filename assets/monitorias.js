@@ -306,8 +306,8 @@ function consultoresDoMes(mes) {
   const q = ler('inovacao_treinamento_quadro_v1', {}) || {}, bds = Object.values(q.bds || {}).filter(b => b && b.periodo).sort((a, b) => a.periodo.localeCompare(b.periodo) || String(a.em || '').localeCompare(String(b.em || '')));
   const doMes = bds.filter(b => b.periodo === mes), antes = bds.filter(b => b.periodo <= mes);
   const bd = doMes.length ? doMes[doMes.length - 1] : antes.length ? antes[antes.length - 1] : null;
-  const lista = bd ? (bd.itens || []).concat(bd.desl || []) : (q.itens || []);
-  return [...new Set(lista.map(c => c && c.nome).filter(Boolean).map(n => tituloNome(n)))].sort(cmpTxt);
+  const lista = bd ? (bd.itens || []).concat((bd.desl || []).map(c => ({ ...c, status: 'Desligado' }))) : (q.itens || []);
+  const vistos = new Set(); return lista.filter(c => c && c.nome && !vistos.has(norm(c.nome)) && vistos.add(norm(c.nome))).sort((a, b) => cmpTxt(a.nome, b.nome));
 }
 function dashboardMon(filtro, ant, mesesAsc, porMes) {
   const tudo = todas();
@@ -600,8 +600,7 @@ function render() {
   <div class="des-filtros cartao">
     <label class="mini">Mês <select id="monMes">${meses.map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}${porMes[m] ? ` (${porMes[m].length})` : ''}</option>`).join('')}</select></label>
     <label class="mini">Supervisor <select id="monSup"><option value="">Todos</option>${sups.map(s => `<option${s === est.sup ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
-    <label class="mini">Consultor <input type="search" id="monBusca" list="monSug" placeholder="Nome ou matrícula do consultor" value="${esc(est.q)}"></label>
-    <datalist id="monSug">${consultoresDoMes(est.mes).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label class="mini mon-busca-l">Consultor <div class="auto mon-auto" id="monAuto">${G.ic('search', '')}<input id="monBusca" placeholder="Digite o nome, matrícula ou login do consultor…" autocomplete="off" spellcheck="false" value="${esc(est.q)}"><ul class="auto-lista" hidden></ul></div></label>
   </div>
   ${dash ? dash.html : (() => { if (!qn) return `<div class="vazio"><b>Nenhuma monitoria em ${mesTxt(est.mes)}.</b><p>Lance uma monitoria ou importe a planilha da qualidade.</p></div>`; const outros = meses.filter(k => k !== est.mes && (porMes[k] || []).some(f_)).map(k => [k, porMes[k].filter(f_).length]); return `<div class="vazio"><b>Nada encontrado para “${esc(est.q)}” em ${mesTxt(est.mes)}.</b>${alvoBD ? `<p>No BD: <b>${esc(alvoBD.nome)}</b>${alvoBD.supervisor ? ' · ' + esc(alvoBD.supervisor) : ''}${alvoBD.status ? ' · ' + esc(alvoBD.status) : ''}</p>` : ''}${outros.length ? `<p>Encontrado em: ${outros.map(([k, n]) => `<button type="button" class="chip-f mon-ir-mes" data-mes="${k}">${mesTxt(k)} · ${n}</button>`).join(' ')}</p>` : '<p>Sem monitorias com esse nome em nenhum mês.</p>'}</div>`; })()}
   <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('clipboard')}</span><div><h2>Monitorias do mês</h2><p>${filtro.length.toLocaleString('pt-BR')} registro(s)${filtro.length > vis.length ? ` · mostrando ${vis.length}` : ''}</p></div></header>
@@ -620,7 +619,30 @@ function render() {
   if (b('monMais')) b('monMais').onclick = () => { est.pag++; render(); };
   b('monMes').onchange = e => { est.mes = e.target.value; est.pag = 1; render(); };
   b('monSup').onchange = e => { est.sup = e.target.value; est.pag = 1; render(); };
-  b('monBusca').oninput = e => { est.q = e.target.value; est.pag = 1; clearTimeout(render._t); render._t = setTimeout(() => { render(); const x = b('monBusca'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 300); };
+  // busca igual à do BD: lista com nome, matrícula, supervisor e situação dos consultores do BD do mês
+  (function () {
+    const inp = b('monBusca'), ul = b('monAuto').querySelector('ul'); let itens = [], ativo = -1;
+    const lista = consultoresDoMes(est.mes);
+    const aplicar = v => { est.q = v; est.pag = 1; render(); };
+    const marcar = () => ul.querySelectorAll('li').forEach((li, i) => li.classList.toggle('ativo', i === ativo));
+    function abrir() {
+      const q = norm(inp.value);
+      itens = lista.filter(c => !q || norm([c.nome, c.mat, c.login, c.supervisor].join(' ')).includes(q)).sort((a, c) => (norm(a.nome).startsWith(q) ? 0 : 1) - (norm(c.nome).startsWith(q) ? 0 : 1) || cmpTxt(a.nome, c.nome)).slice(0, 40);
+      ul.innerHTML = itens.length ? itens.map((c, i) => `<li data-i="${i}"><span><b>${esc(String(c.nome).toUpperCase())}</b><br><small>${esc([c.mat && 'Mat. ' + c.mat, c.supervisor, c.status || 'Ativo'].filter(Boolean).join(' · '))}</small></span></li>`).join('') : `<li class="sem">${lista.length ? 'Nenhum consultor encontrado' : 'Importe o BD deste mês em Colaboradores ativos → Base de dados'}</li>`;
+      ativo = itens.length && q ? 0 : -1; marcar(); ul.hidden = false;
+    }
+    const escolher = i => { const c = itens[i]; if (!c) return; ul.hidden = true; inp.value = tituloNome(c.nome); aplicar(c.nome); };
+    inp.addEventListener('input', () => { abrir(); if (!inp.value.trim() && est.q) aplicar(''); });
+    inp.addEventListener('focus', abrir);
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); ativo = Math.min(ativo + 1, itens.length - 1); marcar(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); ativo = Math.max(ativo - 1, 0); marcar(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (itens.length && ativo >= 0) escolher(ativo); else { ul.hidden = true; aplicar(inp.value.trim()); } }
+      else if (e.key === 'Escape') ul.hidden = true;
+    });
+    ul.addEventListener('mousedown', e => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); escolher(+li.dataset.i); } });
+    inp.addEventListener('blur', () => setTimeout(() => ul.hidden = true, 150));
+  })();
   raiz.querySelectorAll('[data-ver]').forEach(x => x.onclick = () => { est.editando = x.dataset.ver; est.form = true; formulario(); });
   raiz.querySelectorAll('[data-del]').forEach(x => x.onclick = () => { const m = todas().find(y => y.id === x.dataset.del); if (!m || !confirm(`Excluir a monitoria de ${m.nome} (${dataBR(m.data)})?`)) return; if (m.loteId) excluirImportada(m); else { lista = (ler(KEY, []) || []).filter(y => y.id !== m.id); salvar(); } render(); toast('Monitoria excluída'); });
   if (est.form) formulario();
