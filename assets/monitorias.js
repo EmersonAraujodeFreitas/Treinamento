@@ -112,7 +112,11 @@ function papelBD(mes, a) {
   const k = mes + '|' + limpaAval(a); if (cachePapelBD.m.has(k)) return cachePapelBD.m.get(k);
   if (!cachePapelBD.bds) { let q = {}; try { q = JSON.parse(t || '{}') || {}; } catch (e) { /* segue */ }
     cachePapelBD.bds = Object.values(q.bds || {}).filter(b => b && b.periodo && Array.isArray(b.itens)).sort((x, y) => x.periodo.localeCompare(y.periodo) || String(x.em || '').localeCompare(String(y.em || '')))
-      .map(b => ({ periodo: b.periodo, sups: [...new Set(b.itens.filter(c => c.status !== 'Desligado').map(c => baseSup(c.supervisor)).filter(Boolean))], gest: b.gestao || [] })); }
+      .map(b => ({ periodo: b.periodo, sups: [...new Set(b.itens.filter(c => c.status !== 'Desligado').map(c => baseSup(c.supervisor)).filter(Boolean))], gest: b.gestao || [], cons: b.itens.concat(b.desl || []).map(c => c.nome).filter(Boolean) }));
+    // saídas do quadro de consultores (inclui quem foi promovido a monitor): nome e mês em que saiu
+    cachePapelBD.saidas = (q.saidas || []).map(x => ({ nome: x.nome, mes: String(x.desligamento || x.detectadoEm || '').slice(0, 7) })).filter(x => x.nome && x.mes); }
+  // quem estava no BD como consultor (ou saiu do quadro de consultores) e depois avalia monitorias foi promovido a monitor
+  const ehCons = b => b.cons.some(n => casaPessoa(a, { nome: n })), consAte = m => bds.some(b => b.periodo <= m && ehCons(b)) || (cachePapelBD.saidas || []).some(x => x.mes <= m && casaPessoa(a, { nome: x.nome }));
   const bds = cachePapelBD.bds, ehSup = b => b.sups.some(n => casaPessoa(a, { nome: n })) || b.gest.some(g => /supervis/i.test(g.cargo || '') && !/deslig/i.test(g.status || '') && casaPessoa(a, { nome: g.nome }));
   let r = '';
   const ex = bds.filter(b => b.periodo === mes).pop();
@@ -120,10 +124,10 @@ function papelBD(mes, a) {
     const g = ex.gest.find(x => casaPessoa(a, { nome: x.nome }));
     const depois = bds.find(b => b.periodo > mes && ehSup(b));
     // só vira monitor pelo BD quem foi promovido depois (aparece como supervisor num BD posterior); quem nunca foi supervisor no BD decide a base
-    r = g && /supervis/i.test(g.cargo || '') ? 'Supervisor' : g && /monitor|qualidade|auditor/i.test(g.cargo || '') ? 'Monitor' : ehSup(ex) ? 'Supervisor' : depois ? 'Monitor' : '';
+    r = g && /supervis/i.test(g.cargo || '') ? 'Supervisor' : g && /monitor|qualidade|auditor/i.test(g.cargo || '') ? 'Monitor' : ehSup(ex) ? 'Supervisor' : depois || consAte(mes) ? 'Monitor' : '';
   } else if (bds.length) {
     const antes = bds.filter(b => b.periodo < mes).pop(), prim = bds.find(ehSup);
-    if (antes) r = ehSup(antes) ? 'Supervisor' : prim && prim.periodo > mes ? 'Monitor' : ''; // depois do 1º BD: vale o último BD antes do mês
+    if (antes) r = ehSup(antes) ? 'Supervisor' : (prim && prim.periodo > mes) || consAte(mes) ? 'Monitor' : ''; // depois do 1º BD: vale o último BD antes do mês
     else if (prim && prim !== bds[0]) r = 'Monitor'; // no 1º BD ainda não era supervisora: antes dele também não era
     // antes do 1º BD e já supervisora nele: o BD não diz (decide a base de monitorias)
   }
