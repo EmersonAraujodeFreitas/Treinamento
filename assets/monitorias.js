@@ -116,22 +116,27 @@ function papelBD(mes, a) {
     cachePapelBD.bds = Object.values(q.bds || {}).filter(b => b && b.periodo && Array.isArray(b.itens)).sort((x, y) => x.periodo.localeCompare(y.periodo) || String(x.em || '').localeCompare(String(y.em || '')))
       .map(b => ({ periodo: b.periodo, sups: [...new Set(b.itens.filter(c => c.status !== 'Desligado').map(c => baseSup(c.supervisor)).filter(Boolean))], gest: b.gestao || [], cons: b.itens.concat(b.desl || []).map(c => c.nome).filter(Boolean) }));
     // saídas do quadro de consultores (inclui quem foi promovido a monitor): nome e mês em que saiu
+    cachePapelBD.gestAtual = q.gestao || [];
     cachePapelBD.saidas = (q.saidas || []).map(x => ({ nome: x.nome, mes: String(x.desligamento || x.detectadoEm || '').slice(0, 7) })).filter(x => x.nome && x.mes); }
   // quem estava no BD como consultor (ou saiu do quadro de consultores) e depois avalia monitorias foi promovido a monitor
-  const ehCons = b => b.cons.some(n => casaPessoa(a, { nome: n })), consAte = m => bds.some(b => b.periodo <= m && ehCons(b)) || (cachePapelBD.saidas || []).some(x => x.mes <= m && casaPessoa(a, { nome: x.nome }));
+  // consultor: nome completo igual (sem "de/da/dos"), para não confundir xarás (ex.: Paula … da Silva × outra Paula … Silva)
+  const chN = t => limpaAval(t).split(' ').filter(x => x.length > 1 && !['de', 'da', 'do', 'dos', 'das', 'e'].includes(x)).join(' '), eu = chN(a);
+  const igual = n => { const o = chN(n); return o === eu || (eu.split(' ').length >= 3 && o.startsWith(eu + ' ')) || (o.split(' ').length >= 3 && eu.startsWith(o + ' ')); };
+  const ehCons = b => b.cons.some(igual), consAte = m => bds.some(b => b.periodo <= m && ehCons(b)) || (cachePapelBD.saidas || []).some(x => x.mes <= m && igual(x.nome));
   const bds = cachePapelBD.bds, ehSup = b => b.sups.some(n => casaPessoa(a, { nome: n })) || b.gest.some(g => /supervis/i.test(g.cargo || '') && !/deslig/i.test(g.status || '') && casaPessoa(a, { nome: g.nome }));
+  // nunca foi consultor no BD e já é (ou foi) supervisor: sempre supervisor (ex.: Paula, Cleide). Quem foi consultor e
+  // passou a avaliar foi promovido a monitor até virar supervisor no BD (ex.: Ana Julia; Iris e Lidiane nunca viraram)
+  const everSup = bds.some(ehSup) || (cachePapelBD.gestAtual || []).some(g => /supervis/i.test(g.cargo || '') && casaPessoa(a, { nome: g.nome }));
+  const everCons = bds.some(b => ehCons(b) && !ehSup(b)) || (cachePapelBD.saidas || []).some(x => igual(x.nome));
   let r = '';
   const ex = bds.filter(b => b.periodo === mes).pop();
   if (ex) {
     const g = ex.gest.find(x => casaPessoa(a, { nome: x.nome }));
     const depois = bds.find(b => b.periodo > mes && ehSup(b));
-    // só vira monitor pelo BD quem foi promovido depois (aparece como supervisor num BD posterior); quem nunca foi supervisor no BD decide a base
-    r = g && /supervis/i.test(g.cargo || '') ? 'Supervisor' : g && /monitor|qualidade|auditor/i.test(g.cargo || '') ? 'Monitor' : ehSup(ex) ? 'Supervisor' : depois || consAte(mes) ? 'Monitor' : '';
-  } else if (bds.length) {
+    r = g && /supervis/i.test(g.cargo || '') ? 'Supervisor' : g && /monitor|qualidade|auditor/i.test(g.cargo || '') ? 'Monitor' : ehSup(ex) ? 'Supervisor' : everSup && !everCons ? 'Supervisor' : everCons && (depois || consAte(mes)) ? 'Monitor' : '';
+  } else {
     const antes = bds.filter(b => b.periodo < mes).pop(), prim = bds.find(ehSup);
-    if (antes) r = ehSup(antes) ? 'Supervisor' : (prim && prim.periodo > mes) || consAte(mes) ? 'Monitor' : ''; // depois do 1º BD: vale o último BD antes do mês
-    else if (prim && prim !== bds[0]) r = 'Monitor'; // no 1º BD ainda não era supervisora: antes dele também não era
-    // antes do 1º BD e já supervisora nele: o BD não diz (decide a base de monitorias)
+    r = everSup && !everCons ? 'Supervisor' : antes && ehSup(antes) ? 'Supervisor' : everCons && (consAte(mes) || (prim && prim.periodo > mes)) ? 'Monitor' : '';
   }
   cachePapelBD.m.set(k, r); return r;
 }
