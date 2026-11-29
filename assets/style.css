@@ -1624,3 +1624,5 @@ html.menu-recolhido .btn-recolher svg{transform:rotate(180deg)}
 .q-fer.cobre{color:var(--marca)}
 tr.q-ferias td{background:rgba(237,161,0,.06)}
 .q-st.fer{background:rgba(237,161,0,.16);color:#8a5a00}
+.q-pc{display:inline-block;min-width:26px;padding:2px 8px;border-radius:999px;text-align:center;font-weight:800}
+.q-pc.ok{background:#d5f2df;color:#137a43}.q-pc.baixo{background:#fde7b8;color:#8a5a00}
