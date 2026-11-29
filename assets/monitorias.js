@@ -73,6 +73,34 @@ function feriasNoMes(f, mes) {
   const a = f.inicio ? new Date(f.inicio + 'T12:00:00') : ini, b = f.fim ? new Date(f.fim + 'T12:00:00') : fim;
   const x = Math.max(a, ini), y = Math.min(b, fim); return y >= x && (y - x) / 864e5 + 1 >= 15;
 }
+const metaPlanilha = mes => (((((ler(KEY_DES, {}) || {}).metasMon) || {}).planilha) || {})[mes] || null;
+/* aba META da planilha de monitorias: tabelas "Nome supervisor" / "Nome monitor" com Operação, Qtd, Meta, Redução, Feitas e Feedback
+   (podem estar lado a lado na mesma aba) */
+function lerAbaMeta(aba) {
+  const L = aba.linhas || [], out = { sup: [], mon: [] };
+  const tx = v => String(v ?? '').replace(/\s+/g, ' ').trim(), nn = v => norm(tx(v)), numero = v => { if (v === null || v === undefined || tx(v) === '' || tx(v) === '-') return null; const x = typeof v === 'number' ? v : A.num(tx(v).replace('%', '')); return isFinite(x) ? x : null; };
+  for (let i = 0; i < L.length; i++) {
+    const c = (L[i] || []).map(nn);
+    const nomes = c.map((x, k) => /^nome\b/.test(x) || /^(monitor|supervisor|monitores|supervisores)$/.test(x) ? k : -1).filter(k => k >= 0);
+    nomes.forEach((iN, z) => {
+      const fim = nomes[z + 1] ?? c.length, col = re => { for (let k = iN + 1; k < fim; k++) if (re.test(c[k])) return k; return -1; };
+      const iQ = col(/^qtd|^quantidade|^qt\b|ativos/), iM = col(/^meta\b/), iO = col(/opera|organiza|celula|produto|fila/), iR = col(/redu/), iF = col(/feitas|realizad|^m\.? ?feit|monitorias$/), iB = col(/feedback/);
+      if (iQ < 0 && iM < 0) return;
+      const acima = [1, 2, 3].map(k => (L[i - k] || []).slice(Math.max(0, iN - 2), fim).map(nn).join(' ')).join(' ');
+      const tipo = /monitor|qualidade/.test(c[iN]) ? 'mon' : /supervis/.test(c[iN]) ? 'sup' : /monitor/.test(acima) && !/supervis/.test(acima) ? 'mon' : /supervis/.test(acima) ? 'sup' : null;
+      if (!tipo) return;
+      for (let j = i + 1; j < L.length; j++) {
+        const l = L[j] || [], nome = tx(l[iN]);
+        if (!nome) { if (!tx((L[j + 1] || [])[iN])) break; continue; }
+        if (/^total|^meta |^nome\b/i.test(norm(nome)) || !isNaN(+nome) || nome.split(' ').length < 2) { if (/^total|^nome\b/.test(norm(nome))) break; continue; }
+        out[tipo].push({ nome: nome.toUpperCase(), op: iO >= 0 ? tx(l[iO]) : '', qtd: iQ >= 0 ? numero(l[iQ]) : null, meta: iM >= 0 ? numero(l[iM]) : null, red: iR >= 0 ? numero(l[iR]) || 0 : 0, feitas: iF >= 0 ? numero(l[iF]) : null, fb: iB >= 0 ? numero(l[iB]) : null });
+      }
+    });
+  }
+  // mesma pessoa + operação lida duas vezes: fica a primeira
+  ['sup', 'mon'].forEach(t => { const v = new Set(); out[t] = out[t].filter(r => { const k = norm(r.nome) + '|' + norm(r.op); if (v.has(k)) return false; v.add(k); return true; }); });
+  return out;
+}
 const papeisManuais = () => ((((ler(KEY_DES, {}) || {}).metasMon) || {}).papel) || {};
 function perfilBase(xs) {
   // colunas extras: tipo de avaliador, operação/organização, monitor responsável, feedback e PEC
@@ -273,7 +301,7 @@ function montarMetas(P, doMes, todasMon) {
   // (linhas com a coluna Monitoria vazia ficam fora, como na planilha)
   // como na tabela dinâmica do Dash Qualidade (Nome × Célula): conta todas as monitorias lançadas pela pessoa, sem filtrar o tipo
   const doTipo = xs => xs;
-  const linhasSup = supsP.map(p => {
+  let linhasSup = supsP.map(p => {
     const eq = vig.filter(c => c.supervisor && (norm(c.supervisor) === norm(p.nome) || mesmoNome(c.supervisor, p.nome)));
     const opsEq = {}; eq.forEach(c => { const o = opDeCons(c); if (o) opsEq[o] = (opsEq[o] || 0) + 1; });
     // operação do supervisor: a da equipe no BD; sem equipe, a célula onde ele mais monitorou (como na planilha)
@@ -299,7 +327,7 @@ function montarMetas(P, doMes, todasMon) {
   // metas antigas (de antes de existir meta por mês) valem para todos os meses: num mês passado, monitor acrescentado à mão
   // que não monitorou nada naquele mês não entra (ex.: quem só chegou depois)
   const herdaAntigo = !mt._de && est.mes < hoje().slice(0, 7);
-  const linhasMon = [];
+  let linhasMon = [];
   monsP.forEach(p => {
     // células do mês em que a pessoa monitorou (mais as acrescentadas à mão); célula sem monitoria no mês não vira linha
     const todasDele = dele(p, doMes), porOp = {};
@@ -329,11 +357,33 @@ function montarMetas(P, doMes, todasMon) {
     linhasMon.push({ tipo: 'mon', chave: k, nome: p.nome, op: cel, opAuto: cel, qtd, qtdBD, n, nPadrao: nSet === undefined || nSet === null, red, meta: n ? Math.max(0, qtd * n - red) : 0, feitas: 0, fb: 0, notaDada: null, minhas: [] });
   });
   linhasMon.sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
+  // aba META importada com a base do mês: ela define quem estava ativo, a Qtd, a meta e a redução daquele mês
+  // (o que for salvo em ⚙ Metas para o mesmo mês continua valendo por cima); as feitas vêm das monitorias
+  const pl = metaPlanilha(est.mes);
+  if (pl && (pl.sup.length || pl.mon.length)) {
+    const own = mt._de === est.mes;
+    const mk = (tipo, r) => {
+      const p = { nome: r.nome }, todasP = dele(p, doMes), comCel = todasP.some(m => opM(m));
+      const minhas = tipo === 'mon' && r.op && comCel ? todasP.filter(m => chaveOp(opM(m)) === chaveOp(r.op)) : todasP;
+      const k = tipo === 'sup' ? 'sup:' + norm(r.nome) : 'mon:' + norm(r.nome) + '|' + chaveOp(r.op || '');
+      const ant = tipo === 'sup' ? linhasSup.find(x => mesmoNome(baseSup(x.nome), r.nome)) : null;
+      const qtd = own && (mt.qtd || {})[k] != null ? mt.qtd[k] : r.qtd ?? (ant ? ant.qtd : 0), red = own && (mt.red || {})[k] ? mt.red[k] : r.red || 0;
+      const nSet = own ? (mt.n || {})[k] : null, n = nSet ?? (qtd && r.meta != null ? Math.round((r.meta + red) / qtd) : tipo === 'sup' ? PADRAO_N.sup : PADRAO_N.mon);
+      const meta = nSet != null || r.meta == null ? Math.max(0, qtd * n - red) : r.meta;
+      const consM = new Set(minhas.map(m => norm(m.nome))).size, feitas = minhas.length || r.feitas || 0;
+      const daEquipe = tipo === 'sup' ? doMes.filter(m => mesmoNome(m.supervisor || '', r.nome) || (ant && ant.eq.some(c => norm(c.nome) === norm(m.nome)))) : [];
+      return { ...(ant || {}), tipo, chave: k, nome: ant ? ant.nome : r.nome, op: own && (mt.op || {})[k] ? mt.op[k] : r.op || (ant && ant.op) || '', opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
+        feitas, fb: minhas.length ? minhas.reduce((a, m) => a + (m._fbN || 0), 0) : r.fb || 0, notaDada: media_(minhas.map(m => m.nota)), mediaEquipe: tipo === 'sup' ? media_(daEquipe.map(m => m.nota)) : undefined, equipe: daEquipe, minhas, consM, porCons: consM ? Math.round(minhas.length / consM) : null, planilha: true };
+    };
+    const fora = new Set(mt.fora || []);
+    linhasSup = pl.sup.map(r => mk('sup', r)).filter(l => !fora.has(l.chave)).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
+    linhasMon = pl.mon.map(r => mk('mon', r)).filter(l => !fora.has(l.chave)).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
+  }
   // avaliadores da base que não batem com ninguém (aparecem como aviso)
   const todosP = supsP.concat(monsP), naoId = {};
   doMes.forEach(m => { if (m.avaliador && !todosP.some(p => casaPessoa(m.avaliador, p))) naoId[m.avaliador] = (naoId[m.avaliador] || 0) + 1; });
   M_opM = opM;
-  return { mt, vig, qtdOrigem, opDeCons, consPorOp, opM, linhasSup, linhasMon, opsNome, naoId: Object.entries(naoId).sort((a, b) => b[1] - a[1]), temADM: gest.length > 0 };
+  return { mt, vig, qtdOrigem: pl && (pl.sup.length || pl.mon.length) ? 'aba META de ' + (pl.arquivo || 'arquivo importado') : qtdOrigem, planilha: pl || null, opDeCons, consPorOp, opM, linhasSup, linhasMon, opsNome, naoId: Object.entries(naoId).sort((a, b) => b[1] - a[1]), temADM: gest.length > 0 };
 }
 
 /* ---------- desenho ---------- */
@@ -863,7 +913,7 @@ function abrirImportMon() {
       // aba mais provável: a que tem coluna de consultor/nota (só ela é lida inteira)
       const pont = a => { const i = cabDe(a.linhas); const c = (a.linhas[i] || []).map(x => norm(String(x ?? ''))); return [P_CONS, P_NOTA, P_DATA, P_AVAL].filter(p => c.some(x => p.some(q => x === q || x.includes(q)))).length * 1000 + a.linhas.filter(Boolean).length; };
       const prog = XLSXLeitor.barra(msg);
-      const abas = (/\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), { progresso: prog, escolher: previas => { const boas = previas.filter(a => a.linhas.filter(Boolean).length > 1).sort((a, b) => pont(b) - pont(a)); return boas.length ? [boas[0].nome] : previas.map(a => a.nome); } })).filter(a => a.linhas && a.linhas.filter(Boolean).length > 1);
+      const abas = (/\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), { progresso: prog, escolher: previas => { const boas = previas.filter(a => a.linhas.filter(Boolean).length > 1).sort((a, b) => pont(b) - pont(a)); const metas = previas.filter(a => /meta/.test(norm(a.nome))).map(a => a.nome); return boas.length ? [...new Set([boas[0].nome, ...metas])] : previas.map(a => a.nome); } })).filter(a => a.linhas && a.linhas.filter(Boolean).length > 1);
       if (!abas.length) throw new Error('O arquivo não tem linhas.');
       abas.sort((a, b) => pont(b) - pont(a));
       mapear({ nome: file.name, abas, mes: document.getElementById('miMes').value || hoje().slice(0, 7), soMes: modo === 'mes' }, 0);
@@ -988,10 +1038,14 @@ function conferir(arq, aba, iCab, cab, m) {
     let { lotes, chaveArq, meses } = montarLotes(arq, r, padrao);
     const notas = r.regs.map(x => x[7]).filter(v => v !== null);
     const tam = JSON.stringify(lotes).length;
+    // aba META do arquivo (metas de supervisores e monitores do mês do arquivo)
+    const metaAba = { sup: [], mon: [] }; arq.abas.filter(a => a !== aba && /meta/.test(norm(a.nome))).forEach(a => { const x = lerAbaMeta(a); metaAba.sup.push(...x.sup); metaAba.mon.push(...x.mon); });
+    const mesMeta = () => { const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); const ms = sel.length ? sel : todosMeses; return ms.slice().sort((a, b) => contaMes[b] - contaMes[a] || b.localeCompare(a))[0] || arq.mes; };
     f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('check')}</span><div><h2>Conferir antes de salvar</h2><p>${esc(arq.nome)} · ${meses.map(mesTxt).join(', ') || '—'}</p></div></header>
       <div class="an-chips"><span><small>Monitorias</small><b>${r.regs.length.toLocaleString('pt-BR')}</b></span><span><small>Nota média</small><b>${notas.length ? fmt(notas.reduce((a, b) => a + b, 0) / notas.length, 1) + '%' : '—'}</b></span><span><small>Critérios (Sim/Não)</small><b>${r.cls.crit.length}</b></span><span><small>Outros campos</small><b>${r.cls.num.length + r.cls.cat.length}</b></span><span><small>Fora do BD</small><b>${r.fora.length}</b></span></div>
       ${r.semData ? `<p class="aviso-fluxo">${r.semData} linha(s) sem data: ficam em ${mesTxt(arq.mes)}.</p>` : ''}
       ${todosMeses.length > 1 ? `<div class="mi-meses"><b>Meses a importar</b>${todosMeses.map(k => `<label class="ck"><input type="checkbox" value="${k}"${padrao.includes(k) ? ' checked' : ''}> ${mesTxt(k)} <small>${contaMes[k].toLocaleString('pt-BR')}</small></label>`).join('')}${r.regs.length > 25000 ? '<small class="dica">Base grande: marcamos os 6 meses mais recentes para o site continuar leve.</small>' : ''}</div>` : ''}
+      ${metaAba.sup.length + metaAba.mon.length ? `<p class="aviso-fluxo">${G.ic('target', '')} <b>Aba META encontrada:</b> ${metaAba.sup.length} supervisor(es) e ${metaAba.mon.length} monitor(es), com Qtd e meta. Ela passa a definir quem estava ativo e as metas de <b id="miMesMeta">${mesTxt(mesMeta())}</b>.</p>` : ''}
       ${r.cls.crit.length ? `<p class="dica"><b>Critérios:</b> ${r.cls.crit.map(c => esc(c[0])).join(' · ')}</p>` : ''}
       ${r.cls.num.length + r.cls.cat.length ? `<p class="dica"><b>Também guardados:</b> ${r.cls.num.concat(r.cls.cat).map(c => esc(c[0])).join(' · ')}</p>` : ''}
       ${r.cls.fora.length ? `<p class="dica">Texto livre não guardado (deixa o site leve): ${r.cls.fora.slice(0, 10).map(esc).join(', ')}${r.cls.fora.length > 10 ? '…' : ''}</p>` : ''}
@@ -1000,7 +1054,7 @@ function conferir(arq, aba, iCab, cab, m) {
       <div class="dlg-rod"><small class="msg" id="miMsg"></small><span><button type="button" class="btn btn-sec" id="miVoltar2">Voltar</button> <button type="button" class="btn btn-pri" id="miSalvar"${r.regs.length ? '' : ' disabled'}>${G.ic('check')}Salvar ${r.regs.length.toLocaleString('pt-BR')} monitoria(s)</button></span></div>`;
     G.icones(f);
     document.getElementById('miVoltar2').onclick = () => mapear(arq, arq.abas.indexOf(aba));
-    const atualizarSel = () => { const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n; };
+    const atualizarSel = () => { { const x = document.getElementById('miMesMeta'); if (x) x.textContent = mesTxt(mesMeta()); } const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n; };
     f.querySelectorAll('.mi-meses input').forEach(i => i.onchange = atualizarSel);
     if (todosMeses.length > 1) atualizarSel();
     document.getElementById('miSalvar').onclick = () => {
@@ -1008,6 +1062,7 @@ function conferir(arq, aba, iCab, cab, m) {
       lista = lista.filter(x => !(x.tipo === 'lote' && x.chaveArq === chaveArq && meses.includes(x.mes)) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
       const novo = JSON.stringify(lista); let ok = true; try { localStorage.setItem(KEY, novo); } catch (e) { ok = false; }
       if (!ok || (localStorage.getItem(KEY) || '').length !== novo.length) { const x = document.getElementById('miMsg'); x.textContent = 'O navegador ficou sem espaço para guardar tantas monitorias. Desmarque alguns meses e salve de novo.'; x.className = 'msg erro'; return; }
+      if (metaAba.sup.length + metaAba.mon.length) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; (mm.planilha = mm.planilha || {})[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon }; gravar(KEY_DES, D2); }
       dlgImp.close(); est.mes = meses[meses.length - 1] || est.mes; est.pag = 1; render();
       toast(`${meses.reduce((a, k) => a + contaMes[k], 0).toLocaleString('pt-BR')} monitoria(s) importada(s)`);
       if (window.NUVEM && NUVEM.ativo && NUVEM.ativo()) NUVEM.publicarAgora();
