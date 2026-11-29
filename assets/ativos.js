@@ -778,7 +778,7 @@ function periodoDoArquivo(nome) {
 }
 const rotuloPeriodo = p => p ? `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+p.slice(5, 7) - 1]}/${p.slice(0, 4)}` : '';
 const chaveArq = nome => norm(nome).replace(/\s+/g, ' ').trim();
-const CAMPOS_FOTO = ['mat', 'nome', 'idOlos', 'login', 'supervisor', 'gerente', 'grupo', 'ies', 'operacao', 'status', 'escala', 'turno', 'admissao', 'nascimento', 'bairro', 'cidade', 'desligamento', 'supForaQuadro'];
+const CAMPOS_FOTO = ['mat', 'nome', 'idOlos', 'login', 'supervisor', 'gerente', 'grupo', 'ies', 'operacao', 'status', 'escala', 'turno', 'admissao', 'nascimento', 'bairro', 'cidade', 'desligamento', 'supForaQuadro', 'supervisorPlanilha'];
 const foto = c => { const o = {}; CAMPOS_FOTO.forEach(k => { if (c[k]) o[k] = c[k]; }); return o; };
 const ordemBD = (a, b) => a.periodo.localeCompare(b.periodo) || (a.em || '').localeCompare(b.em || '');
 
@@ -1021,13 +1021,45 @@ function renderQuadro() {
   const todosMarc = !ro && rows.length && rows.filter(vigente).every(c => QSEL.has(c.mat || c.nome));
   F('atTQuadro').innerHTML = `<thead><tr><th class="cel-ck">${ro ? '' : `<input type="checkbox" id="atQuadroTodos" title="Marcar todos da lista"${todosMarc ? ' checked' : ''}>`}</th><th>Colaborador</th><th>Matrícula</th><th>Login</th><th>Supervisor</th><th>IES</th><th>Operação</th><th>Grupo</th><th>Status</th><th>Turno</th><th>Tempo de casa</th><th class="dir">Treinamentos</th><th>Último</th><th></th></tr></thead>
   <tbody>${rows.slice(0, 600).map(c => { const t = treinos(c).sort((a, b) => (b.data || '').localeCompare(a.data || '')); return `<tr>
-    <td class="cel-ck">${!ro && vigente(c) ? `<input type="checkbox" data-sel="${esc(c.mat || c.nome)}"${QSEL.has(c.mat || c.nome) ? ' checked' : ''}>` : ''}</td><td><b>${esc(c.nome)}</b></td><td>${esc(c.mat)}</td><td>${esc(c.login)}</td><td>${esc(c.supervisor)}${c.supForaQuadro ? ' <span class="tag alerta" title="Este supervisor não está no BD ADM (quadro de gestão) deste arquivo. A coluna SUPERVISOR da planilha está desatualizada.">fora do BD ADM</span>' : ''}</td><td>${esc(c.ies || '—')}</td><td>${esc(c.operacao || '—')}</td><td>${esc(c.grupo)}</td><td>${tagSt(c.status)}</td><td>${esc(c.turno)}</td><td>${esc(c.tempoCasa)}</td>
+    <td class="cel-ck">${!ro && vigente(c) ? `<input type="checkbox" data-sel="${esc(c.mat || c.nome)}"${QSEL.has(c.mat || c.nome) ? ' checked' : ''}>` : ''}</td><td><b>${esc(c.nome)}</b></td><td>${esc(c.mat)}</td><td>${esc(c.login)}</td><td>${esc(c.supervisor)}${c.supervisorPlanilha && c.supervisorPlanilha !== c.supervisor ? ` <span class="tag alerta" title="No BD: ${esc(c.supervisorPlanilha)}">cobrindo · ${esc(String(c.supervisorPlanilha).replace(/^.*?\s+-\s+/, '').toLowerCase())}</span>` : ''}${c.supForaQuadro ? ' <span class="tag alerta" title="Este supervisor não está no BD ADM (quadro de gestão) deste arquivo. A coluna SUPERVISOR da planilha está desatualizada.">fora do BD ADM</span>' : ''}</td><td>${esc(c.ies || '—')}</td><td>${esc(c.operacao || '—')}</td><td>${esc(c.grupo)}</td><td>${tagSt(c.status)}</td><td>${esc(c.turno)}</td><td>${esc(c.tempoCasa)}</td>
     <td class="dir">${t.length || '—'}</td><td>${t[0] ? `${dataBR(t[0].data)} · ${esc(t[0].tema)}` : '<span class="dica">nunca treinado</span>'}</td>
     <td>${!ro && vigente(c) ? `<button class="btn btn-sec btn-mini" data-treinar="${esc(c.mat || c.nome)}">${G.ic('plus', '')}Registrar</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="14" class="dica">Ninguém encontrado.</td></tr>'}</tbody>`;
-  const aviso = F('atQuadroAviso'); if (aviso) aviso.innerHTML = '';
+  const aviso = F('atQuadroAviso');
+  if (aviso) { const cb = A.coberturasBD(bdSel ? quadro.bds[bdSel].periodo : quadro.periodo); aviso.innerHTML = cb.length ? `<div class="at-cob"><b>${G.ic('users', '')}Coberturas no BD de ${rotuloPeriodo(cb[0].mes)}</b>${cb.map(x => `<span><b>${esc(tituloP(x.sup))}</b> cobre a equipe da <b>${esc(x.sufixo.toLowerCase())}</b> · ${x.n} consultor(es)${x.substituido ? ` · no lugar de <b>${esc(tituloP(x.substituido))}</b>${x.motivo ? ` <span class="tag alerta">${esc(x.motivo)}</span>` : ''}` : ''}</span>`).join('')}</div>` : ''; }
   F('atQuadroSel').hidden = !QSEL.size; F('atQuadroSelTxt').textContent = `${QSEL.size} consultor${QSEL.size > 1 ? 'es' : ''} selecionado${QSEL.size > 1 ? 's' : ''}`;
   renderCompart();
 }
+/* ---------------- coberturas: "KELLY DOS SANTOS - TARDE" no BD = Kelly cobrindo a equipe da TARDE ----------------
+   quem estava com esses consultores no BD anterior é o supervisor substituído (férias ou desligamento) */
+const tituloP = n => String(n || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase());
+A.coberturasBD = mes => {
+  const bds = Object.values(quadro.bds || {}).filter(b => b && b.periodo && Array.isArray(b.itens)).sort(ordemBD);
+  const ok = bds.filter(b => !mes || b.periodo <= mes), bd = ok.length ? ok[ok.length - 1] : null;
+  if (mes && !bd && bds.length) return []; // mês antes do primeiro BD importado: não há como saber
+  const itens = !bd || bd.periodo === quadro.periodo ? quadro.itens || [] : bd.itens;
+  const per = bd ? bd.periodo : quadro.periodo;
+  const ant = bds.filter(b => b.periodo < per).pop();
+  const antMap = new Map(); (ant ? ant.itens : []).forEach(c => { antMap.set(chaveQ(c), c); antMap.set('n:' + norm(c.nome), c); });
+  const gest = (bd && bd.gestao && bd.gestao.length ? bd.gestao : quadro.gestao) || [];
+  const supsMes = new Set(itens.filter(c => c.status !== 'Desligado' && !(c.supervisorPlanilha && c.supervisorPlanilha !== c.supervisor)).map(c => norm(c.supervisor)));
+  const g = new Map();
+  itens.filter(c => c.status !== 'Desligado').forEach(c => {
+    const orig = c.supervisorPlanilha || c.supervisor || '', m = /^(.*?)\s+-\s+(.+)$/.exec(orig); if (!m) return;
+    const sup = c.supervisorPlanilha ? c.supervisor : m[1].trim(), suf = m[2].trim().toUpperCase(), k = norm(sup) + '|' + suf;
+    const x = g.get(k) || { sup, sufixo: suf, cons: [], antes: {} }; x.cons.push(c.nome);
+    const a = antMap.get(chaveQ(c)) || antMap.get('n:' + norm(c.nome)); const sa = a && (a.supervisor || '').replace(/\s+-\s+.*$/, '').trim();
+    if (sa && norm(sa) !== norm(sup)) x.antes[sa] = (x.antes[sa] || 0) + 1;
+    g.set(k, x);
+  });
+  return [...g.values()].map(x => {
+    let sub = Object.entries(x.antes).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+    // sem BD anterior: o supervisor do quadro de gestão daquele turno que está de férias ou saiu
+    if (!sub) { const gg = gest.find(y => /supervis/i.test(y.cargo || '') && norm(y.nome) !== norm(x.sup) && norm(y.turno || '') === norm(x.sufixo) && (/ferias|afast|licen|deslig/.test(norm(y.status || '')) || !supsMes.has(norm(y.nome)))); if (gg) sub = gg.nome; }
+    const gs = sub && gest.find(y => norm(y.nome) === norm(sub));
+    const motivo = !sub ? '' : gs && /ferias/.test(norm(gs.status || '')) ? 'férias' : gs && /afast|licen/.test(norm(gs.status || '')) ? 'afastamento' : (gs && /deslig/.test(norm(gs.status || ''))) || !supsMes.has(norm(sub)) ? (gs ? 'saiu da supervisão' : 'desligamento') : '';
+    return { sup: x.sup, sufixo: x.sufixo, n: x.cons.length, cons: x.cons.sort(cmpTxt), substituido: sub, motivo, mes: per };
+  }).sort((a, b) => cmpTxt(a.sup, b.sup));
+};
 /* ---------------- comparação com o BD anterior e histórico de saídas ---------------- */
 // mesmo critério do quadro: headcount = não desligados com hierarquia válida (férias e afastados contam)
 function headcountDe(imp, n) {

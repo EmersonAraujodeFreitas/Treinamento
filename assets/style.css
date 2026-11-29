@@ -1638,3 +1638,6 @@ tr.q-ferias td{background:rgba(237,161,0,.06)}
 .pn-pulso-t svg{width:16px;height:16px}
 .pn-pulso-k{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px}
 .pn-pulso-k>.pn-pi{flex:1 1 140px}
+.at-cob{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 12px;padding:10px 14px;border:1px solid #f1d48a;background:#fff8e6;border-radius:10px;font-size:13px;color:var(--tinta)}
+.at-cob>b{display:inline-flex;align-items:center;gap:6px;color:#8a5a00}
+.at-cob>span{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
