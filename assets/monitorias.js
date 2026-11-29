@@ -120,7 +120,23 @@ const corNota = n => n === null || n === undefined ? '#8a96a8' : n >= 95 ? '#0f9
 const DEF_METAS = { n: {}, red: {}, op: {}, qtd: {}, extra: [], fora: [], nota: META, totSup: null, totMon: null };
 // como na planilha META: supervisor = Qtd × 4 − redução; monitor = Qtd × 2 − redução (o número é ajustável por pessoa)
 const PADRAO_N = { sup: 4, mon: 2 };
-const metasMon = () => Object.assign({}, DEF_METAS, ((ler(KEY_DES, {}) || {}).metasMon) || {});
+/* metas por mês: cada mês guarda as suas (multiplicador, redução, Qtd, operação, exclusões, totais).
+   Mês sem metas próprias usa as do último mês anterior que tiver; sem nenhum, as antigas (de antes de existir por mês). */
+function metasDoMes(mes) {
+  const base = ((ler(KEY_DES, {}) || {}).metasMon) || {}, pm = base.porMes || {};
+  const legado = Object.assign({}, base); delete legado.porMes; delete legado.resp;
+  let de = '', esc_ = legado;
+  if (mes && pm[mes]) { de = mes; esc_ = pm[mes]; }
+  else { const ks = Object.keys(pm).filter(k => !mes || k < mes).sort(); if (ks.length) { de = ks[ks.length - 1]; esc_ = pm[de]; } }
+  return Object.assign({}, DEF_METAS, JSON.parse(JSON.stringify(esc_ || {})), { resp: base.resp || {}, _de: de, _mes: mes });
+}
+const metasMon = () => metasDoMes(est.mes);
+// consultores ativos do BD do mês consultado (o BD daquele mês; sem ele, o último anterior; sem nenhum, o BD atual)
+function bdItensDoMes(mes) {
+  const q = ler('inovacao_treinamento_quadro_v1', {}) || {}, bds = Object.values(q.bds || {}).filter(b => b && b.periodo && Array.isArray(b.itens)).sort((a, b) => a.periodo.localeCompare(b.periodo) || String(a.em || '').localeCompare(String(b.em || '')));
+  const ok = bds.filter(b => !mes || b.periodo <= mes), bd = ok.length ? ok[ok.length - 1] : null;
+  return bd ? bd.itens : (q.itens || []);
+}
 function operacaoBD(c) {
   // operação do consultor no BD: Captação → Admissão, Permanência → Serviços; IES UVA/Unijorge
   const o = norm(c.operacao || c.grupo || ''), i = norm(c.ies || '');
@@ -178,7 +194,7 @@ let M_opM = null;
 function montarMetas(P, doMes, todasMon) {
   const mt = metasMon(), q = P.quadro;
   const gest = ((ler('inovacao_treinamento_gestao_v1', {}) || {}).itens || q.gestao || []).filter(g => !/deslig/i.test(g.status || ''));
-  const vig = (q.itens || []).filter(c => c.status !== 'Desligado' && !c.supForaQuadro);
+  const vig = bdItensDoMes(est.mes).filter(c => c.status !== 'Desligado' && !c.supForaQuadro);
   // operação de cada consultor: a mais frequente na base de qualidade; sem monitoria, a do BD
   const opCons = {}; todasMon.forEach(m => { const o = P.opDe(m); if (!o) return; const k = norm(m.nome); const c = opCons[k] = opCons[k] || {}; c[o] = (c[o] || 0) + 1; });
   const opDeCons = c => { const x = opCons[norm(c.nome)]; if (x) return Object.entries(x).sort((a, b) => b[1] - a[1])[0][0]; return operacaoBD(c); };
@@ -484,7 +500,7 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
 }
 function abrirMetasMon(M) {
   if (!M) { toast('Importe a base de qualidade para montar as metas'); return; }
-  const D0 = ler(KEY_DES, {}) || {}, mt = Object.assign({}, DEF_METAS, D0.metasMon || {});
+  const mt = metasDoMes(M.mes || est.mes);
   if (!document.getElementById('dlgMetaMon')) document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg dlg-grande" id="dlgMetaMon"><form method="dialog" class="dlg-in" id="mmForm"></form></dialog>`);
   const f = document.getElementById('mmForm'), opsK = Object.keys(M.opsNome).sort();
   const multSel = (v, sup) => `<select class="mm-n">${[['', `padrão (×${sup ? PADRAO_N.sup : PADRAO_N.mon})`], ['1', '× 1'], ['2', '× 2'], ['3', '× 3'], ['4', '× 4']].map(([k, t]) => `<option value="${k}"${String(v ?? '') === k ? ' selected' : ''}>${t}</option>`).join('')}${v !== undefined && v !== null && !['1', '2', '3', '4'].includes(String(v)) ? `<option value="${v}" selected>× ${v}</option>` : ''}</select>`;
@@ -496,7 +512,7 @@ function abrirMetasMon(M) {
     <td class="dir"><b class="mm-final">${l.meta || ''}</b></td><td class="dir">${l.feitas || ''}</td><td class="dir">${l.fb || ''}</td><td class="dir mm-ent"></td><td class="mm-st"></td>
     <td><button type="button" class="mm-del" title="Excluir ${sup ? 'supervisor' : 'monitor'} das metas">${G.ic('trash', '')}</button></td></tr>`;
   const cab = t => `<thead><tr><th>${t}</th><th>Operação</th><th class="dir" title="Consultores ativos no BD">Qtd</th><th title="Meta = Qtd × este número − redução">Multiplicador</th><th title="Monitorias a menos, ex.: consultor desligado no mês">Redução</th><th class="dir">Meta</th><th class="dir">M. feitas</th><th class="dir">Feedback</th><th class="dir">Entrega</th><th>Status</th><th></th></tr></thead>`;
-  f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('target')}</span><div><h2>Metas de monitoria</h2><p>Como na planilha META: <b>Meta = Qtd × monitorias por consultor − redução</b>. Sem número digitado vale ${PADRAO_N.sup} para supervisor e ${PADRAO_N.mon} para monitor. Qtd = consultores ativos da equipe (supervisor) ou da operação (monitor), pelo BD; clique no número para trocar.</p></div></header>
+  f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('target')}</span><div><h2>Metas de monitoria · ${mesTxt(mt._mes || est.mes)}</h2><p>${mt._de && mt._de !== mt._mes ? `<b>Este mês ainda não tem metas próprias:</b> mostrando as de ${mesTxt(mt._de)}. Ao salvar, ficam gravadas só para ${mesTxt(mt._mes)}. ` : mt._de ? 'Metas gravadas para este mês (os outros meses não mudam). ' : ''}Qtd = consultores ativos no BD de ${mesTxt(mt._mes || est.mes)}. Como na planilha META: <b>Meta = Qtd × monitorias por consultor − redução</b>. Sem número digitado vale ${PADRAO_N.sup} para supervisor e ${PADRAO_N.mon} para monitor. Qtd = consultores ativos da equipe (supervisor) ou da operação (monitor), pelo BD; clique no número para trocar.</p></div></header>
     <datalist id="mmOps">${opsK.map(k => `<option value="${esc(M.opsNome[k])}">`).join('')}</datalist>
     <h3 class="q-mm-t q-mm-resp">Monitor responsável por célula · ${mesTxt(M.mes)}</h3>
     <p class="dica">Vale de ${mesTxt(M.mes)} em diante, até você trocar de novo. Os meses anteriores continuam com quem estava.</p>
@@ -546,7 +562,9 @@ function abrirMetasMon(M) {
     // responsável: grava só no mês aberto o que mudou em relação ao que valia
     novo.resp = JSON.parse(JSON.stringify(mt.resp || {}));
     f.querySelectorAll('[data-resp]').forEach(sel => { const k = sel.dataset.resp, atual = respCelula(mt, M.mes, M.opsNome[k], [], M.P), v = sel.value; const antes = atual && !atual.auto ? atual.nome : ''; if (v === antes) return; const m = novo.resp[M.mes] = novo.resp[M.mes] || {}; if (v) m[k] = v; else { delete m[k]; const prev = Object.keys(novo.resp).filter(x => x < M.mes && novo.resp[x] && novo.resp[x][k] && novo.resp[x][k] !== '*auto'); if (prev.length) m[k] = '*auto'; } });
-    const D2 = ler(KEY_DES, {}) || {}; D2.metasMon = novo; gravar(KEY_DES, D2);
+    const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {};
+    mm.resp = novo.resp; delete novo.resp; mm.porMes = mm.porMes || {}; mm.porMes[M.mes || est.mes] = novo; // só o mês aberto
+    gravar(KEY_DES, D2);
     document.getElementById('dlgMetaMon').close(); render(); toast('Metas de monitoria salvas');
     if (window.NUVEM && NUVEM.ativo && NUVEM.ativo()) NUVEM.publicarAgora();
   };
