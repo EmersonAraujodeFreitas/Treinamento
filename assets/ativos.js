@@ -837,6 +837,21 @@ function migrarQuadroAntigo() {
   quadro.saidasLegado = quadro.saidas || [];
 }
 // aba de gestão (BD ADM): cargo, nome e status — define quem é supervisor de verdade
+// aba de férias do BD: só nome e período (para saber quem estava de férias no mês, ex.: supervisor sem meta)
+function lerFerias(abas) {
+  const out = [];
+  for (const aba of abas.filter(x => /ferias/.test(norm(x.nome)))) {
+    const iCab = aba.linhas.findIndex(l => l && l.some(v => /^nome/.test(limpaCab(v))));
+    if (iCab < 0) continue;
+    const cab = aba.linhas[iCab].map(limpaCab), iN = cab.findIndex(c => /^nome/.test(c));
+    const iI = cab.findIndex(c => /inicio|saida|^de$|data inicial/.test(c)), iF = cab.findIndex(c => /fim|retorno|termino|^ate$|data final/.test(c));
+    for (const l of aba.linhas.slice(iCab + 1)) {
+      if (!l || !l[iN] || String(l[iN]).trim().split(/\s+/).length < 2) continue;
+      out.push({ nome: String(l[iN]).trim().toUpperCase(), inicio: iI >= 0 ? XLSXLeitor.dataExcel(l[iI]) || '' : '', fim: iF >= 0 ? XLSXLeitor.dataExcel(l[iF]) || '' : '' });
+    }
+  }
+  return out;
+}
 function lerGestao(abas) {
   const out = [];
   for (const aba of abas) {
@@ -930,7 +945,7 @@ async function importarBD(arquivo) {
   const { periodo, doNome } = periodoDoArquivo(arquivo.name), k = chaveArq(arquivo.name);
   const bds = { ...(quadro.bds || {}) };
   const mesmoArquivo = !!bds[k];
-  bds[k] = { arquivo: arquivo.name, periodo, doNome, em: new Date().toISOString(), itens: itens.map(foto), desl: [...desl.values()].map(foto) };
+  bds[k] = { arquivo: arquivo.name, periodo, doNome, em: new Date().toISOString(), itens: itens.map(foto), desl: [...desl.values()].map(foto), gestao: gestao.map(g => ({ nome: g.nome, cargo: g.cargo, status: g.status, turno: g.turno || '', grupo: g.grupo || '', ies: g.ies || '' })), ferias: lerFerias(abas) }; // BD ADM e férias do mês: guarda quem era supervisor/monitor naquele mês
   // o quadro mostra o BD mais recente (pelo mês do nome do arquivo; no mesmo mês, o último que subiu)
   const maisNovo = Object.values(bds).sort(ordemBD).pop();
   const ehAtual = maisNovo === bds[k];

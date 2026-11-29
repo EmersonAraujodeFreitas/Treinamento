@@ -1434,7 +1434,17 @@ html.menu-recolhido .btn-recolher svg{transform:rotate(180deg)}
 .db-top li{min-width:0}
 .db-top li em{flex:0 0 auto}
 @media (max-width:1300px){.db-top{grid-template-columns:minmax(0,1fr)}}
-.q-org{max-width:520px;margin:4px 0 14px}
+.q-org{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 28px;align-items:start;margin:4px 0 14px}
+.q-org>.tabela{width:100%}
+.q-org-bar{order:2;display:flex;flex-direction:column;gap:10px}
+.q-org-bar .db-h3{margin:0 0 2px}
+.q-org-l{display:grid;grid-template-columns:110px minmax(0,1fr) 62px 74px;align-items:center;gap:10px;font-size:13px}
+.q-org-l small{color:var(--tinta-3);text-align:right}
+.q-org-l b{text-align:right}
+.q-org-l.tot{border-top:1px solid var(--borda);padding-top:10px;font-weight:700}
+.q-org-t{position:relative;height:12px;border-radius:999px;background:var(--borda);overflow:hidden}
+.q-org-t i{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+@media (max-width:820px){.q-org{grid-template-columns:1fr}.q-org-bar{order:0}}
 .q-mm-t{margin:14px 0 6px;padding:6px 12px;border-radius:8px;color:#fff;font-size:13px;letter-spacing:.5px;text-transform:uppercase}
 .q-mm-mon{background:#6a2c91}.q-mm-sup{background:#14325c}
 .mm-tab .mm-op{width:150px}.mm-final{font-size:14px}
@@ -1606,3 +1616,11 @@ html.menu-recolhido .btn-recolher svg{transform:rotate(180deg)}
 .mon-auto .auto-lista li{text-transform:none;letter-spacing:0;font-weight:400;color:var(--tinta)}.mon-auto .auto-lista li b{color:var(--tinta);font-weight:700}.mon-auto .auto-lista li small{text-transform:none;letter-spacing:0;font-weight:500}.mon-auto>input{text-transform:none;letter-spacing:0}
 .mon-auto .auto-lista{left:auto;right:0}
 .mon-auto .auto-lista li.sem:first-child{position:sticky;top:-4px;z-index:1;background:var(--superficie);font-size:12px;font-weight:600;border-bottom:1px solid var(--borda);border-radius:6px 6px 0 0}
+.mm-tab .mm-acoes{display:flex;gap:6px;align-items:center}
+.mm-tab .mm-papel{width:32px;height:32px;border-radius:8px;border:1px solid var(--borda);background:transparent;color:var(--marca);display:grid;place-items:center;cursor:pointer;padding:0;opacity:.8}
+.mm-tab .mm-papel:hover{background:var(--marca-clara);opacity:1}
+.mm-papeis .mm-pp{display:inline-flex;align-items:center;gap:6px;margin:2px 6px 2px 0;padding:2px 8px;border-radius:999px;background:var(--marca-clara);color:var(--tinta)}
+.q-fer{display:block;font-size:11px;font-weight:600;color:#b26a00;margin-top:2px}
+.q-fer.cobre{color:var(--marca)}
+tr.q-ferias td{background:rgba(237,161,0,.06)}
+.q-st.fer{background:rgba(237,161,0,.16);color:#8a5a00}
