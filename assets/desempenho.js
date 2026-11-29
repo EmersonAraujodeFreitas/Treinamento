@@ -463,7 +463,7 @@ function dashboardDes(ctx) {
   const opsN = (ctx.opsMes || []).length, separar = !est.opF && opsN > 1;
   // supervisor separado por operação (a mesma pessoa pode ter equipe em Admissão e em Serviços)
   const supK = d => (d.supervisor || '—') + (separar && opDaLinha(d) ? ' · ' + opDaLinha(d) : '');
-  const supNome = (k, curto) => { const [n, o] = String(k).split(' · '); return (curto ? curtoNome(n) : tituloN(n)) + (o ? ' · ' + (curto ? opCurta(o) : o) : ''); };
+  const supNome = (k, curto) => { const [n, o] = String(k).split(' · '); return (curto ? tituloN(n).split(' ')[0] : tituloN(n)) + (o ? (curto ? ' ' + opCurta(o) : ' · ' + o) : ''); };
   const M = (g, s) => achar(todas, g, s);
   const ag = (mt, ls) => mt ? agregar(mt, ls, todas) : null;
   const ant = mesAnt ? base(mesAnt) : [];
