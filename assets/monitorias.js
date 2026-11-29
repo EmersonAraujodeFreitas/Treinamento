@@ -291,7 +291,16 @@ function montarMetas(P, doMes, todasMon) {
   // quem avaliou no mês e não está no BD ADM (ex.: monitor que saiu da empresa): entra pelo papel da base
   { const vistos = new Map(); doMes.forEach(m => { if (!pareceNome(m.avaliador) || (m._t !== 'Monitor' && m._t !== 'Supervisor')) return; if (supsP.some(p => casaPessoa(m.avaliador, p)) || monsP.some(p => casaPessoa(m.avaliador, p))) return; const k = limpaAval(m.avaliador); const o = vistos.get(k) || { nome: tituloNome(k), S: 0, M: 0 }; if (m._t === 'Supervisor') o.S++; else o.M++; vistos.set(k, o); });
     vistos.forEach(o => { if (naoPessoa(o.nome)) return; (o.S > o.M ? supsP : monsP).push({ nome: o.nome, daBase: true }); }); }
-  (mt.extra || []).forEach(x => { if (!monsP.some(p => mesmoNome(p.nome, x.nome))) monsP.push({ nome: x.nome, manual: true, opManual: x.op }); });
+  // monitores do mês = quem lançou monitorias como MONITOR naquele mês (histórico real da base), nunca o quadro de hoje.
+  // O BD ADM / cadastro só serve para reconhecer o nome. Quem foi monitor em setembro aparece em setembro, mesmo sendo supervisor hoje.
+  { const cad = monsP.concat(supsP), mes_ = new Map();
+    doMes.forEach(m => { if (m._t !== 'Monitor' || !pareceNome(limpaAval(m.avaliador)) && !cad.some(p => casaPessoa(m.avaliador, p))) return; const p = cad.find(x => casaPessoa(m.avaliador, x)) || { nome: tituloNome(limpaAval(m.avaliador)), daBase: true }; if (naoPessoa(p.nome)) return; const k = [...mes_.keys()].find(n => mesmoNome(n, p.nome)) || p.nome; if (!mes_.has(k)) mes_.set(k, p); });
+    monsP = [...mes_.values()];
+    // quem foi monitor neste mês não entra como supervisor neste mês (a não ser que também tenha lançado como supervisor e com mais monitorias)
+    supsP = supsP.filter(p => !monsP.some(x => mesmoNome(x.nome, p.nome)) || papelNoMes(p) === 'Supervisor');
+    monsP = monsP.filter(p => !supsP.some(x => mesmoNome(x.nome, p.nome))); }
+  // monitor acrescentado à mão só vale no mês em que foi salvo
+  if (mt._de === est.mes) (mt.extra || []).forEach(x => { if (!monsP.some(p => mesmoNome(p.nome, x.nome))) monsP.push({ nome: x.nome, manual: true, opManual: x.op }); });
   // pessoas excluídas da tela de metas (continuam na base; só saem das metas e do dashboard)
   const fora = new Set(mt.fora || []);
   supsP = supsP.filter(p => !fora.has('sup:' + norm(p.nome)));
@@ -333,7 +342,7 @@ function montarMetas(P, doMes, todasMon) {
     const todasDele = dele(p, doMes), porOp = {};
     todasDele.forEach(m => { const o = opM(m); if (o) porOp[chaveOp(o)] = porOp[chaveOp(o)] || o; });
     // operações acrescentadas à mão para este monitor (ex.: Brenda em Admissão UJ e Admissão Uva)
-    (mt.extra || []).filter(x => x.op && mesmoNome(x.nome, p.nome)).forEach(x => { porOp[chaveOp(x.op)] = porOp[chaveOp(x.op)] || x.op; });
+    (mt._de === est.mes ? mt.extra || [] : []).filter(x => x.op && mesmoNome(x.nome, p.nome)).forEach(x => { porOp[chaveOp(x.op)] = porOp[chaveOp(x.op)] || x.op; });
     if (p.opManual) porOp[chaveOp(p.opManual)] = porOp[chaveOp(p.opManual)] || p.opManual;
     if ((herdaAntigo || mt._de !== est.mes) && !todasDele.length && !(mt.extra || []).some(x => mesmoNome(x.nome, p.nome) && mt._de === est.mes)) return; // só quem estava ativo (monitorou) no mês
     const ops = Object.values(porOp); if (!ops.length && p.manual) ops.push('');
