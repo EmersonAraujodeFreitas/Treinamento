@@ -442,7 +442,8 @@ function montarMetas(P, doMes, todasMon) {
       // supervisor com BD do mês: a Qtd é a equipe no BD daquele mês (a planilha só dá o multiplicador)
       const qtd = own && (mt.qtd || {})[k] != null ? mt.qtd[k] : tipo === 'sup' && bdExato ? (ant ? ant.qtdBD : 0) : r.qtd ?? (ant ? ant.qtd : 0), red = own && (mt.red || {})[k] ? mt.red[k] : r.red || 0;
       const nSet = own ? (mt.n || {})[k] : null, n = nSet ?? (r.qtd && r.meta != null ? Math.round((r.meta + (r.red || 0)) / r.qtd) : tipo === 'sup' ? PADRAO_N.sup : PADRAO_N.mon);
-      const meta = nSet != null || r.meta == null || (tipo === 'sup' && bdExato) ? Math.max(0, qtd * n - red) : r.meta;
+      const semMeta = r.qtd == null && r.meta == null && !(own && (mt.qtd || {})[k] != null); // linha da aba META sem Qtd e sem Meta: sem meta no mês
+      const meta = semMeta ? 0 : nSet != null || r.meta == null || (tipo === 'sup' && bdExato) ? Math.max(0, qtd * n - red) : r.meta;
       const consM = new Set(minhas.map(m => norm(m.nome))).size, feitas = todasP.length ? minhas.length : r.feitas || 0;
       const daEquipe = tipo === 'sup' ? doMes.filter(m => mesmoNome(m.supervisor || '', r.nome) || (ant && ant.eq.some(c => norm(c.nome) === norm(m.nome)))) : [];
       return { ...(ant || {}), tipo, chave: k, nome: ant ? ant.nome : r.nome, op: own && (mt.op || {})[k] ? mt.op[k] : r.op || (ant && ant.op) || '', opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
@@ -634,7 +635,8 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   </div>
   ${ops.length ? `<article class="cartao"><header class="cab-card"><span class="icb">${G.ic('layers')}</span><div><h2>Operações</h2><p>Nota do mês, nota do ano, tendência e os últimos 3 meses de supervisor e monitor</p></div></header>
     <div class="q-ops">${ops.map(opCard).join('')}</div>
-    <h3 class="db-h3">Supervisor × monitor no mês</h3>${halter(ops, ops.map(o => media_(sup.filter(m => P.opDe(m) === o).map(m => m.nota))), ops.map(o => media_(mon.filter(m => P.opDe(m) === o).map(m => m.nota))), ['Supervisor', 'Monitor'], ['#1baf7a', '#b06ad9'])}</article>` : ''}
+    <h3 class="db-h3">Supervisor × monitor no mês · nota média por operação</h3><div class="db-graf q-supmon" id="qSupMon"></div>
+    <div class="q-supmon-dif">${ops.map(o => { const a = media_(sup.filter(m => P.opDe(m) === o).map(m => m.nota)), b = media_(mon.filter(m => P.opDe(m) === o).map(m => m.nota)); const d = a !== null && b !== null ? a - b : null; return `<span><small>${esc(o)}</small><b class="${d === null ? '' : Math.abs(d) >= 5 ? 'alto' : 'ok'}">${d === null ? '—' : (d > 0 ? 'Supervisor +' : d < 0 ? 'Monitor +' : 'iguais ') + fmt(Math.abs(d), 1) + ' p.p.'}</b></span>`; }).join('')}</div></article>` : ''}
   <article class="cartao q-sec q-sec-sup"><header class="cab-card"><span class="icb">${G.ic('users')}</span><div><h2>Supervisores</h2><p>Monitorias feitas pelo supervisor · meta = consultores da equipe × monitorias por consultor${M.linhasSup.length ? '' : ' · sem equipes no BD'}</p></div></header>
     <div class="pn-grade"><div><h3 class="db-h3">Monitorias lançadas × feedback realizado</h3><div id="qSupFb"></div></div><div><h3 class="db-h3">Média da equipe (todas as monitorias dos consultores)</h3><div id="qSupEq"></div></div></div>
     ${porOrganizacao(M.linhasSup, 'Organização')}
@@ -701,6 +703,7 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
     // gráficos: só quem tem monitorias lançadas no mês (quem está vazio não aparece)
     const sl = M.linhasSup.filter(l => l.feitas), se = M.linhasSup.filter(l => l.mediaEquipe !== null && l.mediaEquipe !== undefined);
     if (el('qSupFb')) DB.agrupadas(el('qSupFb'), rotPrim(sl), [{ nome: 'Lançadas', cor: '#1d4f91', valores: sl.map(l => l.feitas) }, { nome: 'Feedback realizado', cor: '#1baf7a', valores: sl.map(l => l.fb) }, { nome: 'Meta', cor: '#c9d3df', valores: sl.map(l => l.meta || null) }], { fmt: v => fmt(v, 0) });
+    if (el('qSupMon')) { const opsG = [...new Set(filtro.map(m => P.opDe(m)).filter(Boolean))].sort(cmpTxt); DB.agrupadas(el('qSupMon'), opsG, [{ nome: 'Supervisor', cor: '#1baf7a', valores: opsG.map(o => media_(filtro.filter(m => m._t === 'Supervisor' && P.opDe(m) === o).map(m => m.nota))) }, { nome: 'Monitor', cor: '#b06ad9', valores: opsG.map(o => media_(filtro.filter(m => m._t === 'Monitor' && P.opDe(m) === o).map(m => m.nota))) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 }); }
     if (el('qSupEq')) DB.agrupadas(el('qSupEq'), rotPrim(se), [{ nome: 'Média da equipe', cor: '#1baf7a', valores: se.map(l => l.mediaEquipe) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 });
     const ml = M.linhasMon.filter(l => l.feitas);
     if (el('qMonFb')) DB.agrupadas(el('qMonFb'), rotPrim(ml), [{ nome: 'Lançadas', cor: '#6a2c91', valores: ml.map(l => l.feitas) }, { nome: 'Feedback realizado', cor: '#d58ae8', valores: ml.map(l => l.fb) }, { nome: 'Meta', cor: '#c9d3df', valores: ml.map(l => l.meta || null) }], { fmt: v => fmt(v, 0) });
@@ -985,7 +988,7 @@ function mesDoNomeArq(nome, meses) {
   const mm = String(i + 1).padStart(2, '0'), anos = (meses || []).filter(m => m.slice(5) === mm).map(m => m.slice(0, 4)).sort();
   const ano = (n.match(/\b(20\d\d)\b/) || [])[1] || anos.pop() || hoje().slice(0, 4); return ano + '-' + mm;
 }
-let filaImp = [], filaTot = 0, filaModo = 'tudo', filaMes = '';
+let filaImp = [], filaTot = 0, filaModo = 'tudo', filaMes = '', filaAuto = true, filaRes = [];
 async function lerArquivoImp(file) {
   const msg = document.getElementById('miMsg');
   if (msg) { msg.textContent = 'Lendo o arquivo… (bases grandes levam alguns segundos)'; msg.className = 'msg'; }
@@ -996,7 +999,15 @@ async function lerArquivoImp(file) {
   const abas = (/\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), { progresso: prog, escolher: previas => { const boas = previas.filter(a => a.linhas.filter(Boolean).length > 1 && !/^bd\b|bd geral/.test(norm(a.nome))).sort((a, b) => pont(b) - pont(a)); const metas = previas.filter(a => /meta/.test(norm(a.nome))).map(a => a.nome); return boas.length ? [...new Set([boas[0].nome, ...metas])] : previas.map(a => a.nome); } })).filter(a => a.linhas && a.linhas.filter(Boolean).length > 1);
   if (!abas.length) throw new Error('O arquivo não tem linhas.');
   abas.sort((a, b) => pont(b) - pont(a) || (/^bd geral/.test(norm(a.nome)) ? 1 : 0) - (/^bd geral/.test(norm(b.nome)) ? 1 : 0));
-  mapear({ nome: file.name, abas, mes: filaMes || hoje().slice(0, 7), soMes: filaModo === 'mes', fila: filaTot > 1 ? `Arquivo ${filaTot - filaImp.length} de ${filaTot}` : '' }, 0);
+  const mesArq = mesDoNomeArq(file.name, []);
+  mapear({ nome: file.name, abas, mes: filaMes || hoje().slice(0, 7), soMes: filaModo === 'mes', mesArq, auto: filaAuto && !!mesArq, fila: filaTot > 1 ? `Arquivo ${filaTot - filaImp.length} de ${filaTot}` : '' }, 0);
+}
+function resumoImport() {
+  const f = document.getElementById('monImpForm');
+  f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('check')}</span><div><h2>Importação concluída</h2><p>${filaRes.length} arquivo(s) · cada um atualizou o mês do nome do arquivo</p></div></header>
+    <table class="tabela"><thead><tr><th>Arquivo</th><th>Mês do arquivo</th><th class="dir">Monitorias do mês</th><th>Outros meses preenchidos</th><th>Metas (aba META)</th></tr></thead><tbody>${filaRes.map(x => `<tr><td>${esc(x.arquivo)}</td><td><b>${x.mesArq ? mesTxt(x.mesArq) : '—'}</b></td><td class="dir">${x.nMes ?? x.n}</td><td>${x.meses.filter(k => k !== x.mesArq).map(mesTxt).join(', ') || '—'}</td><td>${x.mesMeta ? `${mesTxt(x.mesMeta)}: ${x.sup} supervisor(es), ${x.mon} monitor(es)` : '<span class="dica">sem aba META</span>'}</td></tr>`).join('')}</tbody></table>
+    <div class="dlg-rod"><small class="msg"></small><span><button class="btn btn-pri" value="ok">${G.ic('check')}OK</button></span></div>`;
+  G.icones(f);
 }
 async function proximoDaFila() {
   const file = filaImp.shift(); if (!file) return false;
@@ -1011,6 +1022,7 @@ function abrirImportMon() {
       <label class="campo c2"><span>Arquivo <i class="obr">*</i></span><input type="file" id="miArq" accept=".xlsx,.xlsm,.csv,.txt" multiple></label>
       <div class="campo"><span>O que ler</span><div class="seg mi-modo" id="miModo"><button type="button" data-v="tudo" class="on">Base toda</button><button type="button" data-v="mes">Só um mês</button></div></div>
       <label class="campo"><span id="miMesRot">Mês (para linhas sem data)</span><input type="month" id="miMes" value="${hoje().slice(0, 7)}"></label>
+      <label class="ck c3 mi-auto"><input type="checkbox" id="miAuto" checked> <span><b>Automático pelo nome do arquivo</b> — arquivo com o mês no nome (ex.: "Dashboard Qualidade - Novembro") é lido, conferido e salvo sozinho: atualiza o mês do nome (monitorias e aba META) e só preenche outros meses que ainda não têm monitorias</span></label>
     </div>
     <div class="dlg-rod"><small class="msg" id="miMsg"></small><span><button class="btn btn-sec" value="cancelar" formnovalidate>Cancelar</button> <button type="button" class="btn btn-pri" id="miLer">${G.ic('arrow-right')}Continuar</button></span></div>`;
   G.icones(f); dlgImp.showModal();
@@ -1021,6 +1033,7 @@ function abrirImportMon() {
     if (!files.length) { msg.textContent = 'Escolha o arquivo.'; msg.className = 'msg erro'; return; }
     // vários arquivos: um de cada vez, do mês mais antigo para o mais novo (o mais novo fica por último e vale para os meses repetidos)
     const ord = f => mesDoNomeArq(f.name, []) || '9999';
+    filaAuto = document.getElementById('miAuto').checked; filaRes = [];
     filaImp = files.sort((a, b) => ord(a).localeCompare(ord(b)) || a.lastModified - b.lastModified); filaTot = files.length; filaModo = modo; filaMes = document.getElementById('miMes').value || hoje().slice(0, 7);
     await proximoDaFila();
   };
@@ -1059,6 +1072,8 @@ function mapear(arq, iAba) {
     const mods = ler(KEY_MODIMP, {}) || {}; mods[hashTxt(cab.join('|'))] = m; gravar(KEY_MODIMP, mods);
     conferir(arq, aba, iCab, cab, m);
   };
+  // automático: colunas obrigatórias reconhecidas → segue sozinho
+  if (arq.auto && (g.cons >= 0 || g.mat >= 0) && g.data >= 0 && g.nota >= 0 && g.aval >= 0) setTimeout(() => document.getElementById('miProc') && document.getElementById('miProc').click(), 60);
 }
 /* respostas de critério (Sim/Não/NA…) → 1 / 0,5 / 0 / vazio */
 const CONF = { sim: 1, s: 1, ok: 1, conforme: 1, atende: 1, atendeu: 1, '1': 1, x: 1, yes: 1, nao: 0, n: 0, nok: 0, 'nao conforme': 0, 'nao atende': 0, 'nao atendeu': 0, '0': 0, no: 0, parcial: .5, 'atende parcialmente': .5, 'parcialmente': .5, na: null, 'n/a': null, 'nao se aplica': null, '-': null };
@@ -1139,7 +1154,9 @@ function conferir(arq, aba, iCab, cab, m) {
     const contaMes = {}; r.regs.forEach(x => { const k = x[0].slice(0, 7); contaMes[k] = (contaMes[k] || 0) + 1; });
     const todosMeses = Object.keys(contaMes).sort();
     // base muito grande: sugere os 6 meses mais recentes (o navegador tem espaço limitado)
-    const padrao = r.regs.length > 25000 ? todosMeses.slice(-6) : todosMeses;
+    // mês no nome do arquivo: atualiza esse mês; os outros meses do arquivo só entram se ainda não houver monitorias deles
+    const jaTem = new Set((ler(KEY, []) || []).filter(x => x.tipo === 'lote' || x.data).map(x => x.mes || String(x.data || '').slice(0, 7)));
+    const padrao = arq.mesArq && todosMeses.includes(arq.mesArq) ? todosMeses.filter(k => k === arq.mesArq || !jaTem.has(k)) : r.regs.length > 25000 ? todosMeses.slice(-6) : todosMeses;
     let { lotes, chaveArq, meses } = montarLotes(arq, r, padrao);
     const notas = r.regs.map(x => x[7]).filter(v => v !== null);
     const tam = JSON.stringify(lotes).length;
@@ -1161,6 +1178,7 @@ function conferir(arq, aba, iCab, cab, m) {
     document.getElementById('miVoltar2').onclick = () => mapear(arq, arq.abas.indexOf(aba));
     const atualizarSel = () => { { const x = document.getElementById('miMesMeta'); if (x) x.textContent = mesTxt(mesMeta()); } const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n; };
     f.querySelectorAll('.mi-meses input').forEach(i => i.onchange = atualizarSel);
+    if (arq.auto) setTimeout(() => { const b = document.getElementById('miSalvar'); if (b) b.click(); }, 80);
     if (todosMeses.length > 1) atualizarSel();
     document.getElementById('miSalvar').onclick = () => {
       lista = ler(KEY, []) || [];
@@ -1169,7 +1187,10 @@ function conferir(arq, aba, iCab, cab, m) {
       if (!ok || (localStorage.getItem(KEY) || '').length !== novo.length) { const x = document.getElementById('miMsg'); x.textContent = 'O navegador ficou sem espaço para guardar tantas monitorias. Desmarque alguns meses e salve de novo.'; x.className = 'msg erro'; return; }
       if (metaAba.sup.length + metaAba.mon.length) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; (mm.planilha = mm.planilha || {})[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon }; gravar(KEY_DES, D2); }
       est.mes = meses[meses.length - 1] || est.mes; est.pag = 1;
-      if (filaImp.length) { render(); proximoDaFila(); } else { dlgImp.close(); render(); }
+      filaRes.push({ arquivo: arq.nome, mesArq: arq.mesArq, meses: meses.slice(), n: meses.reduce((a, k) => a + contaMes[k], 0), nMes: arq.mesArq ? contaMes[arq.mesArq] || 0 : null, sup: metaAba.sup.length, mon: metaAba.mon.length, mesMeta: metaAba.sup.length + metaAba.mon.length ? mesMeta() : '' });
+      if (filaImp.length) { render(); proximoDaFila(); }
+      else if (filaRes.length > 1 || arq.auto) { render(); resumoImport(); }
+      else { dlgImp.close(); render(); }
       toast(`${meses.reduce((a, k) => a + contaMes[k], 0).toLocaleString('pt-BR')} monitoria(s) importada(s)`);
       if (window.NUVEM && NUVEM.ativo && NUVEM.ativo()) NUVEM.publicarAgora();
     };
