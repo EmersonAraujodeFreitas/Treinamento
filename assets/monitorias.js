@@ -145,6 +145,18 @@ function papelBD(mes, a) {
   }
   cachePapelBD.m.set(k, r); return r;
 }
+// multiplicador de cada pessoa pela última aba META importada (até o mês): a regra do dashboard continua valendo
+// nos meses seguintes só com a Fonte (ex.: Kelly ×2, Michelle ×4, monitores ×2)
+function nDaPlanilha(tipo, nome, op, mes) {
+  const todasPl = Object.entries((((ler(KEY_DES, {}) || {}).metasMon) || {}).planilha || {}).filter(([k, v]) => v && mesDoNomeArq(v.arquivo, [k]) === k);
+  // a mais recente até o mês; se não houver, a mais próxima depois
+  const pls = todasPl.filter(([k]) => k <= mes).sort((a, b) => b[0].localeCompare(a[0])).concat(todasPl.filter(([k]) => k > mes).sort((a, b) => a[0].localeCompare(b[0])));
+  for (const [, v] of pls) {
+    const r = (tipo === 'sup' ? v.sup : v.mon || []).find(x => mesmoNome(x.nome, nome) && (tipo === 'sup' || !op || chaveOp(x.op) === chaveOp(op)));
+    if (r && r.qtd && r.meta != null) return Math.max(1, Math.round((r.meta + (r.red || 0)) / r.qtd));
+  }
+  return null;
+}
 const papeisFaixa = () => ((((ler(KEY_DES, {}) || {}).metasMon) || {}).papelFaixa) || [];
 const papeisManuais = () => ((((ler(KEY_DES, {}) || {}).metasMon) || {}).papel) || {};
 function perfilBase(xs) {
@@ -374,7 +386,7 @@ function montarMetas(P, doMes, todasMon) {
   const dele = (p, xs) => xs.filter(m => casaPessoa(m.avaliador, p));
   // multiplicador pela coluna Meta da base: o maior número lançado pela pessoa no mês; vale o que foi salvo à mão para este mês
   const nDaBase = xs => { const v = xs.map(m => P.metaN(m)).filter(x => x); return v.length ? Math.max(...v) : null; };
-  const nFinal = (k, nBase, padrao) => { const own = mt._de === est.mes, set = (mt.n || {})[k]; return own && set != null ? set : nBase ?? set ?? padrao; };
+  const nFinal = (k, nBase, padrao, nPl) => { const own = mt._de === est.mes, set = (mt.n || {})[k]; return own && set != null ? set : nBase ?? nPl ?? set ?? padrao; };
   // como no Dash Qualidade: meta de supervisor conta só monitorias do tipo Supervisor e a de monitor só as do tipo Monitor
   // (linhas com a coluna Monitoria vazia ficam fora, como na planilha)
   // como na tabela dinâmica do Dash Qualidade (Nome × Célula): conta todas as monitorias lançadas pela pessoa, sem filtrar o tipo
@@ -385,7 +397,7 @@ function montarMetas(P, doMes, todasMon) {
     // operação do supervisor: a da equipe no BD; sem equipe, a célula onde ele mais monitorou (como na planilha)
     const celsDele = {}; dele(p, todasMon).forEach(m => { const o = opM(m); if (o) celsDele[o] = (celsDele[o] || 0) + 1; });
     const k = 'sup:' + norm(p.nome), opAuto = Object.entries(opsEq).sort((a, b) => b[1] - a[1])[0]?.[0] || Object.entries(celsDele).sort((a, b) => b[1] - a[1])[0]?.[0] || operacaoBD(p), op = (mt.op || {})[k] || opAuto;
-    const nSet = (mt.n || {})[k], nBase = nDaBase(dele(p, doMes)), n = nFinal(k, nBase, PADRAO_N.sup), red = (mt.red || {})[k] || 0, qtdBD = eq.length, qtd = (mt.qtd || {})[k] ?? qtdBD, meta = n ? Math.max(0, qtd * n - red) : 0;
+    const nSet = (mt.n || {})[k], nBase = nDaBase(dele(p, doMes)), n = nFinal(k, nBase, PADRAO_N.sup, nDaPlanilha('sup', p.nome, '', est.mes)), red = (mt.red || {})[k] || 0, qtdBD = eq.length, qtd = (mt.qtd || {})[k] ?? qtdBD, meta = n ? Math.max(0, qtd * n - red) : 0;
     const minhas = doTipo(dele(p, doMes), 'Supervisor'), daEquipe = doMes.filter(m => norm(m.supervisor) === norm(p.nome) || mesmoNome(m.supervisor || '', p.nome) || eq.some(c => norm(c.nome) === norm(m.nome)));
     const consM = new Set(minhas.map(m => norm(m.nome))).size;
     return { tipo: 'sup', nBase, consM, porCons: consM ? Math.round(minhas.length / consM) : null, chave: k, nome: p.nome, op, opAuto, eq, qtd, qtdBD, n, nPadrao: nSet === undefined || nSet === null, red, meta, feitas: minhas.length, fb: minhas.reduce((a, m) => a + (m._fbN || 0), 0), notaDada: media_(minhas.map(m => m.nota)), mediaEquipe: media_(daEquipe.map(m => m.nota)), equipe: daEquipe };
@@ -419,7 +431,7 @@ function montarMetas(P, doMes, todasMon) {
       const k = 'mon:' + norm(p.nome) + '|' + chaveOp(o); if (fora.has(k)) return;
       if (herdaAntigo && o && !todasDele.some(m => chaveOp(opM(m)) === chaveOp(o))) return;
       const opEf = o || (mt.op || {})[k] || ''; // a célula das monitorias manda; a digitada só vale para linha sem célula
-      const nSet = (mt.n || {})[k], nBase = nDaBase(dele(p, doMes).filter(m => !o || chaveOp(opM(m)) === chaveOp(o))), n = nFinal(k, nBase, PADRAO_N.mon), red = (mt.red || {})[k] || 0, qtdBD = opEf ? consPorOp[chaveOp(opEf)] || 0 : 0, qtd = (mt.qtd || {})[k] ?? qtdBD, meta = n ? Math.max(0, qtd * n - red) : 0;
+      const nSet = (mt.n || {})[k], nBase = nDaBase(dele(p, doMes).filter(m => !o || chaveOp(opM(m)) === chaveOp(o))), n = nFinal(k, nBase, PADRAO_N.mon, nDaPlanilha('mon', p.nome, o, est.mes)), red = (mt.red || {})[k] || 0, qtdBD = opEf ? consPorOp[chaveOp(opEf)] || 0 : 0, qtd = (mt.qtd || {})[k] ?? qtdBD, meta = n ? Math.max(0, qtd * n - red) : 0;
       const minhas = doTipo(dele(p, doMes), 'Monitor').filter(m => !o || chaveOp(opM(m)) === chaveOp(o));
       const consM = new Set(minhas.map(m => norm(m.nome))).size;
       linhasMon.push({ tipo: 'mon', nBase, consM, porCons: consM ? Math.round(minhas.length / consM) : null, chave: k, nome: p.nome, op: opEf, opAuto: o, manual: !!p.manual, qtd, qtdBD, n, nPadrao: nSet === undefined || nSet === null, red, meta, feitas: minhas.length, fb: minhas.reduce((a, m) => a + (m._fbN || 0), 0), notaDada: media_(minhas.map(m => m.nota)), minhas });
@@ -1029,7 +1041,10 @@ async function lerArquivoImp(file) {
   if (!abas.length) throw new Error('O arquivo não tem linhas.');
   abas.sort((a, b) => pont(b) - pont(a) || (/^bd geral/.test(norm(a.nome)) ? 1 : 0) - (/^bd geral/.test(norm(b.nome)) ? 1 : 0));
   const mesArq = mesDoNomeArq(file.name, []);
-  mapear({ nome: file.name, abas, mes: filaMes || hoje().slice(0, 7), soMes: filaModo === 'mes', mesArq, auto: filaAuto && !!mesArq, fila: filaTot > 1 ? `Arquivo ${filaTot - filaImp.length} de ${filaTot}` : '' }, 0);
+  // base completa da qualidade (Fonte: Form1 com Colaborador, Nome, Monitoria e Data Lançamento) também entra sozinha
+  const cab0 = (abas[0].linhas[cabDe(abas[0].linhas)] || []).map(c => norm(String(c ?? '')));
+  const ehFonte = ['colaborador', 'nome', 'monitoria'].every(h => cab0.includes(h)) && cab0.some(h => h.startsWith('data lancamento'));
+  mapear({ nome: file.name, abas, mes: filaMes || hoje().slice(0, 7), soMes: filaModo === 'mes', mesArq, auto: filaAuto && (!!mesArq || ehFonte), fila: filaTot > 1 ? `Arquivo ${filaTot - filaImp.length} de ${filaTot}` : '' }, 0);
 }
 function resumoImport() {
   const f = document.getElementById('monImpForm');
@@ -1051,7 +1066,7 @@ function abrirImportMon() {
       <label class="campo c2"><span>Arquivo <i class="obr">*</i></span><input type="file" id="miArq" accept=".xlsx,.xlsm,.csv,.txt" multiple></label>
       <div class="campo"><span>O que ler</span><div class="seg mi-modo" id="miModo"><button type="button" data-v="tudo" class="on">Base toda</button><button type="button" data-v="mes">Só um mês</button></div></div>
       <label class="campo"><span id="miMesRot">Mês (para linhas sem data)</span><input type="month" id="miMes" value="${hoje().slice(0, 7)}"></label>
-      <label class="ck c3 mi-auto"><input type="checkbox" id="miAuto" checked> <span><b>Automático pelo nome do arquivo</b> — arquivo com o mês no nome (ex.: "Dashboard Qualidade - Novembro") é lido, conferido e salvo sozinho: atualiza o mês do nome (monitorias e aba META) e só preenche outros meses que ainda não têm monitorias</span></label>
+      <label class="ck c3 mi-auto"><input type="checkbox" id="miAuto" checked> <span><b>Automático</b> — a Fonte da qualidade (Form1) é lida e salva sozinha e atualiza todos os meses que ela traz; um dashboard com o mês no nome (ex.: "Dashboard Qualidade - Novembro") atualiza esse mês e as metas da aba META</span></label>
     </div>
     <div class="dlg-rod"><small class="msg" id="miMsg"></small><span><button class="btn btn-sec" value="cancelar" formnovalidate>Cancelar</button> <button type="button" class="btn btn-pri" id="miLer">${G.ic('arrow-right')}Continuar</button></span></div>`;
   G.icones(f); dlgImp.showModal();
