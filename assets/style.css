@@ -1902,3 +1902,6 @@ body.so-consultor .btn-recolher{display:none}
 .rx2-full .rx2-mini4{margin-bottom:8px}
 @media (max-width:900px){.rx2-pes{grid-template-columns:1fr}}
 .rx2-dest{display:flex;flex-wrap:wrap}.rx2-dest>.rx2-d{flex:1 1 280px}
+.q-q4{margin-bottom:14px}.q-q4>summary{list-style:none;cursor:pointer;margin:0}.q-q4>summary::-webkit-details-marker{display:none}
+.q-q4>summary::after{content:"▾";margin-left:auto;color:var(--tinta-3);align-self:center;transition:transform .15s}.q-q4[open]>summary::after{transform:rotate(180deg)}
+.q-q4-corpo{display:flex;flex-direction:column;gap:10px;margin-top:12px}

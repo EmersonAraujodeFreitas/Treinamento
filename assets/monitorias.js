@@ -972,6 +972,14 @@ function render() {
     <label class="mini mon-busca-l">Consultor <div class="auto mon-auto" id="monAuto">${G.ic('search', '')}<input id="monBusca" placeholder="Digite o nome, matrícula ou login do consultor…" autocomplete="off" spellcheck="false" value="${esc(est.q)}"><ul class="auto-lista" hidden></ul></div></label>
   </div>
   ${dash ? dash.html : (() => { if (!qn) return `<div class="vazio"><b>Nenhuma monitoria em ${mesTxt(est.mes)}.</b><p>Lance uma monitoria ou importe a planilha da qualidade.</p></div>`; const outros = meses.filter(k => k !== est.mes && (porMes[k] || []).some(f_)).map(k => [k, porMes[k].filter(f_).length]); return `<div class="vazio"><b>Nada encontrado para “${esc(est.q)}” em ${mesTxt(est.mes)}.</b>${alvoBD ? `<p>No BD: <b>${esc(alvoBD.nome)}</b>${alvoBD.supervisor ? ' · ' + esc(alvoBD.supervisor) : ''}${alvoBD.status ? ' · ' + esc(alvoBD.status) : ''}</p>` : ''}${outros.length ? `<p>Encontrado em: ${outros.map(([k, n]) => `<button type="button" class="chip-f mon-ir-mes" data-mes="${k}">${mesTxt(k)} · ${n}</button>`).join(' ')}</p>` : '<p>Sem monitorias com esse nome em nenhum mês.</p>'}</div>`; })()}
+  ${(() => { // consultores com Q4 em 2+ indicadores (do relatório de desempenho): foco para monitoria, sem notificação
+    const pd = A.pulsoDesempenho ? A.pulsoDesempenho() : null; if (!pd || !window.RX_DETALHE_Q4) return '';
+    let al = pd.ops.flatMap(o => o.alerta.map(x => ({ ...x, op: o.op })));
+    if (est.sup) al = al.filter(x => norm(baseSup(x.sup)) === norm(baseSup(est.sup)) || mesmoNome(baseSup(x.sup), baseSup(est.sup)));
+    if (!al.length) return '';
+    const mesD = pd.ops.map(o => o.mes).filter(Boolean).sort().pop();
+    return `<details class="cartao q-q4"><summary class="cab-card"><span class="icb">${G.ic('trophy')}</span><div><h2>Consultores com Q4 em 2 ou mais indicadores (${al.length})</h2><p>Relatório de desempenho de ${mesTxt(mesD)}${est.sup ? ' · equipe filtrada' : ''} · prioridade para monitoria e feedback · clique para abrir ou fechar</p></div></summary><div class="q-q4-corpo">${RX_DETALHE_Q4(al)}</div></details>`;
+  })()}
   <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('clipboard')}</span><div><h2>Monitorias do mês</h2><p>${filtro.length.toLocaleString('pt-BR')} registro(s)${filtro.length > vis.length ? ` · mostrando ${vis.length}` : ''}</p></div></header>
     <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Data</th><th>Consultor</th><th>Supervisor</th><th>Canal</th><th>Atendimento</th><th class="dir">Nota</th><th>Avaliador</th><th></th></tr></thead><tbody>
     ${vis.map(m => `<tr><td>${dataBR(m.data)}</td><td><b>${esc(m.nome)}</b></td><td>${esc(m.supervisor)}</td><td>${esc(m.canal)}</td><td>${esc(m.atendimento || '—')}</td><td class="dir">${tagNota(m.nota)}${(m.criticas || []).length ? ' <span class="tag ruim" title="' + esc(m.criticas.join(', ')) + '">crítica</span>' : ''}</td><td>${esc(m.avaliador)}${m.origem === 'importada' ? ' <small class="tag neutro" title="' + esc(m.arquivo || '') + '">planilha</small>' : ''}</td>
@@ -980,6 +988,7 @@ function render() {
     ${filtro.length > vis.length ? `<div class="barra-acoes"><button type="button" class="btn btn-sec" id="monMais">Mostrar mais ${Math.min(POR_PAG, filtro.length - vis.length)}</button></div>` : ''}</article>`;
   G.icones(raiz);
   if (dash) dash.depois();
+  raiz.querySelectorAll('.q-q4 .rx-ficha[data-nome]').forEach(x => x.onclick = () => A.abrirFicha && A.abrirFicha(x.dataset.nome));
   const b = id => document.getElementById(id);
   b('monNova').onclick = () => { est.editando = null; est.form = true; formulario(); };
   if (b('monFb')) b('monFb').onclick = () => formFeedback();

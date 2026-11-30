@@ -151,6 +151,18 @@ function montar() {
   const nomeSup = t => tit(String(t || 'Sem supervisor').replace(/\s+-\s+.*$/, ''));
   const contar = (xs, f) => { const o = {}; xs.forEach(x => [].concat(f(x)).filter(Boolean).forEach(k => { o[k] = (o[k] || 0) + 1; })); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
   const barrinhas = (tit_, pares, cor) => { const mx = pares.length ? pares[0][1] : 1; return `<div class="rx2-pb"><h4>${tit_}</h4>${pares.slice(0, 8).map(([k, n]) => `<div><span>${esc(k)}</span><i><i style="width:${n / mx * 100}%;background:${cor}"></i></i><b>${n}</b></div>`).join('')}</div>`; };
+// quadro dos consultores com Q4 em 2+ indicadores (usado também na guia Monitorias, sem virar notificação)
+window.RX_DETALHE_Q4 = xs => {
+  const contar = (ys, f) => { const o = {}; ys.forEach(x => [].concat(f(x)).filter(Boolean).forEach(k => { o[k] = (o[k] || 0) + 1; })); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+  const nomeSup = t => tit(String(t || 'Sem supervisor').replace(/\s+-\s+.*$/, ''));
+  const barrinhas = (tit_, pares, cor) => { const mx = pares.length ? pares[0][1] : 1; return `<div class="rx2-pb"><h4>${tit_}</h4>${pares.slice(0, 8).map(([k, n]) => `<div><span>${esc(k)}</span><i><i style="width:${n / mx * 100}%;background:${cor}"></i></i><b>${n}</b></div>`).join('')}</div>`; };
+  const sups = contar(xs, x => nomeSup(x.sup)), inds = contar(xs, x => [...new Set(x.q4)]), grav = contar(xs, x => x.q4.length + ' indicadores');
+  return `<div class="rx2-pgr">${barrinhas('Por supervisor', sups, '#1d5fae')}${barrinhas('Indicadores em Q4', inds, '#d32f2f')}</div>
+    <div class="rx2-pchips">${grav.map(([k, n]) => `<span><b>${n}</b> com Q4 em ${esc(k)}</span>`).join('')}</div>
+    <div class="tabela-wrap rx2-pt"><table class="tabela"><thead><tr><th>Consultor</th><th>Supervisor</th><th>Indicadores em Q4</th><th class="dir">Geral</th></tr></thead><tbody>
+    ${xs.slice(0, 60).map(x => `<tr class="rx-ficha" data-nome="${esc(x.nome)}"><td><b>${esc(tit(x.nome))}</b></td><td>${esc(nomeSup(x.sup))}</td><td>${[...new Set(x.q4)].map(q => `<span class="rx2-q4">${esc(q)}</span>`).join('')}</td><td class="dir">${x.geral ? `<span class="meu-q" style="--c:${['#8a96a8', '#0f9d58', '#7cb342', '#f2a900', '#d32f2f'][+x.geral] || '#8a96a8'}">Q${x.geral}</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>
+    ${xs.length > 60 ? `<p class="dica">e mais ${xs.length - 60} consultor(es) na guia Desempenho.</p>` : ''}`;
+};
   const corpoPend = p => {
     const xs = p.itens || [], q4 = xs.some(x => Array.isArray(x.q4));
     if (q4) {
