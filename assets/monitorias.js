@@ -101,9 +101,9 @@ function lerAbaMeta(aba) {
       }
     });
   }
-  // quadros de total do dashboard: "META SUPER" / "META MONITOR" / "META GERAL" com o número logo abaixo
+  // "METAS MANUAIS | SUPER / MONI / TOTAL": só quando preenchidas substituem as somas da tabela (como no dashboard)
   out.tot = {};
-  L.forEach((l, i) => (l || []).forEach((v, k) => { const h = nn(v), t = /^meta super/.test(h) ? 'sup' : /^meta monitor/.test(h) ? 'mon' : /^meta geral/.test(h) ? 'geral' : ''; if (!t || out.tot[t] != null) return; for (let j = i + 1; j <= i + 3; j++) { const x = numero((L[j] || [])[k]); if (x != null && x > 0) { out.tot[t] = x; break; } } }));
+  L.forEach((l, i) => (l || []).forEach((v, k) => { const h = nn(v); if (!/^metas manuais/.test(h)) return; const t = /super/.test(h) ? 'sup' : /moni/.test(h) ? 'mon' : /total|geral/.test(h) ? 'geral' : ''; if (!t || out.tot[t] != null) return; for (let j = i + 1; j <= i + 3; j++) { const x = numero((L[j] || [])[k]); if (x != null && x > 0) { out.tot[t] = x; break; } } }));
   // mesma pessoa + operação lida duas vezes: fica a primeira
   ['sup', 'mon'].forEach(t => { const v = new Set(); out[t] = out[t].filter(r => { const k = norm(r.nome) + '|' + norm(r.op); if (v.has(k)) return false; v.add(k); return true; }); });
   return out;
@@ -589,7 +589,7 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   // como no Dash Qualidade: atingimento de supervisores e monitores = feitas ÷ soma das metas da tabela; geral = todas as monitorias ÷ META GERAL
   const ptot = (M0.planilha && M0.planilha.tot) || {};
   const metaSup = (!M.filtrado && +mt.totSup) || M.linhasSup.reduce((a, l) => a + l.meta, 0), metaMon = (!M.filtrado && +mt.totMon) || M.linhasMon.reduce((a, l) => a + l.meta, 0);
-  const metaGeral = (!M.filtrado && ptot.geral) || metaSup + metaMon;
+  const metaGeral = (!M.filtrado && (ptot.geral || (ptot.sup || ptot.mon ? (ptot.sup || metaSup) + (ptot.mon || metaMon) : 0))) || metaSup + metaMon;
   const feitasSup = M.linhasSup.reduce((a, l) => a + l.feitas, 0), feitasMon = M.linhasMon.reduce((a, l) => a + l.feitas, 0);
   const hojeISO = hoje(), mesSel = (filtro[0] || {}).data ? filtro[0].data.slice(0, 7) : hojeISO.slice(0, 7);
   const diasMes = new Date(+mesSel.slice(0, 4), +mesSel.slice(5, 7), 0).getDate();
@@ -641,10 +641,10 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   <div class="q-topo"><span>${G.ic('clock', '')} Último lançamento: <b>${ultima ? dataBR(ultima) : '—'}</b>${impEm ? ` · base importada em ${new Date(impEm).toLocaleDateString('pt-BR')} ${new Date(impEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
     </div>
   ${M.filtrado ? `<p class="q-filtro-meta">${G.ic('search', '')} Metas e números do filtro${est.sup ? ` · equipe ${esc(tituloNome(est.sup))}` : ''}${est.q ? ` · “${esc(est.q)}”` : ''}${M.consFiltro !== null && M.consFiltro !== undefined ? ` · ${M.consFiltro} consultor(es) no BD` : ''} — meta = consultores do filtro × monitorias por consultor</p>` : ''}
-  ${ptot.sup || ptot.mon || ptot.geral ? (() => { const pS = metaSup ? feitasSup / metaSup : null, pM = metaMon ? feitasMon / metaMon : null, pG = metaGeral ? (M.filtrado ? feitasSup + feitasMon : filtro.length) / metaGeral : null; const c = (t, v, p, cor) => `<div class="q-dash-c" style="--c:${cor}"><small>${t}</small><b>${v ?? '—'}</b><span>${p === null ? '—' : fmt(p * 100, 2) + '%'}</span><em>${p === null ? '' : 'faltam ' + fmt(Math.max(0, 1 - p) * 100, 2) + '%'}</em></div>`;
-    return `<section class="q-dash-metas"><p class="dica">${G.ic('target', '')} Metas da aba META do dashboard de ${mesTxt(est.mes)}</p>${c('Meta super', ptot.sup, pS, '#1baf7a')}${c('Meta monitor', ptot.mon, pM, '#b06ad9')}${c('Meta geral', ptot.geral, pG, '#f5c542')}</section>`; })() : ''}
+  ${M0.planilha && !M.filtrado ? (() => { const pS = metaSup ? feitasSup / metaSup : null, pM = metaMon ? feitasMon / metaMon : null, pG = metaGeral ? (M.filtrado ? feitasSup + feitasMon : filtro.length) / metaGeral : null; const c = (t, v, p, cor) => `<div class="q-dash-c" style="--c:${cor}"><small>${t}</small><b>${v ?? '—'}</b><span>${p === null ? '—' : fmt(p * 100, 2) + '%'}</span><em>${p === null ? '' : 'faltam ' + fmt(Math.max(0, 1 - p) * 100, 2) + '%'}</em></div>`;
+    return `<section class="q-dash-metas"><p class="dica">${G.ic('target', '')} Metas da aba META do dashboard de ${mesTxt(est.mes)}</p>${c('Meta super', ptot.sup || metaSup, pS, '#1baf7a')}${c('Meta monitor', ptot.mon || metaMon, pM, '#b06ad9')}${c('Meta geral', metaGeral, pG, '#f5c542')}</section>`; })() : ''}
   <section class="q-placar">
-    ${trilha('Geral', ptot.geral && !M.filtrado ? filtro.length : feitasSup + feitasMon, metaGeral, '#f5c542', ritmo)}
+    ${trilha('Geral', M0.planilha && !M.filtrado ? filtro.length : feitasSup + feitasMon, metaGeral, '#f5c542', ritmo)}
     ${trilha('Supervisores', feitasSup, metaSup, '#1baf7a', ritmo)}
     ${trilha('Monitores', feitasMon, metaMon, '#b06ad9', ritmo)}
   </section>
