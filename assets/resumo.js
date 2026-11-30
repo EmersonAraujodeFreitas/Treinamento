@@ -74,7 +74,7 @@ function chLinhas(o) {
     const d = 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' L');
     if (se.area !== false && k === 0 && pts.length > 1) g += `<path d="${d} L${pts[pts.length - 1][0]},${H - pb} L${pts[0][0]},${H - pb} Z" fill="url(#${id}${k})"/>`;
     g += `<path class="rx3-linha${se.tracejada ? ' trac' : ''}" d="${d}" stroke="${se.cor}"/>`;
-    pts.forEach(p => { const up = acima(k, p[3]); g += `<g><title>${esc(L[p[3]])} · ${esc(se.nome)}: ${esc((o.fmtTip || f)(p[2]))}</title><circle class="rx3-pt" cx="${p[0]}" cy="${p[1]}" r="${se.tracejada ? 2.5 : 4}" fill="${se.cor}"/>${se.semRotulo ? '' : `<text class="rx3-v" x="${p[0]}" y="${p[1] + (up ? -9 : 17)}" text-anchor="middle" fill="${se.cor}">${esc(f(p[2]))}</text>`}</g>`; });
+    pts.forEach(p => { const up = acima(k, p[3]) || p[1] + 17 > H - pb - 4; g += `<g><title>${esc(L[p[3]])} · ${esc(se.nome)}: ${esc((o.fmtTip || f)(p[2]))}</title><circle class="rx3-pt" cx="${p[0]}" cy="${p[1]}" r="${se.tracejada ? 2.5 : 4}" fill="${se.cor}"/>${se.semRotulo ? '' : `<text class="rx3-v" x="${p[0]}" y="${p[1] + (up ? -9 : 17)}" text-anchor="middle" fill="${se.cor}">${esc(f(p[2]))}</text>`}</g>`; });
   });
   L.forEach((l, i) => { g += `<text class="rx3-ex" x="${x(i)}" y="${H - 7}" text-anchor="middle">${esc(l)}</text>`; });
   return g + '</svg>' + (S.length > 1 || o.meta ? `<div class="rx3-leg">${S.map(se => `<span><i style="background:${se.cor}${se.tracejada ? ';opacity:.6' : ''}"></i>${esc(se.nome)}</span>`).join('')}</div>` : '');
@@ -290,9 +290,10 @@ window.RX_DETALHE_Q4 = xs => {
   // pessoas mês a mês
   const ocs = ler('inovacao_treinamento_ocorrencias_v1', []) || [], ocM = (m, t_) => ocs.filter(o_ => o_.tipo === t_ && String(o_.data || '').startsWith(m)).length;
   const pesMes = mesesT.map(m => c.quadros[m]);
-  const pesGraf = `<div class="rx3-g2"><div><h3 class="rx-h3">Admissões × desligamentos</h3>${chBarras({ labels: labT, series: [{ nome: 'Admissões', cor: '#2a78d6', vals: pesMes.map(q => q ? q.admitidos.length : null) }, { nome: 'Desligamentos', cor: '#d32f2f', vals: pesMes.map(q => q ? q.desl.length : null) }], linha: { nome: 'Turnover', cor: '#d4a20b', vals: pesMes.map(q => q && q.ativos.length ? q.desl.length / (q.ativos.length + q.desl.length) * 100 : null), fmt: fp1 }, alt: 220, w: 500, vazio: 'Importe o BD de cada mês para ver a movimentação' })}</div>
-    <div><h3 class="rx-h3">Ocorrências mês a mês</h3>${chBarras({ labels: labT, series: [{ nome: 'Faltas', cor: '#d32f2f', vals: mesesT.map(m => ocM(m, 'Falta')) }, { nome: 'Atestados', cor: '#eda100', vals: mesesT.map(m => ocM(m, 'Atestado')) }, { nome: 'Atrasos', cor: '#8e44c9', vals: mesesT.map(m => ocM(m, 'Atraso')) }], alt: 220, w: 500, vazio: 'Nenhuma ocorrência lançada no período' })}</div></div>`;
-
+  const opDeP = c_ => /admiss|capta/i.test((c_ && (c_.operacao || c_.grupo)) || '') ? 'Admissão' : /servi|perman/i.test((c_ && (c_.operacao || c_.grupo)) || '') ? 'Serviços' : '';
+  const movOp = op => { const ad = pesMes.map(q => q ? q.admitidos.filter(c_ => opDeP(c_) === op).length : null), de = pesMes.map(q => q ? q.desl.filter(c_ => opDeP(c_) === op).length : null), at = pesMes.map(q => q ? q.ativos.filter(c_ => opDeP(c_) === op).length : null);
+    return `<div><h3 class="rx-h3">${op} · admissões × desligamentos</h3>${chBarras({ labels: labT, series: [{ nome: 'Admissões', cor: '#2a78d6', vals: ad }, { nome: 'Desligamentos', cor: '#d32f2f', vals: de }], linha: { nome: 'Turnover', cor: '#d4a20b', vals: at.map((a, i) => a ? de[i] / (a + de[i]) * 100 : null), fmt: fp1 }, alt: 220, w: 500, vazio: 'Importe o BD de cada mês para ver a movimentação' })}</div>`; };
+  const pesGraf = `<div class="rx3-g2">${movOp('Admissão')}${movOp('Serviços')}</div>`;
   const painel = (ic, t, sub, corpo, cls = '') => `<section class="rx2-p ${cls}"><header><span class="icb">${G.ic(ic)}</span><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div></header><div class="rx2-corpo">${corpo}</div></section>`;
   raiz.innerHTML = `
   <section class="rx2-hero">
