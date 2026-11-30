@@ -279,6 +279,7 @@ const ATALHOS = [
   { t: 'Importar BD', d: 'Atualizar o quadro do mês', ic: 'database', aba: 'at-base', perfis: ['Administrador'] }
 ];
 function contador(n) { const c = document.getElementById('contPend'); if (c) { c.textContent = n; c.hidden = !n; c.title = n + ' pendência(s) urgentes ou de atenção'; } }
+window.PAINEL_RESUMO = () => { try { const d = dados(); return { pend: pendencias(d), ativos: d.ativosBD, quadro: d.quadro, oc: d.oc || [], regs: d.regs || [] }; } catch (e) { console.error(e); return null; } };
 const contarPend = () => { try { contador(pendencias(dados()).filter(p => p.nivel !== 'baixa').reduce((s, p) => s + p.itens.length, 0)); } catch (e) { /* contador é opcional */ } };
 const NOME_ABA = { 'analise-trein': 'Análise treinamento', 'analise-sup': 'Análise supervisão', 'at-registros': 'Registros', 'at-base': 'Base de dados', buscar: 'Buscar consultor', desempenho: 'Desempenho', monitorias: 'Monitorias' };
 

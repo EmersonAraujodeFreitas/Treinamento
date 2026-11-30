@@ -104,7 +104,7 @@ function nucleo() {
     if (aba.pivot) return lerPivot(ctx, aba, maxLinhas, progresso);
     const xml = await ctx.zip.texto(aba.caminho); const ss = await strings(ctx), st = await estilos(ctx);
     const linhas = [], formatos = [], N = xml.length;
-    let pos = xml.indexOf('<sheetData'), cont = 0, ultimo = 0;
+    let pos = xml.indexOf('<sheetData'), cont = 0, ultimo = 0; aba._caudaN = 0;
     if (pos < 0) return { nome: aba.nome, linhas, formatos };
     while (true) {
       const ini = xml.indexOf('<row', pos); if (ini < 0) break;
@@ -131,6 +131,9 @@ function nucleo() {
       }
       linhas[r] = vals; if (fm.length) formatos[r] = fm;
       pos = fim + 6; cont++;
+      // planilhas com fórmula arrastada até o fim (ex.: aba Feedback com 1 milhão de linhas e só uma coluna preenchida):
+      // depois de 5000 linhas seguidas com no máximo 1 valor, o resto é vazio
+      if (vals.filter(v => v !== null && v !== undefined && v !== '').length <= 1) { if (++aba._caudaN > 5000 && cont > 6000) { linhas.length = r - 5000 > 0 ? r - 5000 : linhas.length; break; } } else aba._caudaN = 0;
       if (maxLinhas && cont >= maxLinhas) break;
       if (progresso && pos - ultimo > 400000) { ultimo = pos; progresso(pos / N); }
     }

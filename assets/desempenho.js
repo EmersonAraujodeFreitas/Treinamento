@@ -1147,5 +1147,40 @@ A.relatorioDesempenho = mes => {
 
 document.addEventListener('aba-aberta', e => { if (e.detail === 'desempenho') render(); });
 window.addEventListener('dados-atualizados', () => { if (document.getElementById('aba-desempenho').classList.contains('ativo') && !(dlg && dlg.open)) render(); });
+// resumo por operação (Admissão / Serviços) para a aba Resumo executivo
+window.DES_RESUMO = mesPed => {
+  try {
+    const D0 = Object.assign(vazio(), ler(KEY, {}) || {});
+    const fontes = Object.keys(D0.modelos);
+    const peso = f => D0.dados.filter(d => d.fonte === f && d.op).length * 10 + D0.dados.filter(d => d.fonte === f).length;
+    const fonte = fontes.filter(f => D0.modelos[f].consolidado).sort((a, b) => peso(b) - peso(a))[0] || fontes[0];
+    if (!fonte) return { meses: [], ops: [] };
+    const dadosF = D0.dados.filter(d => d.fonte === fonte), meses = [...new Set(dadosF.map(d => d.mes))].filter(Boolean).sort().reverse();
+    const mes = mesPed && meses.includes(mesPed) ? mesPed : meses[0];
+    const all = comIndice(D0.modelos[fonte]);
+    const ops = ['Admissão', 'Serviços'].map(op => {
+      const lsOp = dadosF.filter(d => opDaLinha(d) === op); if (!lsOp.length) return null;
+      const todas = all.filter(m => lsOp.some(d => { const v = V(d, m); return v !== null && v !== undefined && v !== ''; }));
+      const M = (g, s) => achar(todas, g, s);
+      const reA = M('Aceite reingresso', 'aceites reingresso - total'), reM = M('Matrícula reingresso', 'matricula reingresso - total');
+      const serv = op === 'Serviços' || (!M('Aceite', 'total') && reA);
+      const ind = [['Chamadas', M('Chamadas', 'total')], ['Efetividade', M('Chamadas', 'efetividade')], [serv && reA ? 'Aceite reingresso' : 'Aceite', (serv && reA) || M('Aceite', 'total')], [serv && reM ? 'Matrícula reingresso' : 'Matrícula', (serv && reM) || M('Matrícula', 'total')], ['ABS', M('Ponto', 'abs')], ['C-SAT', M('C-SAT', 'c-sat final')], ['Aderência', M('Aderência', 'aderencia')], ['Nota monitor', M('Qualidade', 'nota monitor')], ['TMA', M('TMA', 'outbound')]].filter(x => x[1]);
+      const doMes = lsOp.filter(d => d.mes === mes), mAnt = meses[meses.indexOf(mes) + 1], dAnt = mAnt ? lsOp.filter(d => d.mes === mAnt) : [];
+      const QDEF = quartisDef(M); let qd = [0, 0, 0, 0];
+      const qg = todas.find(m => m.tipo === 'quartil' && m.grupo === 'Geral');
+      if (QDEF.length || qg) {
+        if (QDEF.length) calcQuartis(doMes, QDEF, d => d.ies || '');
+        qd = [1, 2, 3, 4].map(n => doMes.filter(ativoDes).filter(d => { const k = qg ? String(V(d, qg) || '').match(/[1-4]/) : null; const v = k ? +k[0] : ((QMAP.get(qChave(d)) || {}).q || {}).geral || 0; return v === n; }).length);
+      }
+      const sups = {}; doMes.forEach(d => { const k = d.supervisor || '—'; (sups[k] = sups[k] || []).push(d); });
+      return {
+        op, consultores: doMes.length, ativos: doMes.filter(ativoDes).length, quartis: qd,
+        ind: ind.map(([rot, mt]) => { const v = agregar(mt, doMes, todas), a = dAnt.length ? agregar(mt, dAnt, todas) : null; return { rot, tipo: mt.tipo, sentido: mt.sentido, v, ant: a, txt: valorTxt(mt, v), antTxt: a === null ? '' : valorTxt(mt, a), ating: atingimento(mt.rotulo, v) }; }),
+        equipes: Object.keys(sups).length
+      };
+    }).filter(Boolean);
+    return { meses, mes, ops, fonte };
+  } catch (e) { console.error(e); return { meses: [], ops: [] }; }
+};
 if (document.getElementById('aba-desempenho').classList.contains('ativo')) render();
 })();

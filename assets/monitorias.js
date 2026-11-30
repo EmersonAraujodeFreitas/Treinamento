@@ -157,6 +157,27 @@ function nDaPlanilha(tipo, nome, op, mes) {
   }
   return null;
 }
+/* ---------- feedbacks (formulário de feedback da Qualidade) ----------
+   Cruzam com a monitoria pelo ID Monitoria = ID Ligação da monitoria. Vêm do lançamento na plataforma ou da aba
+   Feedback da Fonte (consolidado de todos os meses e anos). */
+const idKey = v => String(v ?? '').replace(/\.0+$/, '').replace(/\D/g, '').replace(/^0+/, '');
+let cacheFb = { t: null, map: new Map(), lista: [] };
+function feedbacks() {
+  const t = localStorage.getItem(KEY) || '';
+  if (cacheFb.t === t) return cacheFb;
+  let raw = []; try { raw = JSON.parse(t || '[]') || []; } catch (e) { /* segue vazio */ }
+  const lista = [];
+  raw.forEach(r => {
+    if (r.tipo === 'feedback') lista.push(r);
+    else if (r.tipo === 'lotefb') (r.linhas || []).forEach(l => lista.push({ idMonitoria: l[0], dataMonitoria: l[1], dataFeedback: l[2], concorda: l[3], nota: l[4], comentario: l[5], nome: l[6], origem: 'importada' }));
+  });
+  // feedback lançado na plataforma que depois chegou pela Fonte (mesmo ID e mesma data do feedback) conta uma vez
+  const imp = new Set(lista.filter(f => f.origem === 'importada').map(f => idKey(f.idMonitoria) + '|' + f.dataFeedback));
+  for (let i = lista.length - 1; i >= 0; i--) if (lista[i].origem !== 'importada' && imp.has(idKey(lista[i].idMonitoria) + '|' + lista[i].dataFeedback)) lista.splice(i, 1);
+  const map = new Map(); lista.forEach(f => { const k = idKey(f.idMonitoria); if (!k) return; if (!map.has(k)) map.set(k, []); map.get(k).push(f); });
+  cacheFb = { t, map, lista }; return cacheFb;
+}
+const fbDaMonitoria = m => { const k = idKey(m && (m.atendimento || (m.campos || {})['ID Ligação'])); return k ? feedbacks().map.get(k) || null : null; };
 const papeisFaixa = () => ((((ler(KEY_DES, {}) || {}).metasMon) || {}).papelFaixa) || [];
 const papeisManuais = () => ((((ler(KEY_DES, {}) || {}).metasMon) || {}).papel) || {};
 function perfilBase(xs) {
@@ -223,8 +244,8 @@ function perfilBase(xs) {
 
     return atual || 'Monitor';
   };
-  const fbDe = m => { if (!fbK) return null; const v = m.campos[fbK]; if (v === undefined || v === null || v === '') return false; const c = confDe(v); return c === undefined ? true : c === null ? null : c > 0; };
-  const fbN = m => { if (!fbK) return 0; const v = m.campos[fbK]; if (typeof v === 'number') return v; return fbDe(m) ? 1 : 0; };
+  const fbDe = m => { const fx = fbDaMonitoria(m); if (fx) return true; if (!fbK) return null; const v = m.campos[fbK]; if (v === undefined || v === null || v === '') return false; const c = confDe(v); return c === undefined ? true : c === null ? null : c > 0; };
+  const fbN = m => { const fx = fbDaMonitoria(m); if (fx) return fx.length; if (!fbK) return 0; const v = m.campos[fbK]; if (typeof v === 'number') return v; return fbDe(m) ? 1 : 0; };
   // célula válida: nome de operação (Admissão/Serviços…); e-mail, número ou nome de pessoa em linha torta da base não vira operação
   const opDe = m => { const v = prodK && m.campos[prodK]; const t = norm(String(v || '')); return v && !/@|\d{3,}/.test(t) && /admiss|servic|capta|perman|receptivo|pos ?venda|retenc/.test(t) ? v : ''; };
   // coluna "Meta" da base de monitorias: número da monitoria do consultor no mês (1ª, 2ª… = semana). O maior número que a pessoa
@@ -660,6 +681,17 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
     ${trilha('Supervisores', feitasSup, metaSup, '#1d5fae', ritmo)}
     ${trilha('Monitores', feitasMon, metaMon, '#b06ad9', ritmo)}
   </section>
+  ${(() => { // feedbacks das monitorias do mês (lançados na plataforma ou da aba Feedback da Fonte), cruzados pelo ID
+    const lig = filtro.map(m => ({ m, fx: fbDaMonitoria(m) || [] })), fxs = lig.flatMap(x => x.fx);
+    const com = lig.filter(x => x.fx.length).length, pend = lig.length - com;
+    const conc = fxs.filter(f => /^sim/i.test(String(f.concorda || '').trim())).length, nao = fxs.filter(f => /^n[aã]o/i.test(String(f.concorda || '').trim()));
+    const dias = fxs.map(f => f.dataMonitoria && f.dataFeedback ? (new Date(f.dataFeedback + 'T12:00:00') - new Date(f.dataMonitoria + 'T12:00:00')) / 864e5 : null).filter(d => d !== null && d >= 0 && d < 120);
+    if (!lig.length) return '';
+    return `<section class="q-fbres"><div class="q-fbk"><small>Monitorias com feedback</small><b>${com}<span> de ${lig.length}</span></b><em>${fmt(lig.length ? com / lig.length * 100 : 0, 1)}%</em></div>
+      <div class="q-fbk${pend ? ' alerta' : ''}"><small>Sem feedback</small><b>${pend}</b><em>${pend ? 'aguardando devolutiva' : 'tudo devolvido'}</em></div>
+      <div class="q-fbk"><small>Colaborador concorda</small><b>${fxs.length ? fmt(conc / fxs.length * 100, 1) + '%' : '—'}</b><em>${nao.length} não concorda(m)</em></div>
+      <div class="q-fbk"><small>Prazo médio do feedback</small><b>${dias.length ? fmt(dias.reduce((a, b) => a + b, 0) / dias.length, 1) : '—'}<span> dia(s)</span></b><em>da monitoria até a devolutiva</em></div>
+      ${nao.length ? `<details class="q-fbnao"><summary>${nao.length} feedback(s) em que o colaborador não concorda</summary><ul>${nao.slice(0, 20).map(f => { const m = lig.find(x => x.fx.includes(f)).m; return `<li><b>${esc(tituloNome(m.nome))}</b> · ${dataBR(f.dataFeedback)} · nota ${f.nota != null ? fmt(f.nota <= 1 ? f.nota * 100 : f.nota, 1) + '%' : '—'}<br><small>${esc(f.comentario || 'sem comentário')}</small></li>`; }).join('')}</ul></details>` : ''}</section>`; })()}
   <div class="q-kpis">
     <div><small>Nota média</small><b style="color:${corNota(md)}">${md === null ? '—' : fmt(md, 2) + '%'}</b>${DB.delta(md === null ? null : md / 100, mdAnt === null ? null : mdAnt / 100, 1, 'pct')}</div>
     <div><small>Nota supervisores</small><b style="color:${corNota(media_(sup.map(m => m.nota)))}">${sup.length ? fmt(media_(sup.map(m => m.nota)), 2) + '%' : '—'}</b><span class="db-delta neutro">${sup.length} monitorias</span></div>
@@ -749,8 +781,40 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
     if (el('qRecicla') && fSel) el('qRecicla').onclick = () => A.planejarReciclagem(`Reciclagem: ${fSel.k}`, fSel.oc.map(m => m.nome));
     if (el('monMetas2')) el('monMetas2').onclick = () => abrirMetasMon(M0);
   };
-  return { html, depois, M: M0 };
+  const kpi = (() => {
+    const lig = filtro.map(m => fbDaMonitoria(m) || []), fxs = lig.flat();
+    const dias = fxs.map(f => f.dataMonitoria && f.dataFeedback ? (new Date(f.dataFeedback + 'T12:00:00') - new Date(f.dataMonitoria + 'T12:00:00')) / 864e5 : null).filter(d => d !== null && d >= 0 && d < 120);
+    return {
+      mes: est.mes, total: filtro.length, nota: md, notaAnt: mdAnt, metaNota: metaN,
+      geral: { feitas: M0.planilha ? filtro.length : feitasSup + feitasMon, meta: metaGeral },
+      sup: { feitas: feitasSup, meta: metaSup }, mon: { feitas: feitasMon, meta: metaMon },
+      ativos: vigF.length, cobertos: cobertos.length, semMon: semMon.length, consAval,
+      fb: { com: lig.filter(x => x.length).length, pend: lig.filter(x => !x.length).length, n: fxs.length, conc: fxs.filter(f => /^sim/i.test(String(f.concorda || '').trim())).length, prazo: dias.length ? dias.reduce((a, b) => a + b, 0) / dias.length : null },
+      ops: ops.map(o => { const xs = filtro.filter(m => rotOrg(P.opDe(m)) === o); return { o, n: xs.length, nota: media_(xs.map(m => m.nota)) }; }).filter(x => x.n),
+      pecs: pecLista.slice(0, 5).map(x => ({ pec: x.pec, oc: x.oc, mons: x.mons.size })),
+      abaixoMeta: M.linhasSup.concat(M.linhasMon).filter(l => l.meta && l.feitas < l.meta).map(l => ({ nome: tituloNome(l.nome), feitas: l.feitas, meta: l.meta, tipo: M.linhasSup.includes(l) ? 'Supervisor' : 'Monitor' })).sort((a, b) => a.feitas / a.meta - b.feitas / b.meta),
+      faixas: distN, ofensores: ofe.slice(0, 5).map(x => ({ nome: tituloNome(x.nome), v: x.v, q: x.q })), reincidentes: reinc.length,
+      evo
+    };
+  })();
+  return { html, depois, M: M0, kpi };
 }
+// resumo do mês (todas as equipes) para a aba Resumo executivo
+window.MON_RESUMO = mes => {
+  const salvo = { mes: est.mes, sup: est.sup, q: est.q };
+  try {
+    lista = ler(KEY, []) || [];
+    const tudo = todas(), porMes = {}; tudo.forEach(m => { const k = (m.data || '').slice(0, 7); (porMes[k] = porMes[k] || []).push(m); });
+    const meses = Object.keys(porMes).filter(Boolean).sort().reverse();
+    if (!mes) mes = meses[0];
+    est.mes = mes; est.sup = ''; est.q = '';
+    const doMes = porMes[mes] || [];
+    const ant = porMes[meses[meses.indexOf(mes) + 1]] || [];
+    const mesesAsc = meses.slice().reverse().filter(k => k <= mes).slice(-12), pm = {}; mesesAsc.forEach(k => { pm[k] = porMes[k]; });
+    const d = doMes.length ? dashboardMon(doMes, ant, mesesAsc, pm) : null;
+    return { meses, mes, kpi: d ? d.kpi : null };
+  } catch (e) { console.error(e); return { meses: [], mes, kpi: null }; } finally { Object.assign(est, salvo); }
+};
 // metas do mês inteiro (sem filtro de supervisor/consultor), para a tela de configuração
 function metasCompletas() {
   const tudo = todas(); if (!tudo.length) return null;
@@ -878,7 +942,7 @@ function render() {
   const vis = filtro.slice(0, POR_PAG * est.pag);
   raiz.innerHTML = `
   <div class="cab-pagina"><div><h1>Monitorias de qualidade</h1><p class="sub">Dashboard da qualidade · monitorias do site e da planilha importada</p></div>
-    <div class="cab-acoes"><button type="button" class="btn btn-sec" id="monMetas" data-perm="importarDesempenho">${G.ic('target')}Metas de monitoria</button><button type="button" class="btn btn-sec" id="monImp" data-perm="monitorar">${G.ic('upload')}Importar monitorias</button><button type="button" class="btn btn-pri" id="monNova" data-perm="monitorar">${G.ic('plus')}Lançar monitoria</button></div></div>
+    <div class="cab-acoes"><button type="button" class="btn btn-sec" id="monMetas" data-perm="importarDesempenho">${G.ic('target')}Metas de monitoria</button><button type="button" class="btn btn-sec" id="monImp" data-perm="monitorar">${G.ic('upload')}Importar monitorias</button><button type="button" class="btn btn-pri" id="monNova" data-perm="monitorar">${G.ic('plus')}Lançar monitoria</button><button type="button" class="btn btn-sec" id="monFb" data-perm="monitorar">${G.ic('clipboard')}Lançar feedback</button><button type="button" class="btn btn-sec" id="monHist">${G.ic('layers')}Histórico</button></div></div>
   <div id="monFormWrap"></div>
   <div class="des-filtros cartao">
     <label class="mini">Mês <select id="monMes">${meses.map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}${porMes[m] ? ` (${porMes[m].length})` : ''}</option>`).join('')}</select></label>
@@ -896,6 +960,8 @@ function render() {
   if (dash) dash.depois();
   const b = id => document.getElementById(id);
   b('monNova').onclick = () => { est.editando = null; est.form = true; formulario(); };
+  if (b('monFb')) b('monFb').onclick = () => formFeedback();
+  if (b('monHist')) b('monHist').onclick = () => abrirHistorico();
   b('monImp').onclick = abrirImportMon;
   b('monMetas').onclick = () => abrirMetasMon(est._M);
   raiz.querySelectorAll('.mon-ir-mes').forEach(x => x.onclick = () => { est.mes = x.dataset.mes; est.pag = 1; render(); });
@@ -1090,6 +1156,90 @@ function formularioPEC(m) {
   });
   w.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+/* ---------- histórico no padrão da Fonte ----------
+   Tudo o que veio da Fonte importada + o que foi lançado na plataforma, com as colunas da Fonte (Form1 e Feedback),
+   para baixar e alimentar a Fonte oficial sempre que quiser. */
+const COLS_FORM1 = ['ID', 'Email', 'Nome', 'Data Chamada', 'Tipo de Monitoria', 'Célula', 'ID Colaborador', 'ID Ligação', 'Serviço', 'Cumprimento de Perfil Comercial?', 'Tipo de tipificação', 'Qualidade', 'Eixo Qualidade', 'Condução', 'Eixo Condução', 'Negócio', 'Eixo Negócio', 'Negócio Critico', 'Eixo Negócio Crítico', 'Informação', 'Eixo Informação', 'Não Conformidade Grave', 'Eixo Não Conformidade Grave', 'Pontos Fortes', 'Pontos de Melhoria', 'Feedback', 'Data Lançamento', 'ID²', 'Colaborador', 'Supervisor', 'Monitoria', 'Feedback realizado', 'Nota Final', 'Origem'];
+const COLS_FB = ['Id', 'Nome', 'ID Monitoria', 'Data da Monitoria', 'Data do Feedback', 'Comentário do Colaborador', 'Colaborador.Concorda com Feedback?', 'Nota Final', 'Origem'];
+function linhaForm1(m, P) {
+  const c = m.campos || {}, g = (...ks) => { for (const k of ks) { if (c[k] !== undefined && c[k] !== null && c[k] !== '') return c[k]; } return ''; };
+  const pec = (nome, alt) => g(nome, alt), eixo = (nome, alt) => g('Eixo ' + nome, 'Eixo ' + (alt || nome));
+  return [m.id, g('Email'), m.avaliador || '', dataBR(String(g('Data Chamada') || '').slice(0, 10)) || '', g('Tipo de Monitoria') || m.canal || '', g('Célula'), g('ID Colaborador') || m.matricula || '', m.atendimento || g('ID Ligação'), g('Serviço'), g('Cumprimento de Perfil Comercial?'), g('Tipo de tipificação'),
+    pec('Qualidade'), eixo('Qualidade'), pec('Condução'), eixo('Condução'), pec('Negócio'), eixo('Negócio'), pec('Negócio Critico', 'Negócio Crítico'), eixo('Negócio Crítico', 'Negócio Critico'), pec('Informação'), eixo('Informação'), pec('Não Conformidade Grave'), eixo('Não Conformidade Grave'),
+    m.positivos || g('Pontos Fortes'), m.melhorias || g('Pontos de Melhoria'), g('Feedback'), dataBR(String(m.data || '').slice(0, 10)), m.matricula || '', m.nome || '', m.supervisor || '', m._t || '', P ? P.fbN(m) : '', m.nota === null || m.nota === undefined ? '' : String(Math.round(m.nota * 100) / 10000).replace('.', ','), m.origem === 'importada' ? 'Fonte importada' : 'Plataforma'];
+}
+function abrirHistorico() {
+  const w = document.getElementById('monFormWrap'); if (!w) return;
+  const tudo = todas(), P = perfilBase(tudo); tudo.forEach(m => { if (m._t === undefined) { m._t = P.tipoDe(m); m._fb = P.fbDe(m); m._fbN = P.fbN(m); } });
+  const fbs = feedbacks().lista;
+  const monF = tudo.filter(m => m.origem === 'importada').length, monP = tudo.length - monF, fbF = fbs.filter(f => f.origem === 'importada').length, fbP = fbs.length - fbF;
+  const ult = tudo.filter(m => m.origem !== 'importada').sort((a, b) => String(b.criadoEm || b.data).localeCompare(String(a.criadoEm || a.data))).slice(0, 15);
+  const ultF = fbs.filter(f => f.origem !== 'importada').sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || ''))).slice(0, 15);
+  const meses = [...new Set(tudo.map(m => String(m.data || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+  w.innerHTML = `<article class="cartao mon-form"><header class="cab-card"><span class="icb">${G.ic('layers')}</span><div><h2>Histórico de monitorias e feedbacks</h2><p>Fonte importada + lançamentos da plataforma, no mesmo padrão da Fonte (Form1 e Feedback)</p></div><button type="button" class="btn btn-sec" id="hiFechar">${G.ic('x', '')}Fechar</button></header>
+    <section class="q-fbres">
+      <div class="q-fbk"><small>Monitorias · Fonte</small><b>${monF.toLocaleString('pt-BR')}</b><em>importadas da Fonte</em></div>
+      <div class="q-fbk"><small>Monitorias · plataforma</small><b>${monP.toLocaleString('pt-BR')}</b><em>lançadas aqui</em></div>
+      <div class="q-fbk"><small>Feedbacks · Fonte</small><b>${fbF.toLocaleString('pt-BR')}</b><em>da aba Feedback</em></div>
+      <div class="q-fbk"><small>Feedbacks · plataforma</small><b>${fbP.toLocaleString('pt-BR')}</b><em>lançados aqui</em></div>
+    </section>
+    <div class="hi-exp"><label class="campo"><span>Período</span><select id="hiMes"><option value="">Todos os meses e anos</option>${meses.map(k => `<option value="${k}">${mesTxt(k)}</option>`).join('')}</select></label>
+      <label class="campo"><span>Origem</span><select id="hiOrig"><option value="">Fonte + plataforma</option><option value="plat">Só o lançado na plataforma</option></select></label>
+      <button type="button" class="btn btn-pri" id="hiForm1">${G.ic('upload', '')}Baixar monitorias (padrão Form1)</button><button type="button" class="btn btn-sec" id="hiFbs">${G.ic('upload', '')}Baixar feedbacks (padrão Feedback)</button></div>
+    <p class="dica">Os arquivos saem com as colunas da Fonte e a coluna "Origem". Para alimentar a Fonte oficial, use "Só o lançado na plataforma" e cole as linhas no fim de cada aba. Se a mesma ligação vier depois na Fonte, a plataforma não duplica.</p>
+    <div class="hi-cols"><div><h3 class="db-h3">Últimas monitorias lançadas na plataforma</h3>${ult.length ? `<table class="tabela"><thead><tr><th>Lançada</th><th>Colaborador</th><th>Célula</th><th>ID Ligação</th><th class="dir">Nota</th></tr></thead><tbody>${ult.map(m => `<tr><td>${dataBR(String(m.criadoEm || m.data).slice(0, 10))}</td><td>${esc(tituloNome(m.nome))}</td><td>${esc((m.campos || {})['Célula'] || '—')}</td><td>${esc(m.atendimento || '—')}</td><td class="dir">${tagNota(m.nota)}</td></tr>`).join('')}</tbody></table>` : '<p class="dica">Nenhuma ainda.</p>'}</div>
+      <div><h3 class="db-h3">Últimos feedbacks lançados na plataforma</h3>${ultF.length ? `<table class="tabela"><thead><tr><th>Feedback</th><th>ID Monitoria</th><th>Concorda</th><th class="dir">Nota</th></tr></thead><tbody>${ultF.map(f => `<tr><td>${dataBR(f.dataFeedback)}</td><td>${esc(f.idMonitoria)}</td><td>${esc(f.concorda)}</td><td class="dir">${f.nota != null ? fmt(f.nota, 2) + '%' : '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="dica">Nenhum ainda.</p>'}</div></div>
+  </article>`;
+  G.icones(w);
+  const sel = () => ({ mes: document.getElementById('hiMes').value, plat: document.getElementById('hiOrig').value === 'plat' });
+  const csv = (nome, cab, linhas) => A.baixar(nome, '﻿' + [cab, ...linhas].map(l => l.map(A.csvCel).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+  document.getElementById('hiFechar').onclick = () => { w.innerHTML = ''; };
+  document.getElementById('hiForm1').onclick = () => { const { mes, plat } = sel(); const xs = tudo.filter(m => (!mes || String(m.data || '').startsWith(mes)) && (!plat || m.origem !== 'importada')).sort((a, b) => String(a.data).localeCompare(String(b.data))); if (!xs.length) return toast('Nada para baixar nesse filtro'); csv(`Form1-monitorias-${mes || 'todos'}${plat ? '-plataforma' : ''}-${hoje()}.csv`, COLS_FORM1, xs.map(m => linhaForm1(m, P))); };
+  document.getElementById('hiFbs').onclick = () => { const { mes, plat } = sel(); const xs = fbs.filter(f => (!mes || String(f.dataFeedback || '').startsWith(mes)) && (!plat || f.origem !== 'importada')); if (!xs.length) return toast('Nada para baixar nesse filtro'); csv(`Feedback-${mes || 'todos'}${plat ? '-plataforma' : ''}-${hoje()}.csv`, COLS_FB, xs.map(f => [f.id || '', f.nome || '', f.idMonitoria, dataBR(f.dataMonitoria), dataBR(f.dataFeedback), f.comentario || '', f.concorda || '', f.nota == null ? '' : String(Math.round((f.nota > 1 ? f.nota / 100 : f.nota) * 10000) / 10000).replace('.', ','), f.origem === 'importada' ? 'Fonte importada' : 'Plataforma'])); };
+  w.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+/* lançamento de feedback (modelo do formulário de feedback da Qualidade) */
+function formFeedback() {
+  const w = document.getElementById('monFormWrap'); if (!w) return;
+  const usuario = (window.NUVEM && NUVEM.usuario && NUVEM.usuario()) || {};
+  w.innerHTML = `<article class="cartao mon-form"><form id="fbForm" novalidate autocomplete="off">
+    <header class="cab-card"><span class="icb">${G.ic('clipboard')}</span><div><h2>Lançar feedback</h2><p>O feedback cruza com a monitoria pelo ID Monitoria (o ID Ligação lançado na monitoria)</p></div></header>
+    <ol class="pec-form">
+      <li><label class="campo"><span>ID Monitoria <i class="obr">*</i></span><input id="fbId" placeholder="Insira sua resposta"></label><div class="fb-achou dica" id="fbAchou">Digite o ID para localizar a monitoria</div></li>
+      <li><label class="campo"><span>Data da Monitoria <i class="obr">*</i></span><input type="date" id="fbDm"></label></li>
+      <li><label class="campo"><span>Data do Feedback <i class="obr">*</i></span><input type="date" id="fbDf" value="${hoje()}"></label></li>
+      <li><label class="campo"><span>Comentário do Colaborador <i class="obr">*</i></span><textarea id="fbCom" rows="3" placeholder="Insira sua resposta"></textarea></label></li>
+      <li><div class="campo"><span>Colaborador concorda com o feedback? <i class="obr">*</i></span><div class="seg pec-seg" id="fbConc" data-valor="">${['Sim', 'Não'].map(o => `<button type="button" data-v="${o}">${o}</button>`).join('')}</div></div></li>
+      <li><label class="campo"><span>Nota Final <i class="obr">*</i></span><input id="fbNota" inputmode="decimal" placeholder="O valor deve ser um número"></label></li>
+    </ol>
+    <div class="barra-acoes mon-barra"><div class="msg" id="fbMsg"></div><button type="button" class="btn btn-sec" id="fbCancelar">${G.ic('x', '')}Cancelar</button><button type="submit" class="btn btn-pri">${G.ic('check')}Lançar feedback</button></div>
+  </form></article>`;
+  G.icones(w);
+  const f = document.getElementById('fbForm'), $ = id => document.getElementById(id);
+  let mon = null;
+  $('fbId').addEventListener('input', () => {
+    const k = idKey($('fbId').value); mon = k ? todas().find(m => idKey(m.atendimento || (m.campos || {})['ID Ligação']) === k) : null;
+    const ja = k ? (feedbacks().map.get(k) || []).length : 0;
+    $('fbAchou').innerHTML = !k ? 'Digite o ID para localizar a monitoria' : mon ? `${G.ic('check', '')} Monitoria de <b>${esc(mon.nome)}</b> em ${dataBR(mon.data)} · nota ${fmt(mon.nota, 2)}%${mon.avaliador ? ' · ' + esc(mon.avaliador) : ''}${ja ? ` · <b>já tem ${ja} feedback(s)</b>` : ''}` : 'Nenhuma monitoria com esse ID na plataforma (o feedback fica guardado e cruza quando a monitoria entrar)';
+    if (mon) { if (!$('fbDm').value) $('fbDm').value = String(mon.data || '').slice(0, 10); if (!$('fbNota').value && mon.nota !== null && mon.nota !== undefined) $('fbNota').value = String(mon.nota).replace('.', ','); }
+  });
+  f.addEventListener('click', e => { const bt = e.target.closest('#fbConc button'); if (!bt) return; $('fbConc').dataset.valor = bt.dataset.v; $$('#fbConc button').forEach(x => x.classList.toggle('on', x === bt)); });
+  $('fbCancelar').onclick = () => { w.innerHTML = ''; toast('Lançamento cancelado'); };
+  f.addEventListener('submit', e => {
+    e.preventDefault(); const msg = $('fbMsg'), erro = t => { msg.textContent = t; msg.className = 'msg erro'; };
+    const nota = A.num(String($('fbNota').value).replace('%', ''));
+    if (!idKey($('fbId').value)) return erro('Informe o ID Monitoria.');
+    if (!$('fbDm').value) return erro('Informe a Data da Monitoria.');
+    if (!$('fbDf').value) return erro('Informe a Data do Feedback.');
+    if (!$('fbCom').value.trim()) return erro('Escreva o comentário do colaborador.');
+    if (!$('fbConc').dataset.valor) return erro('Marque se o colaborador concorda com o feedback.');
+    if (!isFinite(nota)) return erro('A Nota Final deve ser um número.');
+    lista.push({ id: uid(), tipo: 'feedback', idMonitoria: $('fbId').value.trim(), dataMonitoria: $('fbDm').value, dataFeedback: $('fbDf').value, comentario: $('fbCom').value.trim(), concorda: $('fbConc').dataset.valor, nota: nota > 0 && nota <= 1 ? nota * 100 : nota, nome: usuario.nome || '', criadoEm: new Date().toISOString(), origem: 'manual' });
+    salvar(); cacheTxt = null; w.innerHTML = ''; render();
+    toast(mon ? `Feedback de ${mon.nome.split(' ')[0]} lançado` : 'Feedback lançado');
+  });
+  w.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 function formulario() {
   const w = document.getElementById('monFormWrap'); if (!w) return;
   const m = est.editando ? (lista.find(x => x.id === est.editando) || todas().find(x => x.id === est.editando)) : null;
@@ -1194,7 +1344,7 @@ async function lerArquivoImp(file) {
   // aba mais provável: a que tem coluna de consultor/nota (só ela é lida inteira); dashboards: a base da tabela dinâmica
   const pont = a => { const i = cabDe(a.linhas); const c = (a.linhas[i] || []).map(x => norm(String(x ?? ''))); return [P_CONS, P_NOTA, P_DATA, P_AVAL].filter(p => c.some(x => p.some(q => x === q || x.includes(q)))).length * 1000 + a.linhas.filter(Boolean).length + (/tabela dinamica/.test(norm(a.nome)) ? 500 : 0); };
   const prog = XLSXLeitor.barra(msg);
-  const abas = (/\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), { progresso: prog, escolher: previas => { const boas = previas.filter(a => a.linhas.filter(Boolean).length > 1 && !/^bd\b|bd geral/.test(norm(a.nome))).sort((a, b) => pont(b) - pont(a)); const metas = previas.filter(a => /meta/.test(norm(a.nome))).map(a => a.nome); return boas.length ? [...new Set([boas[0].nome, ...metas])] : previas.map(a => a.nome); } })).filter(a => a.linhas && a.linhas.filter(Boolean).length > 1);
+  const abas = (/\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), { progresso: prog, escolher: previas => { const boas = previas.filter(a => a.linhas.filter(Boolean).length > 1 && !/^bd\b|bd geral/.test(norm(a.nome)) && !/^feedbacks?$/.test(norm(a.nome).trim())).sort((a, b) => pont(b) - pont(a)); const metas = previas.filter(a => /meta/.test(norm(a.nome)) || /^feedbacks?$/.test(norm(a.nome).trim())).map(a => a.nome); return boas.length ? [...new Set([boas[0].nome, ...metas])] : previas.map(a => a.nome); } })).filter(a => a.linhas && a.linhas.filter(Boolean).length > 1);
   if (!abas.length) throw new Error('O arquivo não tem linhas.');
   abas.sort((a, b) => pont(b) - pont(a) || (/^bd geral/.test(norm(a.nome)) ? 1 : 0) - (/^bd geral/.test(norm(b.nome)) ? 1 : 0));
   const mesArq = mesDoNomeArq(file.name, []);
@@ -1365,11 +1515,17 @@ function conferir(arq, aba, iCab, cab, m) {
     const tam = JSON.stringify(lotes).length;
     // aba META do arquivo (metas de supervisores e monitores do mês do arquivo)
     const metaAba = { sup: [], mon: [], tot: {} }; arq.abas.filter(a => a !== aba && /meta/.test(norm(a.nome))).forEach(a => { const x = lerAbaMeta(a); metaAba.sup.push(...x.sup); metaAba.mon.push(...x.mon); Object.assign(metaAba.tot, x.tot); });
+    // aba Feedback da Fonte: ID Monitoria, datas, comentário, concorda e nota — substitui os feedbacks importados antes
+    const fbsArq = (() => { const a = arq.abas.find(x => x !== aba && /^feedbacks?$/.test(norm(x.nome).trim())); if (!a) return null; const L = a.linhas || []; const iH = L.findIndex(l => (l || []).some(v => /^id monitoria/.test(norm(String(v ?? ''))))); if (iH < 0) return null;
+      const H = L[iH].map(v => norm(String(v ?? ''))), c = re => H.findIndex(h => re.test(h)), iId = c(/^id monitoria/), iDm = c(/^data da monitoria/), iDf = c(/^data do feedback/), iCo = c(/comentario/), iCc = c(/concorda/), iNt = c(/^nota final/), iNm = c(/^nome$/);
+      const out = []; L.slice(iH + 1).forEach(l => { if (!l || l[iId] === null || l[iId] === undefined || l[iId] === '') return; out.push([String(l[iId]).replace(/\.0+$/, ''), XLSXLeitor.dataExcel(l[iDm]) || '', XLSXLeitor.dataExcel(l[iDf]) || '', iCc >= 0 ? String(l[iCc] ?? '') : '', iNt >= 0 && l[iNt] !== null && l[iNt] !== '' ? +l[iNt] : null, iCo >= 0 ? String(l[iCo] ?? '').slice(0, 300) : '', iNm >= 0 ? String(l[iNm] ?? '') : '']); });
+      return out; })();
     const mesMeta = () => mesDoNomeArq(arq.nome, todosMeses); // metas só com o mês no nome do arquivo (evita gravar a meta de um mês em outro) // o mês do dashboard (nome do arquivo) ou o mais recente dele
     f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('check')}</span><div><h2>Conferir antes de salvar</h2><p>${esc(arq.nome)} · ${meses.map(mesTxt).join(', ') || '—'}</p></div></header>
       <div class="an-chips"><span><small>Monitorias</small><b>${r.regs.length.toLocaleString('pt-BR')}</b></span><span><small>Nota média</small><b>${notas.length ? fmt(notas.reduce((a, b) => a + b, 0) / notas.length, 1) + '%' : '—'}</b></span><span><small>Critérios (Sim/Não)</small><b>${r.cls.crit.length}</b></span><span><small>Outros campos</small><b>${r.cls.num.length + r.cls.cat.length}</b></span><span><small>Fora do BD</small><b>${r.fora.length}</b></span></div>
       ${r.semData ? `<p class="aviso-fluxo">${r.semData} linha(s) sem data: ficam em ${mesTxt(arq.mes)}.</p>` : ''}
       ${todosMeses.length > 1 ? `<div class="mi-meses"><b>Meses a importar</b>${todosMeses.map(k => `<label class="ck"><input type="checkbox" value="${k}"${padrao.includes(k) ? ' checked' : ''}> ${mesTxt(k)} <small>${contaMes[k].toLocaleString('pt-BR')}</small></label>`).join('')}${r.regs.length > 25000 ? '<small class="dica">Base grande: marcamos os 6 meses mais recentes para o site continuar leve.</small>' : ''}</div>` : ''}
+      ${fbsArq ? `<p class="aviso-fluxo">${G.ic('clipboard', '')} <b>Aba Feedback encontrada:</b> ${fbsArq.length.toLocaleString('pt-BR')} feedback(s). Eles cruzam com as monitorias pelo ID Monitoria (= ID Ligação) e substituem os feedbacks importados antes.</p>` : ''}
       ${metaAba.sup.length + metaAba.mon.length ? `<p class="aviso-fluxo">${G.ic('target', '')} <b>Aba META encontrada:</b> ${metaAba.sup.length} supervisor(es) e ${metaAba.mon.length} monitor(es), com Qtd e meta. ${mesMeta() ? `Ela passa a definir quem estava ativo e as metas de <b id="miMesMeta">${mesTxt(mesMeta())}</b>.` : '<b>O nome do arquivo não tem o mês: as metas desta aba não serão usadas.</b> Renomeie com o mês (ex.: "Dashboard Qualidade - Setembro") e importe de novo.'}</p>` : ''}
       ${r.cls.crit.length ? `<p class="dica"><b>Critérios:</b> ${r.cls.crit.map(c => esc(c[0])).join(' · ')}</p>` : ''}
       ${r.cls.num.length + r.cls.cat.length ? `<p class="dica"><b>Também guardados:</b> ${r.cls.num.concat(r.cls.cat).map(c => esc(c[0])).join(' · ')}</p>` : ''}
@@ -1379,7 +1535,7 @@ function conferir(arq, aba, iCab, cab, m) {
       <div class="dlg-rod"><small class="msg" id="miMsg"></small><span><button type="button" class="btn btn-sec" id="miVoltar2">Voltar</button> <button type="button" class="btn btn-pri" id="miSalvar"${r.regs.length ? '' : ' disabled'}>${G.ic('check')}Salvar ${r.regs.length.toLocaleString('pt-BR')} monitoria(s)</button></span></div>`;
     G.icones(f);
     document.getElementById('miVoltar2').onclick = () => mapear(arq, arq.abas.indexOf(aba));
-    const atualizarSel = () => { const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n && !(metaAba.sup.length + metaAba.mon.length && mesMeta()); if (!n && metaAba.sup.length + metaAba.mon.length && mesMeta()) document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar só as metas`; };
+    const atualizarSel = () => { const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n && !(metaAba.sup.length + metaAba.mon.length && mesMeta()) && !(fbsArq && fbsArq.length); if (!n && metaAba.sup.length + metaAba.mon.length && mesMeta()) document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar só as metas`; };
     f.querySelectorAll('.mi-meses input').forEach(i => i.onchange = atualizarSel);
     if (arq.auto) setTimeout(() => { const b = document.getElementById('miSalvar'); if (b) b.click(); }, 80);
     if (todosMeses.length > 1) atualizarSel();
@@ -1387,6 +1543,7 @@ function conferir(arq, aba, iCab, cab, m) {
       lista = ler(KEY, []) || [];
       // atualização mês a mês: o mês importado substitui tudo o que havia dele (de qualquer arquivo), sem somar bases repetidas
       lista = lista.filter(x => !(x.tipo === 'lote' && meses.includes(x.mes)) && !(x.origem === 'importada' && meses.includes(String(x.data || '').slice(0, 7))) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
+      if (fbsArq && fbsArq.length) { lista = lista.filter(x => x.tipo !== 'lotefb'); { let i = 0; while (i < fbsArq.length) { let j = i, tam = 0; while (j < fbsArq.length && tam < 150000) { tam += JSON.stringify(fbsArq[j]).length; j++; } lista.push({ id: uid(), tipo: 'lotefb', arquivo: arq.nome, importadoEm: new Date().toISOString(), linhas: fbsArq.slice(i, j) }); i = j; } } }
       const novo = JSON.stringify(lista); let ok = true; try { localStorage.setItem(KEY, novo); } catch (e) { ok = false; }
       if (!ok || (localStorage.getItem(KEY) || '').length !== novo.length) { const x = document.getElementById('miMsg'); x.textContent = 'O navegador ficou sem espaço para guardar tantas monitorias. Desmarque alguns meses e salve de novo.'; x.className = 'msg erro'; return; }
       if (metaAba.sup.length + metaAba.mon.length && mesMeta()) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; mm.planilha = Object.fromEntries(Object.entries(mm.planilha || {}).filter(([k, v]) => v && mesDoNomeArq(v.arquivo, [k]) === k)); mm.planilha[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon, tot: metaAba.tot }; gravar(KEY_DES, D2); }
@@ -1409,9 +1566,11 @@ function todas() {
   // a mesma monitoria vinda de arquivos diferentes (ex.: dashboards de meses diferentes com o histórico inteiro) conta uma vez só:
   // vale a do arquivo importado por último
   raw.sort((a, b) => String(b.importadoEm || '').localeCompare(String(a.importadoEm || '')));
-  const visto = new Map();
+  const visto = new Map(), idsFonte = new Set();
   raw.forEach(r => {
-    if (r.tipo !== 'lote') { if (r && r.data) out.push(r); return; }
+    if (r.tipo === 'feedback' || r.tipo === 'lotefb') return;
+    // lançada na plataforma: se a mesma ligação (ID Ligação) já veio na Fonte importada, vale a da Fonte (sem duplicar)
+    if (r.tipo !== 'lote') { if (r && r.data && !(r.atendimento && idsFonte.has(idKey(r.atendimento)))) out.push(r); return; }
     const nc = (r.crit || []).length, nn = (r.num || []).length;
     const dz = r.v === 2 ? (v => typeof v === 'number' ? r.dic[v] : v) : (v => v);
     (r.linhas || []).forEach((l0, i) => {
@@ -1421,7 +1580,7 @@ function todas() {
       (r.num || []).forEach((h, k) => { const v = l[FIXAS + nc + k]; if (v !== null && v !== undefined) campos[h] = v; });
       (r.cat || []).forEach((h, k) => { const v = l[FIXAS + nc + nn + k]; if (v) campos[h] = v; });
       const ch = [l[0], norm(String(l[1] || '')), limpaAval(l[4]), l[7]].join('|'), dono = visto.get(ch);
-      if (dono !== undefined && dono !== r.chaveArq) return; visto.set(ch, r.chaveArq);
+      if (dono !== undefined && dono !== r.chaveArq) return; visto.set(ch, r.chaveArq); if (l[6]) idsFonte.add(idKey(l[6]));
       out.push({ id: r.id + ':' + i, loteId: r.id, idx: i, origem: 'importada', arquivo: r.arquivo, data: l[0], nome: l[1], matricula: l[2], supervisor: l[3], avaliador: l[4], canal: l[5], atendimento: l[6], nota: l[7], positivos: l[8], melhorias: l[9], crit, campos, respostas: {}, criticas: [] });
     });
   });
