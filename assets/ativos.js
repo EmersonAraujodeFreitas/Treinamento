@@ -888,8 +888,8 @@ function ajustarSupervisores(itens, gestao) {
   });
   return fora;
 }
-async function importarBD(arquivo) {
-  const abas = await XLSXLeitor.lerPlanilha(await arquivo.arrayBuffer());
+/* lê as abas de BD dos consultores (BD GERAL…) de um arquivo já aberto */
+function lerPessoasBD(abas) {
   const pessoas = new Map(); let lidas = 0, desligados = 0; const usadas = [];
   // lê só as abas de BD dos consultores (BD GERAL e BD GERAL ADMISSÃO); ignora pausas, férias, desligamentos, gestão e logs
   const bdConsultores = abas.filter(x => /^bd geral/.test(norm(x.nome)));
@@ -934,6 +934,11 @@ async function importarBD(arquivo) {
     }
     if (n) usadas.push(`${aba.nome.trim()} (${n})`);
   }
+  return { pessoas, lidas, desligados, usadas };
+}
+async function importarBD(arquivo) {
+  const abas = await XLSXLeitor.lerPlanilha(await arquivo.arrayBuffer());
+  const { pessoas, desligados, usadas } = lerPessoasBD(abas);
   if (!pessoas.size) throw new Error('Não encontrei as colunas MATRÍCULA, NOME e SUPERVISOR em nenhuma aba.');
   const { desl, usadas: usadasDesl } = lerDesligamentos(abas);
   const gestao = lerGestao(abas);

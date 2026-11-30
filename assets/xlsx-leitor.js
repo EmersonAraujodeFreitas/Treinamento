@@ -31,6 +31,7 @@ function nucleo() {
       p += 46 + lNome + lExtra + lCom;
     }
     return {
+      nomes: () => Object.keys(arquivos),
       tamanho: nome => (arquivos[nome] || {}).tamReal || 0,
       async texto(nome) {
         const a = arquivos[nome]; if (!a) return null;
@@ -50,6 +51,11 @@ function nucleo() {
       let c = alvo[atrib(t, 'r:id')] || ''; c = c.startsWith('/') ? c.slice(1) : 'xl/' + c.replace(/^\.\//, '');
       return { nome: ent(atrib(t, 'name') || ''), caminho: c, tamanho: zip.tamanho(c) };
     }).filter(a => a.tamanho);
+    // bases guardadas dentro de tabelas dinâmicas (dashboards): cada cache vira uma "aba" com os dados completos
+    zip.nomes().filter(n => /^xl\/pivotCache\/pivotCacheDefinition\d+\.xml$/.test(n)).forEach(n => {
+      const rec = n.replace('pivotCacheDefinition', 'pivotCacheRecords'), tam = zip.tamanho(rec);
+      if (tam > 2000) abas.push({ nome: 'Base da tabela dinâmica ' + n.match(/(\d+)\.xml$/)[1], caminho: n, registros: rec, pivot: true, tamanho: tam });
+    });
     return { zip, abas, strings: null, estilos: null };
   }
   async function strings(ctx) {
@@ -72,7 +78,30 @@ function nucleo() {
     return (ctx.estilos = tipo);
   }
   /* lê uma aba; maxLinhas limita (prévia); progresso(fração) */
+  /* cache de tabela dinâmica: 1ª linha = nomes dos campos; depois um registro por linha (itens compartilhados resolvidos) */
+  async function lerPivot(ctx, aba, maxLinhas, progresso) {
+    const def = await ctx.zip.texto(aba.caminho), linhas = [], campos = [];
+    const valor = (tag) => { const t = tag.slice(1, tag.search(/[\s/>]/)); const v = atrib(tag, 'v'); if (t === 'm') return null; if (t === 'n') { const x = Number(v); return isFinite(x) ? x : v; } if (t === 'b') return v === '1'; if (t === 'd') return v ? v.slice(0, 10) : null; return v === null ? null : ent(v); };
+    const reCF = /<cacheField\b([^>]*?)(\/>|>([\s\S]*?)<\/cacheField>)/g; let m;
+    while ((m = reCF.exec(def))) {
+      const at = '<x' + m[1] + '>', nome = ent(atrib(at, 'name') || ''), banco = atrib(at, 'databaseField');
+      const si = (m[3] || '').match(/<sharedItems\b[^>]*>([\s\S]*?)<\/sharedItems>/), itens = si ? (si[1].match(/<[smnbde]\b[^>]*?\/?>/g) || []).map(valor) : [];
+      if (banco !== '0') campos.push({ nome, itens });
+    }
+    linhas.push(campos.map(c => c.nome));
+    const xml = await ctx.zip.texto(aba.registros) || '', N = xml.length; let pos = 0, ultimo = 0;
+    while (true) {
+      const ini = xml.indexOf('<r>', pos); if (ini < 0) break; const fim = xml.indexOf('</r>', ini); if (fim < 0) break;
+      const corpo = xml.slice(ini + 3, fim), tags = corpo.match(/<[xsnbdme]\b[^>]*?\/?>/g) || [], vals = [];
+      tags.forEach((t, i) => { if (t[1] === 'x') { const c = campos[i]; vals[i] = c ? c.itens[+atrib(t, 'v')] ?? null : null; } else vals[i] = valor(t); });
+      if (vals.some(v => v !== null && v !== '')) linhas.push(vals);
+      pos = fim + 4; if (maxLinhas && linhas.length >= maxLinhas) break;
+      if (progresso && pos - ultimo > 400000) { ultimo = pos; progresso(pos / N); }
+    }
+    return { nome: aba.nome, linhas, formatos: [] };
+  }
   async function lerAba(ctx, aba, maxLinhas, progresso) {
+    if (aba.pivot) return lerPivot(ctx, aba, maxLinhas, progresso);
     const xml = await ctx.zip.texto(aba.caminho); const ss = await strings(ctx), st = await estilos(ctx);
     const linhas = [], formatos = [], N = xml.length;
     let pos = xml.indexOf('<sheetData'), cont = 0, ultimo = 0;

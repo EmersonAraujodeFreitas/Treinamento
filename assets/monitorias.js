@@ -148,7 +148,10 @@ function perfilBase(xs) {
   const ks = Object.keys(chaves);
   const tipoK = ks.find(k => { const vs = [...chaves[k].keys()].map(norm); return vs.length <= 8 && vs.some(v => v.includes('supervis')) && vs.some(v => v.includes('monitor') || v.includes('qualidade') || v.includes('analista')); });
   // operação/organização: a coluna cujos valores parecem operação (Admissão/Serviços, UVA/UJ…), nunca Sim/Não
-  const valOp = k => { const vs = [...chaves[k].keys()].map(norm); return vs.length >= (/celula|operac|organiza/.test(norm(k)) ? 1 : 2) && vs.length <= 14 && vs.filter(v => /admiss|servic|uva|\buj\b|unijorge|capta|perman|receptivo|posvenda|pos venda|retenc/.test(v)).length >= Math.ceil(vs.length / 2) && !vs.every(v => /^(sim|nao|s|n|ok)$/.test(v)); };
+  // coluna de operação/célula: a maioria das MONITORIAS (não dos valores distintos) tem cara de operação; poucas linhas tortas não derrubam
+  const reOp = /admiss|servic|uva|\buj\b|unijorge|capta|perman|receptivo|posvenda|pos venda|retenc/;
+  const valOp = k => { const ent_ = [...chaves[k].entries()], vs = ent_.map(([v]) => norm(v)), tot = ent_.reduce((a, [, n]) => a + n, 0), ok = ent_.reduce((a, [v, n]) => a + (reOp.test(norm(v)) ? n : 0), 0), dist = vs.filter(v => reOp.test(v)).length;
+    return dist >= (/celula|operac|organiza/.test(norm(k)) ? 1 : 2) && dist <= 14 && tot && ok / tot >= .8 && !vs.every(v => /^(sim|nao|s|n|ok)$/.test(v)); };
   const prodK = ks.find(k => k !== tipoK && valOp(k) && /organiza|celula|operac|produto|fila|campanha|segmento|unidade/.test(norm(k))) || ks.find(k => k !== tipoK && valOp(k));
   const respK = ks.find(k => k !== tipoK && /monitor respons|responsavel|monitor$/.test(norm(k)) && chaves[k].size <= 20);
   const fbK = ks.find(k => /feedback realizado|feedback aplicado/.test(norm(k))) || ks.find(k => /feedback|devolutiva/.test(norm(k)) && chaves[k].size <= 6);
@@ -205,7 +208,7 @@ function perfilBase(xs) {
   };
   const fbDe = m => { if (!fbK) return null; const v = m.campos[fbK]; if (v === undefined || v === null || v === '') return false; const c = confDe(v); return c === undefined ? true : c === null ? null : c > 0; };
   const fbN = m => { if (!fbK) return 0; const v = m.campos[fbK]; if (typeof v === 'number') return v; return fbDe(m) ? 1 : 0; };
-  const opDe = m => (prodK && m.campos[prodK]) || '';
+  const opDe = m => { const v = prodK && m.campos[prodK]; return v && reOp.test(norm(String(v))) ? v : ''; };
   // coluna "Meta" da base de monitorias: número da monitoria do consultor no mês (1ª, 2ª… = semana). O maior número que a pessoa
   // lança no mês é o multiplicador dela (ex.: supervisor vai até 4 = uma por semana; monitor até 2)
   const metaK = ks.find(k => /^meta\b|^n.? ?da monitoria|^semana$/.test(norm(k)) && [...chaves[k].keys()].filter(v => /\d/.test(String(v))).length >= Math.max(1, chaves[k].size * .6) && chaves[k].size <= 12);
@@ -440,7 +443,7 @@ function montarMetas(P, doMes, todasMon) {
       const qtd = own && (mt.qtd || {})[k] != null ? mt.qtd[k] : tipo === 'sup' && bdExato ? (ant ? ant.qtdBD : 0) : r.qtd ?? (ant ? ant.qtd : 0), red = own && (mt.red || {})[k] ? mt.red[k] : r.red || 0;
       const nSet = own ? (mt.n || {})[k] : null, n = nSet ?? (r.qtd && r.meta != null ? Math.round((r.meta + (r.red || 0)) / r.qtd) : tipo === 'sup' ? PADRAO_N.sup : PADRAO_N.mon);
       const meta = nSet != null || r.meta == null || (tipo === 'sup' && bdExato) ? Math.max(0, qtd * n - red) : r.meta;
-      const consM = new Set(minhas.map(m => norm(m.nome))).size, feitas = minhas.length || r.feitas || 0;
+      const consM = new Set(minhas.map(m => norm(m.nome))).size, feitas = todasP.length ? minhas.length : r.feitas || 0;
       const daEquipe = tipo === 'sup' ? doMes.filter(m => mesmoNome(m.supervisor || '', r.nome) || (ant && ant.eq.some(c => norm(c.nome) === norm(m.nome)))) : [];
       return { ...(ant || {}), tipo, chave: k, nome: ant ? ant.nome : r.nome, op: own && (mt.op || {})[k] ? mt.op[k] : r.op || (ant && ant.op) || '', opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
         feitas, fb: minhas.length ? minhas.reduce((a, m) => a + (m._fbN || 0), 0) : r.fb || 0, notaDada: media_(minhas.map(m => m.nota)), mediaEquipe: tipo === 'sup' ? media_(daEquipe.map(m => m.nota)) : undefined, equipe: daEquipe, minhas, consM, porCons: consM ? Math.round(minhas.length / consM) : null, planilha: true };
@@ -972,12 +975,40 @@ const hashTxt = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { 
 const dataISO = v => { if (v === null || v === undefined || v === '') return ''; const t = String(v).trim(), m = t.match(/^(\d{4})[\/-](\d{1,2})$/) || t.match(/^(\d{1,2})[\/-](\d{4})$/); if (m) { const [ano, mes] = m[1].length === 4 ? [m[1], m[2]] : [m[2], m[1]]; return `${ano}-${String(mes).padStart(2, '0')}-01`; } const d = XLSXLeitor.dataExcel(typeof v === 'number' ? Math.floor(v) : v); return d || ''; };
 const txtCel = v => v === null || v === undefined ? '' : typeof v === 'number' ? String(Math.round(v * 10000) / 10000).replace('.', ',') : String(v).trim();
 let dlgImp = null;
+// mesmo "tipo" de arquivo em meses diferentes (Dashboard Qualidade - Outubro / - Novembro) tem a mesma chave:
+// o arquivo importado depois substitui os meses que ele traz, sem duplicar monitorias
+const MESES_NOMES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const chaveDoArquivo = nome => hashTxt(norm(String(nome || '').replace(/\.[a-z0-9]+$/i, '')).replace(new RegExp('\\b(' + MESES_NOMES.join('|') + '|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\\b', 'g'), ' ').replace(/\(\d+\)|\d+/g, ' ').replace(/[\s_.-]+/g, ' ').trim());
+// mês pelo nome do arquivo ("… - Novembro") com o ano dos dados
+function mesDoNomeArq(nome, meses) {
+  const n = norm(String(nome || '')); const i = MESES_NOMES.findIndex(m => new RegExp('\\b' + m + '\\b').test(n)); if (i < 0) return '';
+  const mm = String(i + 1).padStart(2, '0'), anos = (meses || []).filter(m => m.slice(5) === mm).map(m => m.slice(0, 4)).sort();
+  const ano = (n.match(/\b(20\d\d)\b/) || [])[1] || anos.pop() || hoje().slice(0, 4); return ano + '-' + mm;
+}
+let filaImp = [], filaTot = 0, filaModo = 'tudo', filaMes = '';
+async function lerArquivoImp(file) {
+  const msg = document.getElementById('miMsg');
+  if (msg) { msg.textContent = 'Lendo o arquivo… (bases grandes levam alguns segundos)'; msg.className = 'msg'; }
+  await new Promise(r => setTimeout(r, 40));
+  // aba mais provável: a que tem coluna de consultor/nota (só ela é lida inteira); dashboards: a base da tabela dinâmica
+  const pont = a => { const i = cabDe(a.linhas); const c = (a.linhas[i] || []).map(x => norm(String(x ?? ''))); return [P_CONS, P_NOTA, P_DATA, P_AVAL].filter(p => c.some(x => p.some(q => x === q || x.includes(q)))).length * 1000 + a.linhas.filter(Boolean).length + (/tabela dinamica/.test(norm(a.nome)) ? 500 : 0); };
+  const prog = XLSXLeitor.barra(msg);
+  const abas = (/\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), { progresso: prog, escolher: previas => { const boas = previas.filter(a => a.linhas.filter(Boolean).length > 1 && !/^bd\b|bd geral/.test(norm(a.nome))).sort((a, b) => pont(b) - pont(a)); const metas = previas.filter(a => /meta/.test(norm(a.nome))).map(a => a.nome); return boas.length ? [...new Set([boas[0].nome, ...metas])] : previas.map(a => a.nome); } })).filter(a => a.linhas && a.linhas.filter(Boolean).length > 1);
+  if (!abas.length) throw new Error('O arquivo não tem linhas.');
+  abas.sort((a, b) => pont(b) - pont(a) || (/^bd geral/.test(norm(a.nome)) ? 1 : 0) - (/^bd geral/.test(norm(b.nome)) ? 1 : 0));
+  mapear({ nome: file.name, abas, mes: filaMes || hoje().slice(0, 7), soMes: filaModo === 'mes', fila: filaTot > 1 ? `Arquivo ${filaTot - filaImp.length} de ${filaTot}` : '' }, 0);
+}
+async function proximoDaFila() {
+  const file = filaImp.shift(); if (!file) return false;
+  try { await lerArquivoImp(file); } catch (e) { const msg = document.getElementById('miMsg'); if (msg) { msg.textContent = `Não consegui ler ${file.name}: ${e.message}`; msg.className = 'msg erro'; } }
+  return true;
+}
 function abrirImportMon() {
   if (!dlgImp) { document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg dlg-grande" id="dlgMonImp"><form method="dialog" class="dlg-in" id="monImpForm" novalidate></form></dialog>`); dlgImp = document.getElementById('dlgMonImp'); }
   const f = document.getElementById('monImpForm');
-  f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('upload')}</span><div><h2>Importar monitorias</h2><p>Planilha (.xlsx) ou CSV da qualidade · uma linha por monitoria</p></div></header>
+  f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('upload')}</span><div><h2>Importar monitorias</h2><p>Planilha (.xlsx/.xlsm), dashboard da qualidade ou CSV · pode escolher vários arquivos de uma vez</p></div></header>
     <div class="grade g3">
-      <label class="campo c2"><span>Arquivo <i class="obr">*</i></span><input type="file" id="miArq" accept=".xlsx,.xlsm,.csv,.txt"></label>
+      <label class="campo c2"><span>Arquivo <i class="obr">*</i></span><input type="file" id="miArq" accept=".xlsx,.xlsm,.csv,.txt" multiple></label>
       <div class="campo"><span>O que ler</span><div class="seg mi-modo" id="miModo"><button type="button" data-v="tudo" class="on">Base toda</button><button type="button" data-v="mes">Só um mês</button></div></div>
       <label class="campo"><span id="miMesRot">Mês (para linhas sem data)</span><input type="month" id="miMes" value="${hoje().slice(0, 7)}"></label>
     </div>
@@ -986,19 +1017,12 @@ function abrirImportMon() {
   let modo = 'tudo';
   f.querySelectorAll('#miModo button').forEach(bt => bt.onclick = () => { modo = bt.dataset.v; f.querySelectorAll('#miModo button').forEach(x => x.classList.toggle('on', x === bt)); document.getElementById('miMesRot').textContent = modo === 'mes' ? 'Mês que quero ver' : 'Mês (para linhas sem data)'; });
   document.getElementById('miLer').onclick = async () => {
-    const file = document.getElementById('miArq').files[0], msg = document.getElementById('miMsg');
-    if (!file) { msg.textContent = 'Escolha o arquivo.'; msg.className = 'msg erro'; return; }
-    msg.textContent = 'Lendo o arquivo… (bases grandes levam alguns segundos)'; msg.className = 'msg';
-    await new Promise(r => setTimeout(r, 40));
-    try {
-      // aba mais provável: a que tem coluna de consultor/nota (só ela é lida inteira)
-      const pont = a => { const i = cabDe(a.linhas); const c = (a.linhas[i] || []).map(x => norm(String(x ?? ''))); return [P_CONS, P_NOTA, P_DATA, P_AVAL].filter(p => c.some(x => p.some(q => x === q || x.includes(q)))).length * 1000 + a.linhas.filter(Boolean).length; };
-      const prog = XLSXLeitor.barra(msg);
-      const abas = (/\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), { progresso: prog, escolher: previas => { const boas = previas.filter(a => a.linhas.filter(Boolean).length > 1).sort((a, b) => pont(b) - pont(a)); const metas = previas.filter(a => /meta/.test(norm(a.nome))).map(a => a.nome); return boas.length ? [...new Set([boas[0].nome, ...metas])] : previas.map(a => a.nome); } })).filter(a => a.linhas && a.linhas.filter(Boolean).length > 1);
-      if (!abas.length) throw new Error('O arquivo não tem linhas.');
-      abas.sort((a, b) => pont(b) - pont(a));
-      mapear({ nome: file.name, abas, mes: document.getElementById('miMes').value || hoje().slice(0, 7), soMes: modo === 'mes' }, 0);
-    } catch (e) { msg.textContent = 'Não consegui ler: ' + e.message; msg.className = 'msg erro'; }
+    const files = [...document.getElementById('miArq').files], msg = document.getElementById('miMsg');
+    if (!files.length) { msg.textContent = 'Escolha o arquivo.'; msg.className = 'msg erro'; return; }
+    // vários arquivos: um de cada vez, do mês mais antigo para o mais novo (o mais novo fica por último e vale para os meses repetidos)
+    const ord = f => mesDoNomeArq(f.name, []) || '9999';
+    filaImp = files.sort((a, b) => ord(a).localeCompare(ord(b)) || a.lastModified - b.lastModified); filaTot = files.length; filaModo = modo; filaMes = document.getElementById('miMes').value || hoje().slice(0, 7);
+    await proximoDaFila();
   };
 }
 function cabDe(linhas) {
@@ -1017,7 +1041,7 @@ function mapear(arq, iAba) {
   const aval = (() => { const i = exato(P_AVAL); if (i >= 0) return i; const r = cab.findIndex(c => c && /avaliad|auditor|monitor(a)?\b/.test(norm(c)) && !/monitoria|tipo|modalidade/.test(norm(c))); if (r >= 0) return r; const n = cab.findIndex((c, i) => c && i !== cons && norm(c) === 'nome'); return n >= 0 ? n : cab.findIndex((c, i) => c && i !== cons && /^e-?mail$/.test(norm(c))); })();
   const g = { cons, mat: exato(P_MAT), data: palpite(P_DATA), nota: palpite(P_NOTA), aval, canal: palpite(P_CANAL), at: exato(P_AT), sup: palpite(P_SUP), pos: palpite(P_POS), mel: palpite(P_MEL), ...salvo };
   const sel = (id, rot, v, obr) => `<label class="campo"><span>${rot}${obr ? ' <i class="obr">*</i>' : ''}</span><select id="${id}"><option value="-1">—</option>${cab.map((c, i) => c ? `<option value="${i}"${i === v ? ' selected' : ''}>${esc(c)}</option>` : '').join('')}</select></label>`;
-  f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('layers')}</span><div><h2>${esc(arq.nome)}</h2><p>Confira as colunas. As que não forem escolhidas aqui ficam guardadas como estão (critérios, comentários…).</p></div></header>
+  f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('layers')}</span><div><h2>${esc(arq.nome)}</h2><p>${arq.fila ? `<b>${esc(arq.fila)}</b> · ` : ''}Confira as colunas. As que não forem escolhidas aqui ficam guardadas como estão (critérios, comentários…).</p></div></header>
     ${arq.abas.length > 1 ? `<label class="campo"><span>Aba</span><select id="miAba">${arq.abas.map((a, i) => `<option value="${i}"${i === iAba ? ' selected' : ''}>${esc(a.nome)} (${a.linhas.filter(Boolean).length} linhas)</option>`).join('')}</select></label>` : ''}
     <div class="grade g4">
       ${sel('miCons', 'Consultor (nome)', g.cons, true)}${sel('miMat', 'Matrícula / login', g.mat)}${sel('miData', 'Data da monitoria', g.data)}${sel('miNota', 'Nota final', g.nota)}
@@ -1088,7 +1112,7 @@ function processarMon(arq, aba, iCab, cab, m) {
 }
 /* grava em lotes por mês (um registro por mês, com as linhas compactadas) */
 function montarLotes(arq, r, mesesSel) {
-  const chaveArq = hashTxt(norm(arq.nome.replace(/\.[a-z0-9]+$/i, '')));
+  const chaveArq = chaveDoArquivo(arq.nome);
   const porMes = {}; r.regs.forEach(x => { const m = x[0].slice(0, 7); if (!mesesSel || mesesSel.includes(m)) (porMes[m] = porMes[m] || []).push(x); });
   const lotes = [], agora = new Date().toISOString(), nc = r.cls.crit.length, nn = r.cls.num.length;
   // compacto: dia do mês e textos repetidos (nome, matrícula, supervisor, avaliador, canal, categorias) viram índice num dicionário
@@ -1121,7 +1145,7 @@ function conferir(arq, aba, iCab, cab, m) {
     const tam = JSON.stringify(lotes).length;
     // aba META do arquivo (metas de supervisores e monitores do mês do arquivo)
     const metaAba = { sup: [], mon: [] }; arq.abas.filter(a => a !== aba && /meta/.test(norm(a.nome))).forEach(a => { const x = lerAbaMeta(a); metaAba.sup.push(...x.sup); metaAba.mon.push(...x.mon); });
-    const mesMeta = () => { const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); const ms = sel.length ? sel : todosMeses; return ms.slice().sort((a, b) => contaMes[b] - contaMes[a] || b.localeCompare(a))[0] || arq.mes; };
+    const mesMeta = () => mesDoNomeArq(arq.nome, todosMeses) || todosMeses.slice().sort().pop() || arq.mes; // o mês do dashboard (nome do arquivo) ou o mais recente dele
     f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('check')}</span><div><h2>Conferir antes de salvar</h2><p>${esc(arq.nome)} · ${meses.map(mesTxt).join(', ') || '—'}</p></div></header>
       <div class="an-chips"><span><small>Monitorias</small><b>${r.regs.length.toLocaleString('pt-BR')}</b></span><span><small>Nota média</small><b>${notas.length ? fmt(notas.reduce((a, b) => a + b, 0) / notas.length, 1) + '%' : '—'}</b></span><span><small>Critérios (Sim/Não)</small><b>${r.cls.crit.length}</b></span><span><small>Outros campos</small><b>${r.cls.num.length + r.cls.cat.length}</b></span><span><small>Fora do BD</small><b>${r.fora.length}</b></span></div>
       ${r.semData ? `<p class="aviso-fluxo">${r.semData} linha(s) sem data: ficam em ${mesTxt(arq.mes)}.</p>` : ''}
@@ -1140,11 +1164,12 @@ function conferir(arq, aba, iCab, cab, m) {
     if (todosMeses.length > 1) atualizarSel();
     document.getElementById('miSalvar').onclick = () => {
       lista = ler(KEY, []) || [];
-      lista = lista.filter(x => !(x.tipo === 'lote' && x.chaveArq === chaveArq && meses.includes(x.mes)) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
+      lista = lista.filter(x => !(x.tipo === 'lote' && (x.chaveArq === chaveArq || chaveDoArquivo(x.arquivo) === chaveArq) && meses.includes(x.mes)) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
       const novo = JSON.stringify(lista); let ok = true; try { localStorage.setItem(KEY, novo); } catch (e) { ok = false; }
       if (!ok || (localStorage.getItem(KEY) || '').length !== novo.length) { const x = document.getElementById('miMsg'); x.textContent = 'O navegador ficou sem espaço para guardar tantas monitorias. Desmarque alguns meses e salve de novo.'; x.className = 'msg erro'; return; }
       if (metaAba.sup.length + metaAba.mon.length) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; (mm.planilha = mm.planilha || {})[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon }; gravar(KEY_DES, D2); }
-      dlgImp.close(); est.mes = meses[meses.length - 1] || est.mes; est.pag = 1; render();
+      est.mes = meses[meses.length - 1] || est.mes; est.pag = 1;
+      if (filaImp.length) { render(); proximoDaFila(); } else { dlgImp.close(); render(); }
       toast(`${meses.reduce((a, k) => a + contaMes[k], 0).toLocaleString('pt-BR')} monitoria(s) importada(s)`);
       if (window.NUVEM && NUVEM.ativo && NUVEM.ativo()) NUVEM.publicarAgora();
     };
