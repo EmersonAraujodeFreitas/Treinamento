@@ -1001,9 +1001,18 @@ const MESES_NOMES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 
 const chaveDoArquivo = nome => hashTxt(norm(String(nome || '').replace(/\.[a-z0-9]+$/i, '')).replace(new RegExp('\\b(' + MESES_NOMES.join('|') + '|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\\b', 'g'), ' ').replace(/\(\d+\)|\d+/g, ' ').replace(/[\s_.-]+/g, ' ').trim());
 // mês pelo nome do arquivo ("… - Novembro") com o ano dos dados
 function mesDoNomeArq(nome, meses) {
-  const n = norm(String(nome || '')); const i = MESES_NOMES.findIndex(m => new RegExp('\\b' + m + '\\b').test(n)); if (i < 0) return '';
+  const n = norm(String(nome || '')).replace(/\.[a-z0-9]+$/, '').replace(/[_]+/g, ' ');
+  const ABR = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  let i = MESES_NOMES.findIndex(m => new RegExp('\\b' + m + '\\b').test(n));
+  if (i < 0) i = ABR.findIndex(m => new RegExp('\\b' + m + '\\b').test(n));
+  let ano = (n.match(/\b(20\d\d)\b/) || [])[1] || '';
+  if (i < 0) { // 2026-09 / 09-2026 / 09.2026 / 09 26
+    const a = n.match(/\b(20\d\d)[ .\/-](0?[1-9]|1[0-2])\b/), b = n.match(/\b(0?[1-9]|1[0-2])[ .\/-](20\d\d|\d\d)\b/);
+    if (a) { ano = a[1]; i = +a[2] - 1; } else if (b) { i = +b[1] - 1; ano = b[2].length === 2 ? '20' + b[2] : b[2]; }
+  }
+  if (i < 0) return '';
   const mm = String(i + 1).padStart(2, '0'), anos = (meses || []).filter(m => m.slice(5) === mm).map(m => m.slice(0, 4)).sort();
-  const ano = (n.match(/\b(20\d\d)\b/) || [])[1] || anos.pop() || hoje().slice(0, 4); return ano + '-' + mm;
+  return (ano || anos.pop() || hoje().slice(0, 4)) + '-' + mm;
 }
 let filaImp = [], filaTot = 0, filaModo = 'tudo', filaMes = '', filaAuto = true, filaRes = [];
 async function lerArquivoImp(file) {
@@ -1179,12 +1188,12 @@ function conferir(arq, aba, iCab, cab, m) {
     const tam = JSON.stringify(lotes).length;
     // aba META do arquivo (metas de supervisores e monitores do mês do arquivo)
     const metaAba = { sup: [], mon: [], tot: {} }; arq.abas.filter(a => a !== aba && /meta/.test(norm(a.nome))).forEach(a => { const x = lerAbaMeta(a); metaAba.sup.push(...x.sup); metaAba.mon.push(...x.mon); Object.assign(metaAba.tot, x.tot); });
-    const mesMeta = () => mesDoNomeArq(arq.nome, todosMeses) || todosMeses.slice().sort().pop() || arq.mes; // o mês do dashboard (nome do arquivo) ou o mais recente dele
+    const mesMeta = () => mesDoNomeArq(arq.nome, todosMeses); // metas só com o mês no nome do arquivo (evita gravar a meta de um mês em outro) // o mês do dashboard (nome do arquivo) ou o mais recente dele
     f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('check')}</span><div><h2>Conferir antes de salvar</h2><p>${esc(arq.nome)} · ${meses.map(mesTxt).join(', ') || '—'}</p></div></header>
       <div class="an-chips"><span><small>Monitorias</small><b>${r.regs.length.toLocaleString('pt-BR')}</b></span><span><small>Nota média</small><b>${notas.length ? fmt(notas.reduce((a, b) => a + b, 0) / notas.length, 1) + '%' : '—'}</b></span><span><small>Critérios (Sim/Não)</small><b>${r.cls.crit.length}</b></span><span><small>Outros campos</small><b>${r.cls.num.length + r.cls.cat.length}</b></span><span><small>Fora do BD</small><b>${r.fora.length}</b></span></div>
       ${r.semData ? `<p class="aviso-fluxo">${r.semData} linha(s) sem data: ficam em ${mesTxt(arq.mes)}.</p>` : ''}
       ${todosMeses.length > 1 ? `<div class="mi-meses"><b>Meses a importar</b>${todosMeses.map(k => `<label class="ck"><input type="checkbox" value="${k}"${padrao.includes(k) ? ' checked' : ''}> ${mesTxt(k)} <small>${contaMes[k].toLocaleString('pt-BR')}</small></label>`).join('')}${r.regs.length > 25000 ? '<small class="dica">Base grande: marcamos os 6 meses mais recentes para o site continuar leve.</small>' : ''}</div>` : ''}
-      ${metaAba.sup.length + metaAba.mon.length ? `<p class="aviso-fluxo">${G.ic('target', '')} <b>Aba META encontrada:</b> ${metaAba.sup.length} supervisor(es) e ${metaAba.mon.length} monitor(es), com Qtd e meta. Ela passa a definir quem estava ativo e as metas de <b id="miMesMeta">${mesTxt(mesMeta())}</b>.</p>` : ''}
+      ${metaAba.sup.length + metaAba.mon.length ? `<p class="aviso-fluxo">${G.ic('target', '')} <b>Aba META encontrada:</b> ${metaAba.sup.length} supervisor(es) e ${metaAba.mon.length} monitor(es), com Qtd e meta. ${mesMeta() ? `Ela passa a definir quem estava ativo e as metas de <b id="miMesMeta">${mesTxt(mesMeta())}</b>.` : '<b>O nome do arquivo não tem o mês: as metas desta aba não serão usadas.</b> Renomeie com o mês (ex.: "Dashboard Qualidade - Setembro") e importe de novo.'}</p>` : ''}
       ${r.cls.crit.length ? `<p class="dica"><b>Critérios:</b> ${r.cls.crit.map(c => esc(c[0])).join(' · ')}</p>` : ''}
       ${r.cls.num.length + r.cls.cat.length ? `<p class="dica"><b>Também guardados:</b> ${r.cls.num.concat(r.cls.cat).map(c => esc(c[0])).join(' · ')}</p>` : ''}
       ${r.cls.fora.length ? `<p class="dica">Texto livre não guardado (deixa o site leve): ${r.cls.fora.slice(0, 10).map(esc).join(', ')}${r.cls.fora.length > 10 ? '…' : ''}</p>` : ''}
@@ -1193,7 +1202,7 @@ function conferir(arq, aba, iCab, cab, m) {
       <div class="dlg-rod"><small class="msg" id="miMsg"></small><span><button type="button" class="btn btn-sec" id="miVoltar2">Voltar</button> <button type="button" class="btn btn-pri" id="miSalvar"${r.regs.length ? '' : ' disabled'}>${G.ic('check')}Salvar ${r.regs.length.toLocaleString('pt-BR')} monitoria(s)</button></span></div>`;
     G.icones(f);
     document.getElementById('miVoltar2').onclick = () => mapear(arq, arq.abas.indexOf(aba));
-    const atualizarSel = () => { { const x = document.getElementById('miMesMeta'); if (x) x.textContent = mesTxt(mesMeta()); } const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n; };
+    const atualizarSel = () => { const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n; };
     f.querySelectorAll('.mi-meses input').forEach(i => i.onchange = atualizarSel);
     if (arq.auto) setTimeout(() => { const b = document.getElementById('miSalvar'); if (b) b.click(); }, 80);
     if (todosMeses.length > 1) atualizarSel();
@@ -1202,7 +1211,7 @@ function conferir(arq, aba, iCab, cab, m) {
       lista = lista.filter(x => !(x.tipo === 'lote' && (x.chaveArq === chaveArq || chaveDoArquivo(x.arquivo) === chaveArq) && meses.includes(x.mes)) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
       const novo = JSON.stringify(lista); let ok = true; try { localStorage.setItem(KEY, novo); } catch (e) { ok = false; }
       if (!ok || (localStorage.getItem(KEY) || '').length !== novo.length) { const x = document.getElementById('miMsg'); x.textContent = 'O navegador ficou sem espaço para guardar tantas monitorias. Desmarque alguns meses e salve de novo.'; x.className = 'msg erro'; return; }
-      if (metaAba.sup.length + metaAba.mon.length) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; (mm.planilha = mm.planilha || {})[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon, tot: metaAba.tot }; gravar(KEY_DES, D2); }
+      if (metaAba.sup.length + metaAba.mon.length && mesMeta()) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; (mm.planilha = mm.planilha || {})[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon, tot: metaAba.tot }; gravar(KEY_DES, D2); }
       est.mes = meses[meses.length - 1] || est.mes; est.pag = 1;
       filaRes.push({ arquivo: arq.nome, mesArq: arq.mesArq, meses: meses.slice(), n: meses.reduce((a, k) => a + contaMes[k], 0), nMes: arq.mesArq ? contaMes[arq.mesArq] || 0 : null, sup: metaAba.sup.length, mon: metaAba.mon.length, mesMeta: metaAba.sup.length + metaAba.mon.length ? mesMeta() : '' });
       if (filaImp.length) { render(); proximoDaFila(); }
