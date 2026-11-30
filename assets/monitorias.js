@@ -99,6 +99,9 @@ function lerAbaMeta(aba) {
       }
     });
   }
+  // quadros de total do dashboard: "META SUPER" / "META MONITOR" / "META GERAL" com o número logo abaixo
+  out.tot = {};
+  L.forEach((l, i) => (l || []).forEach((v, k) => { const h = nn(v), t = /^meta super/.test(h) ? 'sup' : /^meta monitor/.test(h) ? 'mon' : /^meta geral/.test(h) ? 'geral' : ''; if (!t || out.tot[t] != null) return; for (let j = i + 1; j <= i + 3; j++) { const x = numero((L[j] || [])[k]); if (x != null && x > 0) { out.tot[t] = x; break; } } }));
   // mesma pessoa + operação lida duas vezes: fica a primeira
   ['sup', 'mon'].forEach(t => { const v = new Set(); out[t] = out[t].filter(r => { const k = norm(r.nome) + '|' + norm(r.op); if (v.has(k)) return false; v.add(k); return true; }); });
   return out;
@@ -208,7 +211,8 @@ function perfilBase(xs) {
   };
   const fbDe = m => { if (!fbK) return null; const v = m.campos[fbK]; if (v === undefined || v === null || v === '') return false; const c = confDe(v); return c === undefined ? true : c === null ? null : c > 0; };
   const fbN = m => { if (!fbK) return 0; const v = m.campos[fbK]; if (typeof v === 'number') return v; return fbDe(m) ? 1 : 0; };
-  const opDe = m => { const v = prodK && m.campos[prodK]; return v && reOp.test(norm(String(v))) ? v : ''; };
+  // célula válida: nome de operação (Admissão/Serviços…); e-mail, número ou nome de pessoa em linha torta da base não vira operação
+  const opDe = m => { const v = prodK && m.campos[prodK]; const t = norm(String(v || '')); return v && !/@|\d{3,}/.test(t) && /admiss|servic|capta|perman|receptivo|pos ?venda|retenc/.test(t) ? v : ''; };
   // coluna "Meta" da base de monitorias: número da monitoria do consultor no mês (1ª, 2ª… = semana). O maior número que a pessoa
   // lança no mês é o multiplicador dela (ex.: supervisor vai até 4 = uma por semana; monitor até 2)
   const metaK = ks.find(k => /^meta\b|^n.? ?da monitoria|^semana$/.test(norm(k)) && [...chaves[k].keys()].filter(v => /\d/.test(String(v))).length >= Math.max(1, chaves[k].size * .6) && chaves[k].size <= 12);
@@ -440,10 +444,11 @@ function montarMetas(P, doMes, todasMon) {
       const k = tipo === 'sup' ? 'sup:' + norm(r.nome) : 'mon:' + norm(r.nome) + '|' + chaveOp(r.op || '');
       const ant = tipo === 'sup' ? linhasSup.find(x => mesmoNome(baseSup(x.nome), r.nome)) : null;
       // supervisor com BD do mês: a Qtd é a equipe no BD daquele mês (a planilha só dá o multiplicador)
-      const qtd = own && (mt.qtd || {})[k] != null ? mt.qtd[k] : tipo === 'sup' && bdExato ? (ant ? ant.qtdBD : 0) : r.qtd ?? (ant ? ant.qtd : 0), red = own && (mt.red || {})[k] ? mt.red[k] : r.red || 0;
+      // a aba META do dashboard é a referência do mês: Qtd e Meta dela (o BD só completa quando a planilha não traz a Qtd)
+      const qtd = own && (mt.qtd || {})[k] != null ? mt.qtd[k] : r.qtd ?? (r.meta == null && ant ? ant.qtdBD : 0), red = own && (mt.red || {})[k] ? mt.red[k] : r.red || 0;
       const nSet = own ? (mt.n || {})[k] : null, n = nSet ?? (r.qtd && r.meta != null ? Math.round((r.meta + (r.red || 0)) / r.qtd) : tipo === 'sup' ? PADRAO_N.sup : PADRAO_N.mon);
       const semMeta = r.qtd == null && r.meta == null && !(own && (mt.qtd || {})[k] != null); // linha da aba META sem Qtd e sem Meta: sem meta no mês
-      const meta = semMeta ? 0 : nSet != null || r.meta == null || (tipo === 'sup' && bdExato) ? Math.max(0, qtd * n - red) : r.meta;
+      const meta = semMeta ? 0 : nSet != null || r.meta == null ? Math.max(0, qtd * n - red) : r.meta;
       const consM = new Set(minhas.map(m => norm(m.nome))).size, feitas = todasP.length ? minhas.length : r.feitas || 0;
       const daEquipe = tipo === 'sup' ? doMes.filter(m => mesmoNome(m.supervisor || '', r.nome) || (ant && ant.eq.some(c => norm(c.nome) === norm(m.nome)))) : [];
       return { ...(ant || {}), tipo, chave: k, nome: ant ? ant.nome : r.nome, op: own && (mt.op || {})[k] ? mt.op[k] : r.op || (ant && ant.op) || '', opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
@@ -452,9 +457,7 @@ function montarMetas(P, doMes, todasMon) {
     const fora = new Set(mt.fora || []);
     // com o BD do mês, só fica quem era supervisor nele (tinha equipe) ou lançou monitorias como supervisor no mês
     const supCalc = linhasSup;
-    linhasSup = pl.sup.map(r => mk('sup', r)).filter(l => !fora.has(l.chave) && (!bdExato || l.qtd || l.feitas)).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
-    // quem tinha equipe no BD do mês e não está na aba META também entra (o BD manda)
-    if (bdExato) supCalc.filter(l => l.qtdBD && !linhasSup.some(x => mesmoNome(baseSup(x.nome), baseSup(l.nome)))).forEach(l => linhasSup.push(l));
+    linhasSup = pl.sup.map(r => mk('sup', r)).filter(l => !fora.has(l.chave)).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
     linhasSup.sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
     linhasMon = pl.mon.map(r => mk('mon', r)).filter(l => !fora.has(l.chave)).sort((a, b) => cmpTxt(a.op || 'zz', b.op || 'zz') || cmpTxt(a.nome, b.nome));
   }
@@ -462,6 +465,17 @@ function montarMetas(P, doMes, todasMon) {
   const todosP = supsP.concat(monsP), naoId = {};
   doMes.forEach(m => { if (m.avaliador && !todosP.some(p => casaPessoa(m.avaliador, p))) naoId[m.avaliador] = (naoId[m.avaliador] || 0) + 1; });
   M_opM = opM;
+  // supervisor de férias que ainda tem equipe no BD: quem cobre é o supervisor da MESMA organização que assumiu a equipe
+  // (na aba META a Qtd dele = equipe própria + a de quem está de férias; sem META, o único da mesma organização)
+  linhasSup.filter(l => l.ferias && !l.cobertoPor && (l.eq || []).length).forEach(l => {
+    const n = l.eq.length, cands = linhasSup.filter(x => x !== l && !x.ferias && chaveOp(x.op) === chaveOp(l.op));
+    const x = cands.find(c => c.planilha && c.qtd - (c.eq || []).length === n) || (cands.length === 1 ? cands[0] : null);
+    if (!x) return;
+    l.cobertoPor = { sup: x.nome, sufixo: '', n, motivo: 'férias' };
+    x.cobre = (x.cobre || []).concat({ sup: x.nome, sufixo: '', n, substituido: l.nome, motivo: 'férias' });
+    if (!x.planilha && (mt.qtd || {})[x.chave] == null) { x.eq = x.eq.concat(l.eq); x.qtdBD += n; x.qtd += n; x.meta = x.n ? Math.max(0, x.qtd * x.n - x.red) : 0; }
+    l.meta = 0;
+  });
   return { mt, vig, qtdOrigem: pl && (pl.sup.length || pl.mon.length) ? 'aba META de ' + (pl.arquivo || 'arquivo importado') : qtdOrigem, planilha: pl || null, opDeCons, consPorOp, opM, linhasSup, linhasMon, opsNome, naoId: Object.entries(naoId).sort((a, b) => b[1] - a[1]), temADM: gest.length > 0 };
 }
 
@@ -503,7 +517,7 @@ function porOrganizacao(linhas, tit) {
 const porConsTag = l => l.porCons === null || l.porCons === undefined ? '—' : `<b class="q-pc ${l.porCons >= (l.n || 4) ? 'ok' : 'baixo'}" title="${l.feitas} monitoria(s) em ${l.consM} consultor(es)">${l.porCons}</b>`;
 function linhaMeta(l, ehSup) {
   const p = l.meta ? l.feitas / l.meta : null, ok = !l.meta || l.feitas >= l.meta;
-  const nota = l.ferias ? `<small class="q-fer">férias · sem meta${l.cobertoPor ? ' · equipe com ' + esc(tituloNome(l.cobertoPor.sup).split(' ')[0]) : l.qtdBD ? ` · ainda com ${l.qtdBD} consultor(es) no BD` : ''}</small>` : l.cobre ? `<small class="q-fer cobre">${l.cobre.map(x => `cobrindo a equipe da ${esc(x.sufixo.toLowerCase())}${x.substituido ? ' de ' + esc(tituloNome(x.substituido).split(' ')[0]) + (x.motivo ? ' (' + esc(x.motivo) + ')' : '') : ''} · ${x.n} consultor(es)`).join(' · ')}</small>` : l.cobertoPor ? `<small class="q-fer">equipe da ${esc(l.cobertoPor.sufixo.toLowerCase())} com ${esc(tituloNome(l.cobertoPor.sup).split(' ')[0])}${l.cobertoPor.motivo ? ' (' + esc(l.cobertoPor.motivo) + ')' : ''}</small>` : '';
+  const nota = l.ferias ? `<small class="q-fer">férias · sem meta${l.cobertoPor ? ' · equipe com ' + esc(tituloNome(l.cobertoPor.sup).split(' ')[0]) : l.qtdBD ? ` · ainda com ${l.qtdBD} consultor(es) no BD` : ''}</small>` : l.cobre ? `<small class="q-fer cobre">${l.cobre.map(x => `cobrindo a equipe ${x.sufixo ? 'da ' + esc(x.sufixo.toLowerCase()) + ' ' : ''}${x.substituido ? 'de ' + esc(tituloNome(x.substituido).split(' ')[0]) + (x.motivo ? ' (' + esc(x.motivo) + ')' : '') : ''} · ${x.n} consultor(es)`).join(' · ')}</small>` : l.cobertoPor ? `<small class="q-fer">equipe ${l.cobertoPor.sufixo ? 'da ' + esc(l.cobertoPor.sufixo.toLowerCase()) + ' ' : ''}com ${esc(tituloNome(l.cobertoPor.sup).split(' ')[0])}${l.cobertoPor.motivo ? ' (' + esc(l.cobertoPor.motivo) + ')' : ''}</small>` : '';
   if (l.ferias) return `<tr class="q-ferias"><td><b>${esc(tituloNome(l.nome))}</b>${nota}</td><td>${esc(l.op || '—')}</td><td class="dir">${l.qtd || 0}</td><td class="dir">—</td><td class="dir"></td><td class="dir">${l.feitas || 0}</td><td class="dir">${porConsTag(l)}</td><td class="dir">${l.fb || 0}</td><td></td><td><span class="q-st fer">FÉRIAS</span></td><td class="dir">${ehSup ? tagNota(l.mediaEquipe) : tagNota(l.notaDada)}</td></tr>`;
   return `<tr><td><b>${esc(tituloNome(l.nome))}</b>${nota}</td><td>${esc(l.op || '—')}</td><td class="dir">${l.qtd || 0}</td><td class="dir">${l.meta ? `<b>${l.meta}</b>` : '—'}</td><td class="dir">${l.red || ''}</td><td class="dir">${l.feitas || 0}</td><td class="dir">${porConsTag(l)}</td><td class="dir">${l.fb || 0}</td>
     <td class="q-ent">${p === null ? '' : `<div class="q-ent-b"><i style="width:${Math.min(100, p * 100)}%;background:${p >= 1 ? '#1baf7a' : p >= .7 ? '#eda100' : '#d03b3b'}"></i></div><b>${fmt(p * 100, 2)}%</b>`}</td>
@@ -569,7 +583,10 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   const sup = filtro.filter(m => m._t === 'Supervisor'), mon = filtro.filter(m => m._t === 'Monitor');
   const notas = filtro.map(m => m.nota), md = media_(notas), mdAnt = media_(ant.map(m => m.nota));
   // atingimento como na planilha META: feitas das pessoas listadas ÷ meta (o total pode ser digitado à mão)
+  // como no Dash Qualidade: atingimento de supervisores e monitores = feitas ÷ soma das metas da tabela; geral = todas as monitorias ÷ META GERAL
+  const ptot = (M0.planilha && M0.planilha.tot) || {};
   const metaSup = (!M.filtrado && +mt.totSup) || M.linhasSup.reduce((a, l) => a + l.meta, 0), metaMon = (!M.filtrado && +mt.totMon) || M.linhasMon.reduce((a, l) => a + l.meta, 0);
+  const metaGeral = (!M.filtrado && ptot.geral) || metaSup + metaMon;
   const feitasSup = M.linhasSup.reduce((a, l) => a + l.feitas, 0), feitasMon = M.linhasMon.reduce((a, l) => a + l.feitas, 0);
   const hojeISO = hoje(), mesSel = (filtro[0] || {}).data ? filtro[0].data.slice(0, 7) : hojeISO.slice(0, 7);
   const diasMes = new Date(+mesSel.slice(0, 4), +mesSel.slice(5, 7), 0).getDate();
@@ -622,7 +639,7 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
     </div>
   ${M.filtrado ? `<p class="q-filtro-meta">${G.ic('search', '')} Metas e números do filtro${est.sup ? ` · equipe ${esc(tituloNome(est.sup))}` : ''}${est.q ? ` · “${esc(est.q)}”` : ''}${M.consFiltro !== null && M.consFiltro !== undefined ? ` · ${M.consFiltro} consultor(es) no BD` : ''} — meta = consultores do filtro × monitorias por consultor</p>` : ''}
   <section class="q-placar">
-    ${trilha('Geral', feitasSup + feitasMon, metaSup + metaMon, '#f5c542', ritmo)}
+    ${trilha('Geral', ptot.geral && !M.filtrado ? filtro.length : feitasSup + feitasMon, metaGeral, '#f5c542', ritmo)}
     ${trilha('Supervisores', feitasSup, metaSup, '#1baf7a', ritmo)}
     ${trilha('Monitores', feitasMon, metaMon, '#b06ad9', ritmo)}
   </section>
@@ -745,7 +762,7 @@ function abrirMetasMon(M) {
   if (!document.getElementById('dlgMetaMon')) document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg dlg-grande" id="dlgMetaMon"><form method="dialog" class="dlg-in" id="mmForm"></form></dialog>`);
   const f = document.getElementById('mmForm'), opsK = Object.keys(M.opsNome).sort();
   const multSel = (v, sup, nb) => `<select class="mm-n">${[['', nb ? `da base (×${nb})` : `padrão (×${sup ? PADRAO_N.sup : PADRAO_N.mon})`], ['1', '× 1'], ['2', '× 2'], ['3', '× 3'], ['4', '× 4']].map(([k, t]) => `<option value="${k}"${String(v ?? '') === k ? ' selected' : ''}>${t}</option>`).join('')}${v !== undefined && v !== null && !['1', '2', '3', '4'].includes(String(v)) ? `<option value="${v}" selected>× ${v}</option>` : ''}</select>`;
-  const linha = (l, sup) => `<tr data-k="${esc(l.chave)}" data-pk="${esc(l.chave)}" data-tipo="${sup ? 'sup' : 'mon'}" data-nome="${esc(l.nome)}" data-op0="${esc(l.opAuto || '')}"${l.manual ? ' data-manual="1"' : ''} data-q="${l.qtdBD}" data-p="${l.ferias ? 0 : l.nBase || (sup ? PADRAO_N.sup : PADRAO_N.mon)}" data-f="${l.feitas}"${l.ferias ? ' class="q-ferias"' : ''}><td><b>${esc(tituloNome(l.nome))}</b>${l.ferias ? `<small class="q-fer">férias no BD · sem meta${l.cobertoPor ? ' · equipe com ' + esc(tituloNome(l.cobertoPor.sup).split(' ')[0]) : l.qtdBD ? ` · ainda com ${l.qtdBD} consultor(es) no BD` : ''}</small>` : l.cobre ? `<small class="q-fer cobre">${l.cobre.map(x => `cobrindo a equipe da ${esc(x.sufixo.toLowerCase())}${x.substituido ? ' de ' + esc(tituloNome(x.substituido).split(' ')[0]) + (x.motivo ? ' (' + esc(x.motivo) + ')' : '') : ''} · ${x.n} consultor(es)`).join(' · ')} (Qtd inclui)</small>` : ''}</td>
+  const linha = (l, sup) => `<tr data-k="${esc(l.chave)}" data-pk="${esc(l.chave)}" data-tipo="${sup ? 'sup' : 'mon'}" data-nome="${esc(l.nome)}" data-op0="${esc(l.opAuto || '')}"${l.manual ? ' data-manual="1"' : ''} data-q="${l.qtdBD}" data-p="${l.ferias ? 0 : l.nBase || (sup ? PADRAO_N.sup : PADRAO_N.mon)}" data-f="${l.feitas}"${l.ferias ? ' class="q-ferias"' : ''}><td><b>${esc(tituloNome(l.nome))}</b>${l.ferias ? `<small class="q-fer">férias no BD · sem meta${l.cobertoPor ? ' · equipe com ' + esc(tituloNome(l.cobertoPor.sup).split(' ')[0]) : l.qtdBD ? ` · ainda com ${l.qtdBD} consultor(es) no BD` : ''}</small>` : l.cobre ? `<small class="q-fer cobre">${l.cobre.map(x => `cobrindo a equipe ${x.sufixo ? 'da ' + esc(x.sufixo.toLowerCase()) + ' ' : ''}${x.substituido ? 'de ' + esc(tituloNome(x.substituido).split(' ')[0]) + (x.motivo ? ' (' + esc(x.motivo) + ')' : '') : ''} · ${x.n} consultor(es)`).join(' · ')} (Qtd inclui)</small>` : ''}</td>
     <td><input class="mm-op" list="mmOps" value="${esc((mt.op || {})[l.chave] || '')}" placeholder="${esc(l.opAuto || l.op || 'escolha a operação')}"></td>
     <td class="dir mm-qtd"><input type="number" min="0" class="mm-q" value="${(mt.qtd || {})[l.chave] ?? ''}" placeholder="${l.qtdBD}" title="Consultores ativos no BD: ${l.qtdBD}. Digite só se quiser outro número."></td>
     <td>${multSel(mt._de === mt._mes || !l.nBase ? (mt.n || {})[l.chave] : undefined, sup, l.nBase)}</td>
@@ -1161,7 +1178,7 @@ function conferir(arq, aba, iCab, cab, m) {
     const notas = r.regs.map(x => x[7]).filter(v => v !== null);
     const tam = JSON.stringify(lotes).length;
     // aba META do arquivo (metas de supervisores e monitores do mês do arquivo)
-    const metaAba = { sup: [], mon: [] }; arq.abas.filter(a => a !== aba && /meta/.test(norm(a.nome))).forEach(a => { const x = lerAbaMeta(a); metaAba.sup.push(...x.sup); metaAba.mon.push(...x.mon); });
+    const metaAba = { sup: [], mon: [], tot: {} }; arq.abas.filter(a => a !== aba && /meta/.test(norm(a.nome))).forEach(a => { const x = lerAbaMeta(a); metaAba.sup.push(...x.sup); metaAba.mon.push(...x.mon); Object.assign(metaAba.tot, x.tot); });
     const mesMeta = () => mesDoNomeArq(arq.nome, todosMeses) || todosMeses.slice().sort().pop() || arq.mes; // o mês do dashboard (nome do arquivo) ou o mais recente dele
     f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('check')}</span><div><h2>Conferir antes de salvar</h2><p>${esc(arq.nome)} · ${meses.map(mesTxt).join(', ') || '—'}</p></div></header>
       <div class="an-chips"><span><small>Monitorias</small><b>${r.regs.length.toLocaleString('pt-BR')}</b></span><span><small>Nota média</small><b>${notas.length ? fmt(notas.reduce((a, b) => a + b, 0) / notas.length, 1) + '%' : '—'}</b></span><span><small>Critérios (Sim/Não)</small><b>${r.cls.crit.length}</b></span><span><small>Outros campos</small><b>${r.cls.num.length + r.cls.cat.length}</b></span><span><small>Fora do BD</small><b>${r.fora.length}</b></span></div>
@@ -1185,7 +1202,7 @@ function conferir(arq, aba, iCab, cab, m) {
       lista = lista.filter(x => !(x.tipo === 'lote' && (x.chaveArq === chaveArq || chaveDoArquivo(x.arquivo) === chaveArq) && meses.includes(x.mes)) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
       const novo = JSON.stringify(lista); let ok = true; try { localStorage.setItem(KEY, novo); } catch (e) { ok = false; }
       if (!ok || (localStorage.getItem(KEY) || '').length !== novo.length) { const x = document.getElementById('miMsg'); x.textContent = 'O navegador ficou sem espaço para guardar tantas monitorias. Desmarque alguns meses e salve de novo.'; x.className = 'msg erro'; return; }
-      if (metaAba.sup.length + metaAba.mon.length) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; (mm.planilha = mm.planilha || {})[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon }; gravar(KEY_DES, D2); }
+      if (metaAba.sup.length + metaAba.mon.length) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; (mm.planilha = mm.planilha || {})[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon, tot: metaAba.tot }; gravar(KEY_DES, D2); }
       est.mes = meses[meses.length - 1] || est.mes; est.pag = 1;
       filaRes.push({ arquivo: arq.nome, mesArq: arq.mesArq, meses: meses.slice(), n: meses.reduce((a, k) => a + contaMes[k], 0), nMes: arq.mesArq ? contaMes[arq.mesArq] || 0 : null, sup: metaAba.sup.length, mon: metaAba.mon.length, mesMeta: metaAba.sup.length + metaAba.mon.length ? mesMeta() : '' });
       if (filaImp.length) { render(); proximoDaFila(); }
