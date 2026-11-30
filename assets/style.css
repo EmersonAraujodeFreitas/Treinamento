@@ -1905,3 +1905,24 @@ body.so-consultor .btn-recolher{display:none}
 .q-q4{margin-bottom:14px}.q-q4>summary{list-style:none;cursor:pointer;margin:0}.q-q4>summary::-webkit-details-marker{display:none}
 .q-q4>summary::after{content:"▾";margin-left:auto;color:var(--tinta-3);align-self:center;transition:transform .15s}.q-q4[open]>summary::after{transform:rotate(180deg)}
 .q-q4-corpo{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+/* monitorias: sem espaços vazios e listas no mesmo modelo */
+.q-pilha{display:flex;flex-direction:column;gap:16px;min-width:0}.q-pilha>.cartao{margin:0}.q-pilha>.cartao:last-child{flex:1}
+.q-semmon-c{margin-top:16px}
+.q-semmon-c .q-semmon{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));max-height:260px}
+.q-of-pessoas{overflow-x:hidden;padding-right:4px}
+.q-of-pessoas>div:hover{transform:none}
+.q-of-pessoas em{flex:none;padding-left:6px}
+.q-of-hist{display:flex;flex-direction:column;gap:16px;margin-top:16px}
+.q-of-pessoas.q-rein{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px;max-height:none}
+.q-rein .q-av{font-size:11px}
+.db-pt-f{font-size:12.5px;font-weight:800;paint-order:stroke;stroke:var(--superficie);stroke-width:3px}
+.q-pilha>.cartao{flex:1}
+.q-tipo-bar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin-top:14px;gap:2px}
+.q-tipo-bar i{display:block;min-width:4px}
+.q-tipo-leg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12.5px;color:var(--tinta-2)}
+.q-tipo-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.mon-form>.cab-card{position:relative}
+.mon-fechar{margin-left:auto;align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--borda-forte);background:var(--sup-2);color:var(--tinta-2);font-weight:700;cursor:pointer;font-size:14px}
+.mon-fechar span{font-size:13px}
+.mon-fechar:hover{background:var(--ruim-bg);color:var(--ruim);border-color:var(--ruim)}
+#monHist.on{outline:2px solid var(--marca);outline-offset:1px}
