@@ -1003,7 +1003,7 @@ let dlgImp = null;
 // mesmo "tipo" de arquivo em meses diferentes (Dashboard Qualidade - Outubro / - Novembro) tem a mesma chave:
 // o arquivo importado depois substitui os meses que ele traz, sem duplicar monitorias
 const MESES_NOMES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const chaveDoArquivo = nome => hashTxt(norm(String(nome || '').replace(/\.[a-z0-9]+$/i, '')).replace(new RegExp('\\b(' + MESES_NOMES.join('|') + '|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\\b', 'g'), ' ').replace(/\(\d+\)|\d+/g, ' ').replace(/[\s_.-]+/g, ' ').trim());
+const chaveDoArquivo = nome => hashTxt(norm(String(nome || '').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' ')).replace(new RegExp('\\b(' + MESES_NOMES.join('|') + '|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\\b', 'g'), ' ').replace(/\(\d+\)|\d+/g, ' ').replace(/[\s_.-]+/g, ' ').trim());
 // mês pelo nome do arquivo ("… - Novembro") com o ano dos dados
 function mesDoNomeArq(nome, meses) {
   const n = norm(String(nome || '')).replace(/\.[a-z0-9]+$/, '').replace(/[_]+/g, ' ');
@@ -1233,6 +1233,10 @@ function todas() {
   const t = localStorage.getItem(KEY) || '[]';
   if (t === cacheTxt) return cacheTodas;
   const raw = JSON.parse(t) || [], out = [];
+  // a mesma monitoria vinda de arquivos diferentes (ex.: dashboards de meses diferentes com o histórico inteiro) conta uma vez só:
+  // vale a do arquivo importado por último
+  raw.sort((a, b) => String(b.importadoEm || '').localeCompare(String(a.importadoEm || '')));
+  const visto = new Map();
   raw.forEach(r => {
     if (r.tipo !== 'lote') { if (r && r.data) out.push(r); return; }
     const nc = (r.crit || []).length, nn = (r.num || []).length;
@@ -1243,6 +1247,8 @@ function todas() {
       (r.crit || []).forEach((h, k) => { const v = l[FIXAS + k]; if (v !== null && v !== undefined) { crit[h] = v; campos[h] = v === 1 ? 'Sim' : v === 0 ? 'Não' : 'Parcial'; } });
       (r.num || []).forEach((h, k) => { const v = l[FIXAS + nc + k]; if (v !== null && v !== undefined) campos[h] = v; });
       (r.cat || []).forEach((h, k) => { const v = l[FIXAS + nc + nn + k]; if (v) campos[h] = v; });
+      const ch = [l[0], norm(String(l[1] || '')), limpaAval(l[4]), l[7], l[6], l[5]].join('|'), dono = visto.get(ch);
+      if (dono !== undefined && dono !== r.chaveArq) return; visto.set(ch, r.chaveArq);
       out.push({ id: r.id + ':' + i, loteId: r.id, idx: i, origem: 'importada', arquivo: r.arquivo, data: l[0], nome: l[1], matricula: l[2], supervisor: l[3], avaliador: l[4], canal: l[5], atendimento: l[6], nota: l[7], positivos: l[8], melhorias: l[9], crit, campos, respostas: {}, criticas: [] });
     });
   });
