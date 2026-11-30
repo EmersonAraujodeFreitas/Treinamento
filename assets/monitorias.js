@@ -683,12 +683,12 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   </section>
   ${(() => { // feedbacks das monitorias do mês (lançados na plataforma ou da aba Feedback da Fonte), cruzados pelo ID
     const lig = filtro.map(m => ({ m, fx: fbDaMonitoria(m) || [] })), fxs = lig.flatMap(x => x.fx);
-    const com = lig.filter(x => x.fx.length).length, pend = lig.length - com;
+    const com = lig.filter(x => x.fx.length || x.m._fb).length, pend = lig.length - com, semBase = !feedbacks().lista.length;
     const conc = fxs.filter(f => /^sim/i.test(String(f.concorda || '').trim())).length, nao = fxs.filter(f => /^n[aã]o/i.test(String(f.concorda || '').trim()));
     const dias = fxs.map(f => f.dataMonitoria && f.dataFeedback ? (new Date(f.dataFeedback + 'T12:00:00') - new Date(f.dataMonitoria + 'T12:00:00')) / 864e5 : null).filter(d => d !== null && d >= 0 && d < 120);
     if (!lig.length) return '';
     return `<section class="q-fbres"><div class="q-fbk"><small>Monitorias com feedback</small><b>${com}<span> de ${lig.length}</span></b><em>${fmt(lig.length ? com / lig.length * 100 : 0, 1)}%</em></div>
-      <div class="q-fbk${pend ? ' alerta' : ''}"><small>Sem feedback</small><b>${pend}</b><em>${pend ? 'aguardando devolutiva' : 'tudo devolvido'}</em></div>
+      <div class="q-fbk${pend ? ' alerta' : ''}"><small>Sem feedback</small><b>${pend}</b><em>${pend ? 'aguardando devolutiva' : 'tudo devolvido'}</em></div>${semBase ? `<p class="q-fbaviso">${G.ic('alert', '')} Contagem pela coluna “Feedback realizado” da Form1. Importe a Fonte de novo para trazer a guia <b>Feedback</b> (concordância, comentários e prazo).</p>` : ''}
       <div class="q-fbk"><small>Colaborador concorda</small><b>${fxs.length ? fmt(conc / fxs.length * 100, 1) + '%' : '—'}</b><em>${nao.length} não concorda(m)</em></div>
       <div class="q-fbk"><small>Prazo médio do feedback</small><b>${dias.length ? fmt(dias.reduce((a, b) => a + b, 0) / dias.length, 1) : '—'}<span> dia(s)</span></b><em>da monitoria até a devolutiva</em></div>
       ${nao.length ? `<details class="q-fbnao"><summary>${nao.length} feedback(s) em que o colaborador não concorda</summary><ul>${nao.slice(0, 20).map(f => { const m = lig.find(x => x.fx.includes(f)).m; return `<li><b>${esc(tituloNome(m.nome))}</b> · ${dataBR(f.dataFeedback)} · nota ${f.nota != null ? fmt(f.nota <= 1 ? f.nota * 100 : f.nota, 1) + '%' : '—'}<br><small>${esc(f.comentario || 'sem comentário')}</small></li>`; }).join('')}</ul></details>` : ''}</section>`; })()}
@@ -789,7 +789,7 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
       geral: { feitas: M0.planilha ? filtro.length : feitasSup + feitasMon, meta: metaGeral },
       sup: { feitas: feitasSup, meta: metaSup }, mon: { feitas: feitasMon, meta: metaMon },
       ativos: vigF.length, cobertos: cobertos.length, semMon: semMon.length, consAval,
-      fb: { com: lig.filter(x => x.length).length, pend: lig.filter(x => !x.length).length, n: fxs.length, conc: fxs.filter(f => /^sim/i.test(String(f.concorda || '').trim())).length, prazo: dias.length ? dias.reduce((a, b) => a + b, 0) / dias.length : null },
+      semBaseFb: !feedbacks().lista.length, fb: { com: filtro.filter((m, i) => lig[i].length || m._fb).length, pend: filtro.filter((m, i) => !lig[i].length && !m._fb).length, n: fxs.length, conc: fxs.filter(f => /^sim/i.test(String(f.concorda || '').trim())).length, prazo: dias.length ? dias.reduce((a, b) => a + b, 0) / dias.length : null },
       ops: ops.map(o => { const xs = filtro.filter(m => rotOrg(P.opDe(m)) === o); return { o, n: xs.length, nota: media_(xs.map(m => m.nota)) }; }).filter(x => x.n),
       pecs: pecLista.slice(0, 5).map(x => ({ pec: x.pec, oc: x.oc, mons: x.mons.size })),
       abaixoMeta: M.linhasSup.concat(M.linhasMon).filter(l => l.meta && l.feitas < l.meta).map(l => ({ nome: tituloNome(l.nome), feitas: l.feitas, meta: l.meta, tipo: M.linhasSup.includes(l) ? 'Supervisor' : 'Monitor' })).sort((a, b) => a.feitas / a.meta - b.feitas / b.meta),

@@ -91,7 +91,7 @@ function render() {
     kpi('Quadro ativo', fmt(Q.ativos.length, 0), Q.periodo ? `BD ${mesCurto(Q.periodo)}${Q.exato ? '' : ' (último disponível)'}` : 'BD não importado', '#0f3a6b', 'users'),
     kpi('Monitorias', k ? fmt(k.geral.feitas, 0) : '—', k && k.geral.meta ? `${fp(pct(k.geral.feitas, k.geral.meta), 0)} da meta de ${fmt(k.geral.meta, 0)}` : 'sem meta no mês', '#f5c542', 'headset'),
     kpi('Nota de qualidade', k ? fp(k.nota) : '—', k ? `${delta(k.nota, k.notaAnt) || 'média do mês'}` : 'sem monitorias', k ? corNota(k.nota) : '#8a96a8', 'star'),
-    kpi('Feedback devolvido', k && k.total ? fp(pct(k.fb.com, k.total), 0) : '—', k ? `${k.fb.pend} sem feedback` : '—', '#6250d6', 'send'),
+    kpi('Feedback devolvido', k && k.total ? fp(pct(k.fb.com, k.total), 0) : '—', k ? `${k.fb.pend} sem feedback${k.semBaseFb ? ' · reimporte a Fonte (guia Feedback)' : ''}` : '—', '#6250d6', 'send'),
     kpi('Pendências', fmt(nPend, 0), pAlta.length ? `${pAlta.length} grupo(s) de prioridade alta` : 'nenhuma de prioridade alta', nPend ? '#c0362f' : '#1b8a5a', 'alert')
   ].join('');
 
