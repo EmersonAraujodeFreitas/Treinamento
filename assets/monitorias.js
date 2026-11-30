@@ -1346,7 +1346,8 @@ async function lerArquivoImp(file) {
   const prog = XLSXLeitor.barra(msg);
   const abas = (/\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), { progresso: prog, escolher: previas => { const boas = previas.filter(a => a.linhas.filter(Boolean).length > 1 && !/^bd\b|bd geral/.test(norm(a.nome)) && !/^feedbacks?$/.test(norm(a.nome).trim())).sort((a, b) => pont(b) - pont(a)); const metas = previas.filter(a => /meta/.test(norm(a.nome)) || /^feedbacks?$/.test(norm(a.nome).trim())).map(a => a.nome); return boas.length ? [...new Set([boas[0].nome, ...metas])] : previas.map(a => a.nome); } })).filter(a => a.linhas && a.linhas.filter(Boolean).length > 1);
   if (!abas.length) throw new Error('O arquivo não tem linhas.');
-  abas.sort((a, b) => pont(b) - pont(a) || (/^bd geral/.test(norm(a.nome)) ? 1 : 0) - (/^bd geral/.test(norm(b.nome)) ? 1 : 0));
+  const secund = a => /^feedbacks?$|^meta$/.test(norm(a.nome).trim()) ? 1 : 0; // abas de apoio (Feedback, META) nunca são a base principal
+  abas.sort((a, b) => secund(a) - secund(b) || pont(b) - pont(a) || (/^bd geral/.test(norm(a.nome)) ? 1 : 0) - (/^bd geral/.test(norm(b.nome)) ? 1 : 0));
   const mesArq = mesDoNomeArq(file.name, []);
   // base completa da qualidade (Fonte: Form1 com Colaborador, Nome, Monitoria e Data Lançamento) também entra sozinha
   const cab0 = (abas[0].linhas[cabDe(abas[0].linhas)] || []).map(c => norm(String(c ?? '')));

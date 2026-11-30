@@ -133,7 +133,8 @@ function nucleo() {
       pos = fim + 6; cont++;
       // planilhas com fórmula arrastada até o fim (ex.: aba Feedback com 1 milhão de linhas e só uma coluna preenchida):
       // depois de 5000 linhas seguidas com no máximo 1 valor, o resto é vazio
-      if (vals.filter(v => v !== null && v !== undefined && v !== '').length <= 1) { if (++aba._caudaN > 5000 && cont > 6000) { linhas.length = r - 5000 > 0 ? r - 5000 : linhas.length; break; } } else aba._caudaN = 0;
+      const cheios = vals.filter(v => v !== null && v !== undefined && v !== '').length, vz = v => v === null || v === undefined || v === '';
+      if (cheios <= 1 || (cheios <= 3 && vz(vals[0]) && vz(vals[1]))) { if (++aba._caudaN > 5000 && cont > 6000) { linhas.length = r - 5000 > 0 ? r - 5000 : linhas.length; break; } } else aba._caudaN = 0;
       if (maxLinhas && cont >= maxLinhas) break;
       if (progresso && pos - ultimo > 400000) { ultimo = pos; progresso(pos / N); }
     }
