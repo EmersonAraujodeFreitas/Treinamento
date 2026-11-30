@@ -1844,3 +1844,21 @@ body.so-consultor .btn-recolher{display:none}
 @media (max-width:760px){.rx2-nav{flex-wrap:wrap}}
 .meu-mon footer{all:unset;display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
 .meu-mon footer .tag{white-space:nowrap}
+/* resumo: anéis com o título embaixo (sem sobrepor o arco) e painéis que preenchem a altura */
+.rx2-p{display:flex;flex-direction:column}
+.rx2-anel{display:flex;flex-direction:column;align-items:center;gap:6px}
+.rx2-anel>b{font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase}
+.rx2-anel .db-a-txt small{display:none}
+.rx2-aneis{margin-bottom:4px}
+.rx2-evo{flex:1;min-height:150px;height:auto;gap:10px;padding-top:4px}
+.rx2-evo div{height:100%;justify-content:flex-end}
+.rx2-evo i{width:62%;max-width:56px;min-height:6px;order:1}
+.rx2-evo b{order:0;margin-bottom:2px}
+.rx2-evo small{order:2;margin-top:4px}
+.rx2-evo{display:flex;align-items:stretch}
+.rx2-evo>div{display:flex;flex-direction:column;align-items:center;height:auto}
+.rx2-ec{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;min-height:90px}
+.rx2-ec i{display:block;width:62%;max-width:56px;border-radius:6px 6px 2px 2px}
+.rx2-evo>div>b{order:0}.rx2-evo>div>small{order:2}
+.rx2-ec{flex-direction:column;align-items:center;justify-content:flex-end;gap:3px}
+.rx2-ec b{font-size:12px;color:var(--marca-escura)}

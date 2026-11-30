@@ -127,12 +127,12 @@ function montar() {
   }).join('') : `<p class="rx-vazio">Nenhum relatório de desempenho importado para ${mesTxt(mes)}.</p>`;
 
   /* qualidade */
-  const anel = (tit_, f, m, cor) => DB.anel({ titulo: tit_, pct: m ? f / m : 0, centro: m ? fp(f / m * 100, 0) : '—', sub: `${fmt(f, 0)} de ${m ? fmt(m, 0) : '—'}`, cor });
+  const anel = (tit_, f, m, cor) => `<div class="rx2-anel">${DB.anel({ titulo: '', pct: m ? f / m : 0, centro: m ? fp(f / m * 100, 0) : '—', sub: `${fmt(f, 0)} de ${m ? fmt(m, 0) : '—'}`, cor })}<b style="color:${cor}">${tit_}</b></div>`;
   const maxPec = k && k.pecs.length ? k.pecs[0].oc : 1;
   const qualHtml = k ? `<div class="rx2-aneis">${anel('Geral', k.geral.feitas, k.geral.meta, '#d4a20b')}${anel('Supervisores', k.sup.feitas, k.sup.meta, '#1d5fae')}${anel('Monitores', k.mon.feitas, k.mon.meta, '#8e44c9')}</div>
       <h3 class="rx-h3">Nota por operação</h3>
       <div class="rx2-barras">${k.ops.slice().sort((a, b) => (b.nota || 0) - (a.nota || 0)).map(o => `<div><span>${esc(o.o)}<small>${o.n} mon.</small></span><i><i style="width:${Math.max(2, Math.min(100, o.nota || 0))}%;background:${corNota(o.nota)}"></i></i><b style="color:${corNota(o.nota)}">${fp(o.nota)}</b></div>`).join('') || '<p class="rx-vazio">—</p>'}</div>
-      ${evo.length > 1 ? `<h3 class="rx-h3">Evolução da nota</h3><div class="rx2-evo">${evo.map(e => `<div><i style="height:${Math.max(4, ((e.nota || 0) - 60) / 40 * 64)}px;background:${corNota(e.nota)}"></i><b>${e.nota === null ? '—' : fmt(e.nota, 1)}</b><small>${mesCurto(e.k)}</small></div>`).join('')}</div>` : ''}` : `<p class="rx-vazio">Nenhuma monitoria em ${mesTxt(mes)}.</p>`;
+      ${evo.length > 1 ? `<h3 class="rx-h3">Evolução da nota</h3><div class="rx2-evo">${evo.map(e => { const lo = Math.max(0, Math.floor(Math.min(...evo.map(x => x.nota || 100)) / 5) * 5 - 10); return `<div><span class="rx2-ec"><b>${e.nota === null ? '—' : fmt(e.nota, 1)}</b><i style="height:${Math.max(6, ((e.nota || lo) - lo) / (100 - lo) * 100)}%;background:${corNota(e.nota)}"></i></span><small>${mesCurto(e.k)}</small></div>`; }).join('')}</div>` : ''}` : `<p class="rx-vazio">Nenhuma monitoria em ${mesTxt(mes)}.</p>`;
   const ofHtml = k ? `<h3 class="rx-h3">PECs com mais ocorrências</h3>
       <div class="rx2-barras">${k.pecs.map(p => `<div><span>${esc(p.pec)}<small>${p.mons} mon.</small></span><i><i style="width:${p.oc / maxPec * 100}%;background:#c0362f"></i></i><b>${p.oc}</b></div>`).join('') || '<p class="rx-vazio">Sem ocorrências.</p>'}</div>
       <h3 class="rx-h3">Feedback das monitorias</h3>
