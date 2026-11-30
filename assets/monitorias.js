@@ -75,7 +75,9 @@ function feriasNoMes(f, mes) {
   const a = f.inicio ? new Date(f.inicio + 'T12:00:00') : ini, b = f.fim ? new Date(f.fim + 'T12:00:00') : fim;
   const x = Math.max(a, ini), y = Math.min(b, fim); return y >= x && (y - x) / 864e5 + 1 >= 15;
 }
-const metaPlanilha = mes => (((((ler(KEY_DES, {}) || {}).metasMon) || {}).planilha) || {})[mes] || null;
+// aba META gravada para o mês: só vale se o arquivo de origem é desse mês (pelo nome). Importações antigas, que
+// gravavam a META no mês com mais monitorias, ficam de fora e não misturam metas de um mês em outro
+const metaPlanilha = mes => { const pl = (((((ler(KEY_DES, {}) || {}).metasMon) || {}).planilha) || {})[mes] || null; return pl && mesDoNomeArq(pl.arquivo, [mes]) === mes ? pl : null; };
 /* aba META da planilha de monitorias: tabelas "Nome supervisor" / "Nome monitor" com Operação, Qtd, Meta, Redução, Feitas e Feedback
    (podem estar lado a lado na mesma aba) */
 function lerAbaMeta(aba) {
@@ -1211,7 +1213,7 @@ function conferir(arq, aba, iCab, cab, m) {
       lista = lista.filter(x => !(x.tipo === 'lote' && (x.chaveArq === chaveArq || chaveDoArquivo(x.arquivo) === chaveArq) && meses.includes(x.mes)) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
       const novo = JSON.stringify(lista); let ok = true; try { localStorage.setItem(KEY, novo); } catch (e) { ok = false; }
       if (!ok || (localStorage.getItem(KEY) || '').length !== novo.length) { const x = document.getElementById('miMsg'); x.textContent = 'O navegador ficou sem espaço para guardar tantas monitorias. Desmarque alguns meses e salve de novo.'; x.className = 'msg erro'; return; }
-      if (metaAba.sup.length + metaAba.mon.length && mesMeta()) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; (mm.planilha = mm.planilha || {})[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon, tot: metaAba.tot }; gravar(KEY_DES, D2); }
+      if (metaAba.sup.length + metaAba.mon.length && mesMeta()) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; mm.planilha = Object.fromEntries(Object.entries(mm.planilha || {}).filter(([k, v]) => v && mesDoNomeArq(v.arquivo, [k]) === k)); mm.planilha[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon, tot: metaAba.tot }; gravar(KEY_DES, D2); }
       est.mes = meses[meses.length - 1] || est.mes; est.pag = 1;
       filaRes.push({ arquivo: arq.nome, mesArq: arq.mesArq, meses: meses.slice(), n: meses.reduce((a, k) => a + contaMes[k], 0), nMes: arq.mesArq ? contaMes[arq.mesArq] || 0 : null, sup: metaAba.sup.length, mon: metaAba.mon.length, mesMeta: metaAba.sup.length + metaAba.mon.length ? mesMeta() : '' });
       if (filaImp.length) { render(); proximoDaFila(); }
