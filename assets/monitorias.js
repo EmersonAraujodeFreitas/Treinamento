@@ -1200,7 +1200,9 @@ function conferir(arq, aba, iCab, cab, m) {
     // base muito grande: sugere os 6 meses mais recentes (o navegador tem espaço limitado)
     // mês no nome do arquivo: atualiza esse mês; os outros meses do arquivo só entram se ainda não houver monitorias deles
     const jaTem = new Set((ler(KEY, []) || []).filter(x => x.tipo === 'lote' || x.data).map(x => x.mes || String(x.data || '').slice(0, 7)));
-    const padrao = arq.mesArq && todosMeses.includes(arq.mesArq) ? todosMeses.filter(k => k === arq.mesArq || !jaTem.has(k)) : r.regs.length > 25000 ? todosMeses.slice(-6) : todosMeses;
+    // a Fonte é a base oficial e mais atual: substitui todos os meses que traz. O dashboard (mês no nome) só preenche meses
+    // que ainda não têm monitorias — dele vêm as metas da aba META — para não voltar a um retrato mais antigo da base
+    const padrao = arq.mesArq ? todosMeses.filter(k => !jaTem.has(k)) : r.regs.length > 25000 ? todosMeses.slice(-6) : todosMeses;
     let { lotes, chaveArq, meses } = montarLotes(arq, r, padrao);
     const notas = r.regs.map(x => x[7]).filter(v => v !== null);
     const tam = JSON.stringify(lotes).length;
@@ -1220,7 +1222,7 @@ function conferir(arq, aba, iCab, cab, m) {
       <div class="dlg-rod"><small class="msg" id="miMsg"></small><span><button type="button" class="btn btn-sec" id="miVoltar2">Voltar</button> <button type="button" class="btn btn-pri" id="miSalvar"${r.regs.length ? '' : ' disabled'}>${G.ic('check')}Salvar ${r.regs.length.toLocaleString('pt-BR')} monitoria(s)</button></span></div>`;
     G.icones(f);
     document.getElementById('miVoltar2').onclick = () => mapear(arq, arq.abas.indexOf(aba));
-    const atualizarSel = () => { const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n; };
+    const atualizarSel = () => { const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n && !(metaAba.sup.length + metaAba.mon.length && mesMeta()); if (!n && metaAba.sup.length + metaAba.mon.length && mesMeta()) document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar só as metas`; };
     f.querySelectorAll('.mi-meses input').forEach(i => i.onchange = atualizarSel);
     if (arq.auto) setTimeout(() => { const b = document.getElementById('miSalvar'); if (b) b.click(); }, 80);
     if (todosMeses.length > 1) atualizarSel();
@@ -1232,7 +1234,7 @@ function conferir(arq, aba, iCab, cab, m) {
       if (!ok || (localStorage.getItem(KEY) || '').length !== novo.length) { const x = document.getElementById('miMsg'); x.textContent = 'O navegador ficou sem espaço para guardar tantas monitorias. Desmarque alguns meses e salve de novo.'; x.className = 'msg erro'; return; }
       if (metaAba.sup.length + metaAba.mon.length && mesMeta()) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; mm.planilha = Object.fromEntries(Object.entries(mm.planilha || {}).filter(([k, v]) => v && mesDoNomeArq(v.arquivo, [k]) === k)); mm.planilha[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon, tot: metaAba.tot }; gravar(KEY_DES, D2); }
       est.mes = meses[meses.length - 1] || est.mes; est.pag = 1;
-      filaRes.push({ arquivo: arq.nome, mesArq: arq.mesArq, meses: meses.slice(), n: meses.reduce((a, k) => a + contaMes[k], 0), nMes: arq.mesArq ? contaMes[arq.mesArq] || 0 : null, sup: metaAba.sup.length, mon: metaAba.mon.length, mesMeta: metaAba.sup.length + metaAba.mon.length ? mesMeta() : '' });
+      filaRes.push({ arquivo: arq.nome, mesArq: arq.mesArq, meses: meses.slice(), n: meses.reduce((a, k) => a + contaMes[k], 0), nMes: arq.mesArq ? (meses.includes(arq.mesArq) ? contaMes[arq.mesArq] || 0 : 'mantidas as da Fonte') : null, sup: metaAba.sup.length, mon: metaAba.mon.length, mesMeta: metaAba.sup.length + metaAba.mon.length ? mesMeta() : '' });
       if (filaImp.length) { render(); proximoDaFila(); }
       else if (filaRes.length > 1 || arq.auto) { render(); resumoImport(); }
       else { dlgImp.close(); render(); }
