@@ -48,6 +48,13 @@ const normU = u => String(u || '').trim().toUpperCase();
 function toastN(t) { const el = document.getElementById('toast'); if (!el) return; el.textContent = t; el.hidden = false; clearTimeout(toastN._t); toastN._t = setTimeout(() => el.hidden = true, 3200); }
 
 /* ---------------- estado ---------------- */
+// identificador deste aparelho (navegador): a sessão do servidor só vale junto com ele
+const K_DISP = 'inovacao_dispositivo_v1';
+function dispositivo() {
+  let d = ''; try { d = localStorage.getItem(K_DISP) || ''; } catch (e) { /* segue */ }
+  if (!/^[a-f0-9]{32,64}$/.test(d)) { d = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem(K_DISP, d); } catch (e) { /* segue */ } }
+  return d;
+}
 let sessao = null;             // { token, usuario:{usuario,nome,perfil}, permissoes, manter }
 let servidorDesatualizado = false;
 let versaoLocal = -1, aplicando = false, enviando = false, statusSinc = { estado: 'local', msg: '' };
@@ -58,7 +65,7 @@ async function api(metodo, caminho, corpo) {
   if (!API) throw new Error('Servidor não configurado.');
   let r;
   try {
-    r = await fetch(API + caminho, { method: metodo, headers: { 'Content-Type': 'application/json', ...(sessao && sessao.token ? { Authorization: 'Bearer ' + sessao.token } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined, cache: 'no-store' });
+    r = await fetch(API + caminho, { method: metodo, headers: { 'Content-Type': 'application/json', 'X-Dispositivo': dispositivo(), ...(sessao && sessao.token ? { Authorization: 'Bearer ' + sessao.token } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined, cache: 'no-store' });
   } catch (e) { const x = new Error('Sem conexão com o servidor.'); x.rede = true; throw x; }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && caminho !== '/login') { encerrar(j.erro || 'Sua sessão terminou. Entre novamente.'); throw new Error(j.erro || 'Sessão encerrada'); }
@@ -367,7 +374,7 @@ function carregarApp() {
     let i = 0;
     const prox = () => {
       if (i >= SCRIPTS.length) return res();
-      carregando('Montando o site…', 45 + Math.round(i / SCRIPTS.length * 50));
+      carregando('Carregando…', 45 + Math.round(i / SCRIPTS.length * 50));
       const s = document.createElement('script'); s.src = SCRIPTS[i++] + (VERSAO_APP ? '?v=' + VERSAO_APP : ''); s.onload = prox; s.onerror = prox; document.body.appendChild(s);
     };
     prox();
@@ -466,9 +473,9 @@ async function retomarSessao() {
     return false;
   }
   sessao = s;
-  carregando(`Olá, ${(s.usuario && (s.usuario.nome || s.usuario.usuario) || '').split(' ')[0]}! Carregando seus dados…`, 20);
+  carregando('Carregando…', 20);
   if (modoLocal()) { if (s.token) return false; await iniciar(); return true; }
-  try { aplicarEstado(await api('GET', '/estado')); carregando('Dados recebidos', 45); renovarSessao(true); }
+  try { aplicarEstado(await api('GET', '/estado')); carregando('Carregando…', 45); renovarSessao(true); }
   catch (e) {
     if (e.status === 403) { fimCarregamento(); abrirTrocaSenha(true); return true; }
     if (!e.rede) return false;

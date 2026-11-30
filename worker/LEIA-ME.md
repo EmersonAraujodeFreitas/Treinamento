@@ -2,9 +2,9 @@
 
 O servidor confere usuário e senha, entrega a cada perfil **só** os dados que ele pode ver e recusa gravações sem permissão. Nenhum dado fica no GitHub.
 
-## Atualizar o Worker (versão 2026-11-30-v14)
+## Atualizar o Worker (versão 2026-11-30-v15)
 
-Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-11-30-v14`.
+Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-11-30-v15`.
 
 ## Implantação pelo painel da Cloudflare (sem instalar nada)
 
@@ -35,6 +35,7 @@ Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index
 - Cada perfil recebe apenas os conjuntos de dados das guias liberadas; o resto nem chega ao navegador.
 - Gravação, edição e exclusão conferidas pela permissão do perfil.
 - 5 senhas erradas bloqueiam o usuário por 15 minutos; 20 erros vindos do mesmo endereço de rede bloqueiam esse endereço por 30 minutos.
+- A sessão fica presa ao aparelho: em outro computador, notebook ou celular é preciso entrar com usuário e senha (copiar o token não funciona).
 - O login responde do mesmo jeito exista ou não o usuário (não dá para descobrir quem tem acesso).
 - Senhas com 8 a 128 caracteres, letras e números, diferentes do usuário e fora da lista de senhas óbvias (conferido no servidor).
 - Perfil **Consultor**: o servidor entrega só a linha da própria pessoa no BD, as monitorias e feedbacks dela e o desempenho dela. Não grava nada.

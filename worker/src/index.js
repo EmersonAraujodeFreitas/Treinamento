@@ -233,9 +233,13 @@ function quadroDaEquipe(q, esc) {
 }
 
 /* ---------------- sessão ---------------- */
-async function criarSessao(env, u, manter) {
-  const exp = Date.now() + SESSAO_HORAS * 36e5;
-  const corpo = b64u(enc.encode(JSON.stringify({ u: u.usuario, s: u.sessao, exp })));
+// a sessão fica presa ao aparelho: o navegador manda um identificador próprio (X-Dispositivo) e o token só vale com ele.
+// Em outro computador, notebook ou celular é preciso entrar com usuário e senha de novo (copiar o token não adianta).
+const dispositivoDe = req => { const d = String(req.headers.get('X-Dispositivo') || ''); return /^[a-f0-9]{32,64}$/.test(d) ? d : ''; };
+async function criarSessao(env, u, manter, req) {
+  const exp = Date.now() + SESSAO_HORAS * 36e5, disp = req ? dispositivoDe(req) : '';
+  if (!disp) throw new Erro(400, 'Atualize a página (Ctrl+F5) e entre de novo.');
+  const corpo = b64u(enc.encode(JSON.stringify({ u: u.usuario, s: u.sessao, exp, d: (await hmac(env, 'disp:' + disp)).slice(0, 32) })));
   return corpo + '.' + await hmac(env, corpo);
 }
 async function autenticar(env, req) {
@@ -245,6 +249,8 @@ async function autenticar(env, req) {
   if (!corpo || !sig || !igualSeguro(sig, await hmac(env, corpo))) throw new Erro(401, 'Sessão inválida. Entre novamente.');
   let d; try { d = JSON.parse(new TextDecoder().decode(deb64u(corpo))); } catch (e) { throw new Erro(401, 'Sessão inválida.'); }
   if (!d.exp || d.exp < Date.now()) throw new Erro(401, 'Sessão expirada. Entre novamente.');
+  const disp = dispositivoDe(req);
+  if (!d.d || !disp || !igualSeguro(d.d, (await hmac(env, 'disp:' + disp)).slice(0, 32))) throw new Erro(401, 'Este aparelho precisa entrar com usuário e senha.');
   const u = await um(env, 'SELECT usuario, nome, perfil, ativo, sessao, trocar_senha FROM usuarios WHERE usuario = ?', d.u);
   if (!u || !u.ativo || u.sessao !== d.s) throw new Erro(401, 'Acesso encerrado. Entre novamente.');
   return u;
@@ -273,7 +279,7 @@ async function rotaLogin(env, req) {
   await exec(env, 'DELETE FROM tentativas WHERE usuario = ?', id);
   await registrar(env, id, 'login', ip);
   const perm = await permissoesDe(env, u.perfil);
-  return { token: await criarSessao(env, u, !!manter), usuario: { usuario: u.usuario, nome: u.nome, perfil: u.perfil, trocarSenha: !!u.trocar_senha }, permissoes: perm };
+  return { token: await criarSessao(env, u, !!manter, req), usuario: { usuario: u.usuario, nome: u.nome, perfil: u.perfil, trocarSenha: !!u.trocar_senha }, permissoes: perm };
 }
 async function rotaTrocarSenha(env, u, req) {
   const { atual, nova } = await req.json();
@@ -285,7 +291,7 @@ async function rotaTrocarSenha(env, u, req) {
   await exec(env, 'UPDATE usuarios SET sal = ?, hash = ?, trocar_senha = 0, sessao = sessao + 1, atualizado_em = ? WHERE usuario = ?', sal, await hashSenha(env, nova, sal), agora(), u.usuario);
   await registrar(env, u.usuario, 'trocou-senha', '');
   const novo = await um(env, 'SELECT * FROM usuarios WHERE usuario = ?', u.usuario);
-  return { token: await criarSessao(env, novo, true) };
+  return { token: await criarSessao(env, novo, true, req) };
 }
 async function rotaEstado(env, u) {
   const perm = await permissoesDe(env, u.perfil), ac = acessoDe(u.perfil, perm);
@@ -453,7 +459,7 @@ async function rotaAdmin(env, u, req, partes) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-11-30-v14', banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-11-30-v15', banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {
@@ -476,7 +482,7 @@ function cors(env, req) {
   const origem = req.headers.get('Origin') || '';
   const permitidas = String(env.ORIGENS || 'https://emersonaraujodefreitas.github.io').split(',').map(s => s.trim()).filter(Boolean);
   const ok = permitidas.includes(origem);
-  return { 'Access-Control-Allow-Origin': ok ? origem : permitidas[0] || '', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+  return { 'Access-Control-Allow-Origin': ok ? origem : permitidas[0] || '', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type,X-Dispositivo', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
 }
 const resposta = (env, req, corpo, status = 200) => new Response(corpo && corpo.__bruto ? corpo.__bruto : JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Cross-Origin-Resource-Policy': 'cross-origin', ...cors(env, req) } });
 
@@ -500,7 +506,7 @@ export default {
       if (rota === 'senha' && req.method === 'POST') return resposta(env, req, await rotaTrocarSenha(env, u, req));
       // LGPD: registra quem abriu a ficha de um consultor
       if (rota === 'acesso-ficha' && req.method === 'POST') { const c = await req.json().catch(() => ({})); await registrar(env, u.usuario, 'abriu ficha', String(c.nome || '').slice(0, 120)); return resposta(env, req, { ok: true }); }
-      if (rota === 'renovar' && req.method === 'POST') return resposta(env, req, { token: await criarSessao(env, u) });
+      if (rota === 'renovar' && req.method === 'POST') return resposta(env, req, { token: await criarSessao(env, u, false, req) });
       if (rota === 'versao' && req.method === 'GET') return resposta(env, req, { versao: await versao(env) });
       if (rota === 'estado' && req.method === 'GET') return resposta(env, req, await rotaEstado(env, u));
       if (rota === 'sincronizar' && req.method === 'POST') return resposta(env, req, await rotaSincronizar(env, u, req));
