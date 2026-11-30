@@ -1926,3 +1926,8 @@ body.so-consultor .btn-recolher{display:none}
 .mon-fechar span{font-size:13px}
 .mon-fechar:hover{background:var(--ruim-bg);color:var(--ruim);border-color:var(--ruim)}
 #monHist.on{outline:2px solid var(--marca);outline-offset:1px}
+/* criar acessos: caixas de seleção pequenas, em linha */
+.lote-perfis{gap:8px}
+.lote-perfis label.ck{display:inline-flex;flex-direction:row;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--borda);border-radius:999px;background:var(--sup-2);cursor:pointer;width:auto;margin:0}
+.lote-perfis label.ck input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;width:16px!important;height:16px!important;min-width:16px;margin:0;padding:0;flex:none;accent-color:var(--marca);transform:none}
+.lote-perfis label.ck span{font-size:13px;white-space:nowrap}
