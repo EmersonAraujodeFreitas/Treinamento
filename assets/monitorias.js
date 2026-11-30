@@ -641,8 +641,6 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   <div class="q-topo"><span>${G.ic('clock', '')} Último lançamento: <b>${ultima ? dataBR(ultima) : '—'}</b>${impEm ? ` · base importada em ${new Date(impEm).toLocaleDateString('pt-BR')} ${new Date(impEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
     </div>
   ${M.filtrado ? `<p class="q-filtro-meta">${G.ic('search', '')} Metas e números do filtro${est.sup ? ` · equipe ${esc(tituloNome(est.sup))}` : ''}${est.q ? ` · “${esc(est.q)}”` : ''}${M.consFiltro !== null && M.consFiltro !== undefined ? ` · ${M.consFiltro} consultor(es) no BD` : ''} — meta = consultores do filtro × monitorias por consultor</p>` : ''}
-  ${M0.planilha && !M.filtrado ? (() => { const pS = metaSup ? feitasSup / metaSup : null, pM = metaMon ? feitasMon / metaMon : null, pG = metaGeral ? (M.filtrado ? feitasSup + feitasMon : filtro.length) / metaGeral : null; const c = (t, v, p, cor) => `<div class="q-dash-c" style="--c:${cor}"><small>${t}</small><b>${v ?? '—'}</b><span>${p === null ? '—' : fmt(p * 100, 2) + '%'}</span><em>${p === null ? '' : 'faltam ' + fmt(Math.max(0, 1 - p) * 100, 2) + '%'}</em></div>`;
-    return `<section class="q-dash-metas"><p class="dica">${G.ic('target', '')} Metas da aba META do dashboard de ${mesTxt(est.mes)}</p>${c('Meta super', ptot.sup || metaSup, pS, '#1baf7a')}${c('Meta monitor', ptot.mon || metaMon, pM, '#b06ad9')}${c('Meta geral', metaGeral, pG, '#f5c542')}</section>`; })() : ''}
   <section class="q-placar">
     ${trilha('Geral', M0.planilha && !M.filtrado ? filtro.length : feitasSup + feitasMon, metaGeral, '#f5c542', ritmo)}
     ${trilha('Supervisores', feitasSup, metaSup, '#1baf7a', ritmo)}
@@ -1213,7 +1211,8 @@ function conferir(arq, aba, iCab, cab, m) {
     if (todosMeses.length > 1) atualizarSel();
     document.getElementById('miSalvar').onclick = () => {
       lista = ler(KEY, []) || [];
-      lista = lista.filter(x => !(x.tipo === 'lote' && (x.chaveArq === chaveArq || chaveDoArquivo(x.arquivo) === chaveArq) && meses.includes(x.mes)) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
+      // atualização mês a mês: o mês importado substitui tudo o que havia dele (de qualquer arquivo), sem somar bases repetidas
+      lista = lista.filter(x => !(x.tipo === 'lote' && meses.includes(x.mes)) && !(x.origem === 'importada' && meses.includes(String(x.data || '').slice(0, 7))) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
       const novo = JSON.stringify(lista); let ok = true; try { localStorage.setItem(KEY, novo); } catch (e) { ok = false; }
       if (!ok || (localStorage.getItem(KEY) || '').length !== novo.length) { const x = document.getElementById('miMsg'); x.textContent = 'O navegador ficou sem espaço para guardar tantas monitorias. Desmarque alguns meses e salve de novo.'; x.className = 'msg erro'; return; }
       if (metaAba.sup.length + metaAba.mon.length && mesMeta()) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; mm.planilha = Object.fromEntries(Object.entries(mm.planilha || {}).filter(([k, v]) => v && mesDoNomeArq(v.arquivo, [k]) === k)); mm.planilha[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon, tot: metaAba.tot }; gravar(KEY_DES, D2); }
@@ -1247,7 +1246,7 @@ function todas() {
       (r.crit || []).forEach((h, k) => { const v = l[FIXAS + k]; if (v !== null && v !== undefined) { crit[h] = v; campos[h] = v === 1 ? 'Sim' : v === 0 ? 'Não' : 'Parcial'; } });
       (r.num || []).forEach((h, k) => { const v = l[FIXAS + nc + k]; if (v !== null && v !== undefined) campos[h] = v; });
       (r.cat || []).forEach((h, k) => { const v = l[FIXAS + nc + nn + k]; if (v) campos[h] = v; });
-      const ch = [l[0], norm(String(l[1] || '')), limpaAval(l[4]), l[7], l[6], l[5]].join('|'), dono = visto.get(ch);
+      const ch = [l[0], norm(String(l[1] || '')), limpaAval(l[4]), l[7]].join('|'), dono = visto.get(ch);
       if (dono !== undefined && dono !== r.chaveArq) return; visto.set(ch, r.chaveArq);
       out.push({ id: r.id + ':' + i, loteId: r.id, idx: i, origem: 'importada', arquivo: r.arquivo, data: l[0], nome: l[1], matricula: l[2], supervisor: l[3], avaliador: l[4], canal: l[5], atendimento: l[6], nota: l[7], positivos: l[8], melhorias: l[9], crit, campos, respostas: {}, criticas: [] });
     });
