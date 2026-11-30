@@ -1862,3 +1862,8 @@ body.so-consultor .btn-recolher{display:none}
 .rx2-evo>div>b{order:0}.rx2-evo>div>small{order:2}
 .rx2-ec{flex-direction:column;align-items:center;justify-content:flex-end;gap:3px}
 .rx2-ec b{font-size:12px;color:var(--marca-escura)}
+/* coberturas: nome inteiro numa linha e o detalhe embaixo */
+.rx-cob li{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:1px;align-items:baseline}
+.rx-cob li span{white-space:normal;overflow:visible;font-weight:600}
+.rx-cob li small{grid-column:1;grid-row:2;line-height:1.35}
+.rx-cob li b{grid-column:2;grid-row:1/3;align-self:center}
