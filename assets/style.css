@@ -2019,3 +2019,17 @@ body.so-consultor .btn-recolher{display:none}
 .rx4-g td{display:table-cell}
 .rx4-g td svg{display:inline-block}
 .rx4-g td>svg,.rx4-g td>i{position:static!important;display:inline-block;width:14px;height:14px;margin:0 6px 0 0;vertical-align:-2px}
+.rx4 .rx4-tot{background:color-mix(in srgb,var(--marca) 7%,transparent)!important}
+.rx4 th.rx4-tot{font-weight:800}
+.rx4 td:nth-child(4),.rx4 th:nth-child(4){border-left:2px solid var(--borda-forte)}
+.rx4 td:nth-child(2),.rx4 td:nth-child(3),.rx4 th:nth-child(2),.rx4 th:nth-child(3){background:transparent}
+.rx4 .rx4-c small{min-width:58px}
+.rx4-p.cap .icb{color:#2a78d6}.rx4-p.per .icb{color:#8e44c9}
+/* captação e permanência: colunas estreitas (valor em cima, variação embaixo) para caber o Total */
+.rx4-p .rx4 th,.rx4-p .rx4 td{padding:4px 8px}
+.rx4-p .rx4-c{display:inline-flex;flex-direction:column;align-items:flex-end;gap:0}
+.rx4-p .rx4-c small{min-width:0!important;text-align:right;line-height:1.1}
+.rx4-p .rx4-c small .rx-d{font-size:10px}
+.rx4-p .rx4-v{min-width:0;padding:1px 6px}
+.rx4-p .rx4-t{white-space:normal;min-width:120px}
+.rx4-p .rx4-wrap{overflow-x:hidden}
