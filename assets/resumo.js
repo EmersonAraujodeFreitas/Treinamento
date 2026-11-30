@@ -177,7 +177,8 @@ window.RX_DETALHE_Q4 = xs => {
   };
   const descCurta = p => String(p.desc || '').split(/(?<=\.)\s+Por supervisor:/)[0];
   const ABA_TXT = { desempenho: 'Desempenho', buscar: 'Buscar consultor', 'at-base': 'Base de dados (BD)', 'analise-sup': 'Análise supervisão', 'analise-trein': 'Análise treinamento', painel: 'Minha área', admissao: 'Checklist de admissão', agenda: 'Planejamento', monitorias: 'Monitorias', cadastro: 'Cadastro de formação' };
-  const pendHtml = pend.length ? `<div class="rx2-pend">${pend.map((p, i) => `<details class="rx2-pi n-${p.nivel}"${i === 0 ? ' open' : ''}><summary><span class="rx-niv">${p.nivel === 'media' ? 'média' : p.nivel}</span><div><b>${esc(p.titulo)}</b><small>${esc(descCurta(p))}</small></div><em>${p.itens.length}</em></summary>
+  const pendImp = pend.filter(p => p.nivel === 'alta'); // no resumo só as pendências de prioridade alta
+  const pendHtml = pendImp.length ? `<div class="rx2-pend">${pendImp.map((p, i) => `<details class="rx2-pi n-${p.nivel}"${i === 0 ? ' open' : ''}><summary><span class="rx-niv">${p.nivel === 'media' ? 'média' : p.nivel}</span><div><b>${esc(p.titulo)}</b><small>${esc(descCurta(p))}</small></div><em>${p.itens.length}</em></summary>
       <div class="rx2-pc">${corpoPend(p)}${podeVer(p.aba) ? `<button type="button" class="btn btn-sec btn-mini rx2-ir" data-aba="${esc(p.aba)}">${G.ic('arrow-right')}Resolver em ${esc(ABA_TXT[p.aba] || p.aba)}</button>` : ''}</div></details>`).join('')}</div>` : '<p class="rx-vazio">Nenhuma pendência. Tudo em dia.</p>';
 
   const painel = (ic, t, sub, corpo, cls = '') => `<section class="rx2-p ${cls}"><header><span class="icb">${G.ic(ic)}</span><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div></header><div class="rx2-corpo">${corpo}</div></section>`;
@@ -194,7 +195,7 @@ window.RX_DETALHE_Q4 = xs => {
     ${painel('headset', 'Metas e nota de qualidade', 'Atingimento da meta de monitorias (aba META) e nota por operação', qualHtml)}
     ${painel('alert', 'Ofensores e feedback', 'PECs sinalizados, devolutivas e quem precisa de atenção', ofHtml ? `<div class="rx2-sec"><div>${ofHtml.trim().replace(/^<h3 class="rx-h3">/, '\u0000').replace(/<h3 class="rx-h3">/g, '</div><div><h3 class="rx-h3">').replace('\u0000', '<h3 class="rx-h3">')}</div></div>` : '<p class="rx-vazio">—</p>', 'rx2-espalha')}
   </div>
-  ${painel('flag', 'Pendências em aberto', 'Situação de hoje · abra cada uma para ver quem, de qual equipe e o quê', pendHtml, 'rx2-full')}
+  ${pendImp.length ? painel('flag', 'Pendências importantes', 'Prioridade alta, situação de hoje · abra cada uma para ver quem, de qual equipe e o quê', pendHtml, 'rx2-full') : ''}
   ${painel('users', 'Pessoas', `BD da operação${Q.periodo ? ' de ' + mesTxt(Q.periodo) : ''}`, pesHtml, 'rx2-full')}`;
   G.icones(raiz);
   const el = id => document.getElementById(id);
