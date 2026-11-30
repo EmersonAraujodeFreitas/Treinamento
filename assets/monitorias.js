@@ -466,7 +466,7 @@ function montarMetas(P, doMes, todasMon) {
       const consM = new Set(minhas.map(m => norm(m.nome))).size, feitas = todasP.length ? minhas.length : r.feitas || 0;
       const daEquipe = tipo === 'sup' ? doMes.filter(m => mesmoNome(m.supervisor || '', r.nome) || (ant && ant.eq.some(c => norm(c.nome) === norm(m.nome)))) : [];
       return { ...(ant || {}), tipo, chave: k, nome: tituloNome(r.nome), // o nome como está na aba META do mês
-        op: r.op || (own && (mt.op || {})[k]) || (ant && ant.op) || '', // a operação da aba META manda (digitação antiga não troca a célula) opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
+        op: r.op || (own && (mt.op || {})[k]) || (ant && ant.op) || '', opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
         feitas, fb: minhas.length ? minhas.reduce((a, m) => a + (m._fbN || 0), 0) : r.fb || 0, notaDada: media_(minhas.map(m => m.nota)), mediaEquipe: tipo === 'sup' ? media_(daEquipe.map(m => m.nota)) : undefined, equipe: daEquipe, minhas, consM, porCons: consM ? Math.round(minhas.length / consM) : null, planilha: true };
     };
     const fora = new Set(mt.fora || []);
@@ -936,10 +936,163 @@ function render() {
   if (est.form) formulario();
 }
 
+/* ---------- lançamento no modelo do formulário da Qualidade (Critérios de Qualidade, PECs) ----------
+   Cada PEC: houve sinalização? Sim → abre as subPECs para marcar; Não / Não se aplica → segue para a próxima.
+   Nota = 100% − o peso de cada PEC sinalizada (uma vez por PEC, como na Fonte); Não Conformidade Grave zera a nota. */
+const PECS = [
+  { k: 'qualidade', nome: 'Qualidade', peso: 7.8125, itens: [
+    ['Escuta ativa', 'Não se concentrou no que foi dito; aluno precisou repetir a informação'],
+    ['Gestão de espera', 'Excedeu 60s sem retorno, não negociou tempo maior, não avisou a ausência ou não agradeceu ao retornar'],
+    ['Iniciou chamada após 5 seg', 'Iniciou o script tardiamente, após 5s'],
+    ['Não iniciou chamada', 'Não iniciou o atendimento até o encerramento da chamada'],
+    ['Não ofereceu a pesquisa de satisfação', 'Não orientou o aluno a responder a pesquisa (receptivo)'],
+    ['Não personalizou atendimento', 'Não chamou pelo nome além do script; postura robotizada'],
+    ['Não reformulou atendimento', 'Não reformulou nem explicou de forma que o aluno entendesse'],
+    ['Não solicitou e-mail / tel para atualização cadastral', 'No ativo, só se houver acordo para retorno'],
+    ['Não verifica possíveis dúvidas', 'Não perguntou se ficou alguma dúvida (receptivo)'],
+    ['Sorriso na voz / Tom / Ritmo', 'Robotizado, sem sorriso na voz, fala rápida/lenta, tom alto/baixo'],
+    ['Utilizou Gírias / Pronuncia Incorreta', 'Gírias, vícios de linguagem recorrentes, linguagem pouco comercial'],
+    ['Atribui corretamente a interação (mídias)', 'Transferiu incorretamente a interação para colega/célula'],
+    ['Executa corretamente as tags (mídias)', 'Não usou as tags de acordo com o atendimento'],
+    ['Se expressa com boa ortografia, escrita e coerência (mídias)', 'Textos desconexos, falta de letras/acentos, abreviações']] },
+  { k: 'conducao', nome: 'Condução', peso: 6.25, itens: [
+    ['Atraso na tipificação', 'Não tipificou, encerrou sem seguir o acordado ou ficou em linha após finalizar'],
+    ['Identifica consulta / solicitação / requerimento e motivo (mídia)', 'Não orientou conforme a solicitação'],
+    ['Não deu continuidade ao atendimento', 'Não atendeu a demanda ou mandou falar com outro consultor'],
+    ['Não negociou retorno corretamente (data/hora)', 'Negociou retorno sem confirmar data e hora'],
+    ['Não negociou retorno dentro da escala', 'Agendou retorno fora da escala'],
+    ['Não orientou aluno quanto as formas de acesso ao portal/horário de atendimento', 'Não orientou acesso ao portal e horários'],
+    ['Não seguiu script', 'Não seguiu o script disponível'],
+    ['Não solicitou comprovante de pagamento', 'Não pediu o comprovante para confirmar o pagamento'],
+    ['Protocolo prenchido incompletamente', 'Gerou protocolo sem preencher os dados corretamente'],
+    ['Protocolo prenchido incorreto', 'Informações incorretas ou sem registrar conforme o atendimento'],
+    ['Tranferiu incorretamente', 'Transferiu quando deveria atender, sem avisar, para URA ou pós-online sem necessidade']] },
+  { k: 'negocio', nome: 'Negócio', peso: 15.625, itens: [
+    ['Não agregou valor a oferta', 'Não ligou produto, serviço, qualidade e preço à necessidade; não tangibilizou'],
+    ['Não criou LEAD corretamente', 'Criou LEAD com informações incorretas'],
+    ['Não gerou compromisso de pagamento', 'Sem urgência, sem negociar pagamento imediato/data, sem ofertar cartão'],
+    ['Não ofertou EAD', 'Não ofertou quando aplicável'],
+    ['Não ofertou pós graduação', 'Não ofertou quando aplicável'],
+    ['Não ofertou segunda graduação', 'Não ofertou quando aplicável'],
+    ['Tipificação incorreta', 'Tipificou diferente do que foi tratado']] },
+  { k: 'critico', nome: 'Negócio Crítico', peso: 21.875, itens: [
+    ['Cancelou direto', 'Cancelou sem tentar retenção nem argumentar'],
+    ['Não contorna objeções de forma oportuna, efetiva e correta', 'Não argumentou conforme a negativa nem usou a sondagem'],
+    ['Não criou LEAD', 'Não gerou LEAD (receptivo)'],
+    ['Não demonstrou conhecimento do produto', 'Disse não saber responder ao aluno'],
+    ['Não ofertou campanha vigente', 'Não apresentou a oferta do período'],
+    ['Não realizou consulta sistêmica', 'Perguntou dados que estavam no sistema / não consultou antes de responder'],
+    ['Não realizou sondagem', 'Não fez perguntas para entender a demanda antes de argumentar'],
+    ['Não solicitou dados para criação de LEAD', 'Não pediu as informações necessárias (receptivo)']] },
+  { k: 'informacao', nome: 'Informação', peso: 17.1875, itens: [
+    ['Abriu solicitação incorretamente', 'Solicitação errada ou fora da demanda'],
+    ['Cadastrou curso incorreto', 'Registrou curso errado'],
+    ['Confirmação de dados', 'Não confirmou CPF/matrícula, nome completo e data de nascimento'],
+    ['Informação incompleta', 'Omitiu informação essencial para o aluno entender ou executar'],
+    ['Informação incorreta', 'Informou algo contrário à fonte oficial vigente'],
+    ['Informou % da bolsa incorreto', 'Porcentagem de bolsa errada'],
+    ['Informou passo a passo para solicitação incorreto', 'Procedimento errado'],
+    ['Informou prazo incorreto', 'Prazo errado'],
+    ['Não abriu solicitação conforme acertado', 'Não abriu a solicitação combinada'],
+    ['Não esclareceu / informou sobre corte CR', 'Não esclareceu o corte CR da bolsa'],
+    ['Não gerou protocolo', 'Não gerou número de protocolo (receptivo)'],
+    ['Não informou passo a passo para solicitação', 'Não explicou o procedimento'],
+    ['Não informou sobre reajuste anual', 'Aluno perguntou e não foi orientado']] },
+  { k: 'grave', nome: 'Não Conformidade Grave', peso: 100, itens: [
+    ['Abandonou de contato', 'Ficou mudo seguido de queda / não acordou espera'],
+    ['Desconexão', 'Encerrou o atendimento sem acordo'],
+    ['Destratou aluno', 'Grosseiro, irônico, indiferente, falou alto ou xingou'],
+    ['Falou mal do colega / instituição', 'Comentários negativos sobre colegas ou instituição'],
+    ['Lançou aceite quando aluno/candidaro se negou', 'Registrou aceite com negativa ou sem venda'],
+    ['Lançou inscrição fantasma', 'Criou inscrição inexistente'],
+    ['Realizou aceite pelo aluno', 'Fez o aceite no lugar do aluno / acessou o portal do aluno']] }
+];
+const TIPOS_MON = ['Gravação', 'Lado a Lado', 'Online', 'Ouvidoria Procedente', 'Ouvidoria Improcedente', 'Redes Sociais', 'Calibração'];
+const CELULAS = ['Admissão UJ', 'Admissão Uva', 'Serviços UJ', 'Serviços Uva'];
+const TIPIFICACOES = ['Programado', 'Útil Positivo', 'Útil Negativo', 'Não Útil', 'Não se aplica (Mídias)', 'Incidência'];
+const notaPEC = pecs => { if ((pecs.grave || {}).r === 'Sim') return 0; let n = 100; PECS.forEach(p => { if (p.k !== 'grave' && (pecs[p.k] || {}).r === 'Sim') n -= p.peso; }); return Math.round(n * 100) / 100; };
+function formularioPEC(m) {
+  const w = document.getElementById('monFormWrap');
+  const so = m && !pode('monitorar');
+  const usuario = (window.NUVEM && NUVEM.usuario && NUVEM.usuario()) || {};
+  const c = (m && m.campos) || {}, pecs0 = (m && m.pecs) || {};
+  const sel = (id, ops, v, ph) => `<select id="${id}"><option value="">${ph || 'Selecionar sua resposta'}</option>${ops.map(o => `<option${v === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  const seg = (k, v) => `<div class="seg pec-seg" data-k="${k}" data-valor="${esc(v || '')}">${['Sim', 'Não', 'Não se aplica'].map(o => `<button type="button" data-v="${o}"${v === o ? ' class="on"' : ''}>${o}</button>`).join('')}</div>`;
+  w.innerHTML = `<article class="cartao mon-form"><form id="monForm" novalidate autocomplete="off">
+    <header class="cab-card"><span class="icb">${G.ic('headset')}</span><div><h2>${m ? 'Monitoria de ' + esc(m.nome) : 'Nova monitoria'}</h2><p>Modelo do formulário da Qualidade: responda cada PEC; se houve sinalização, marque as subPECs</p></div><button type="button" class="btn btn-sec" id="monFechar">${G.ic('x', '')}Fechar</button></header>
+    <ol class="pec-form">
+      <li><label class="campo"><span>Data Chamada <i class="obr">*</i></span><input type="date" id="pfData" value="${esc(c['Data Chamada'] || (m ? m.data : hoje()))}"></label></li>
+      <li><label class="campo"><span>Tipo de Monitoria <i class="obr">*</i></span>${sel('pfTipo', TIPOS_MON, c['Tipo de Monitoria'] || (m && m.canal))}</label></li>
+      <li><label class="campo"><span>Célula <i class="obr">*</i></span>${sel('pfCel', CELULAS, c['Célula'])}</label></li>
+      <li><div class="campo"><span>Colaborador <i class="obr">*</i></span><div class="auto" id="monAuto"><input id="monNome" placeholder="Digite o nome" value="${esc(m ? m.nome : '')}"${so ? ' disabled' : ''}><ul class="auto-lista" hidden></ul></div></div>
+          <label class="campo"><span>ID Colaborador</span><input id="pfIdCol" inputmode="numeric" placeholder="O valor deve ser um número" value="${esc(c['ID Colaborador'] || (m && m.matricula) || '')}"></label></li>
+      <li><label class="campo"><span>ID Ligação <i class="obr">*</i></span><input id="pfLig" placeholder="Insira sua resposta" value="${esc(c['ID Ligação'] || (m && m.atendimento) || '')}"></label></li>
+      <li><label class="campo"><span>Serviço</span><input id="pfServ" inputmode="numeric" placeholder="O valor deve ser um número" value="${esc(c['Serviço'] || '')}"></label></li>
+      <li><div class="campo"><span>Cumprimento de Perfil Comercial?</span>${seg('perfil', c['Cumprimento de Perfil Comercial?'])}</div></li>
+      <li><label class="campo"><span>Tipo de tipificação</span>${sel('pfTipif', TIPIFICACOES, c['Tipo de tipificação'])}</label></li>
+      ${PECS.map(p => { const v = (pecs0[p.k] || {}).r || '', marc = (pecs0[p.k] || {}).itens || []; return `<li class="pec-bloco${p.k === 'grave' ? ' grave' : ''}" data-pec="${p.k}">
+        <div class="pec-q"><div><b>${esc(p.nome)}</b> <small class="tag ${p.k === 'grave' ? 'ruim' : 'neutro'}">${p.k === 'grave' ? 'zera a nota' : '−' + fmt(p.peso, 2) + '%'}</small><small class="dica">Houve sinalização na PEC ${esc(p.nome)}?</small></div>${seg(p.k, v)}</div>
+        <div class="pec-subs"${v === 'Sim' ? '' : ' hidden'}>${p.itens.map(([t, d]) => `<label class="pec-sub"><input type="checkbox" value="${esc(t)}"${marc.includes(t) ? ' checked' : ''}><span><b>${esc(t)}</b><small>${esc(d)}</small></span></label>`).join('')}</div></li>`; }).join('')}
+    </ol>
+    <div class="grade g4">
+      <label class="campo c2"><span>Pontos fortes</span><textarea id="monPos" rows="2">${esc(m ? m.positivos || '' : '')}</textarea></label>
+      <label class="campo c2"><span>Pontos de melhoria</span><textarea id="monMel" rows="2">${esc(m ? m.melhorias || '' : '')}</textarea></label>
+      <label class="campo c4"><span>Avaliador(a)</span><input id="monAval" value="${esc(m ? m.avaliador : usuario.nome || '')}"></label>
+    </div>
+    ${m ? '' : `<label class="ck mon-gerar"><input type="checkbox" id="monGerar" checked> Registrar o feedback desta monitoria no histórico do consultor (Buscar), com prazo de reavaliação em <input type="number" id="monPrazo" value="15" min="1" max="90" style="width:64px"> dias</label>`}
+    <div class="barra-acoes mon-barra"><div class="msg" id="monMsg"></div><div class="mon-nota">Nota final: <b id="monNotaV">—</b></div>${so ? '' : `<button type="submit" class="btn btn-pri">${G.ic('check')}Salvar monitoria</button>`}</div>
+  </form></article>`;
+  G.icones(w);
+  const f = document.getElementById('monForm');
+  let alvo = m ? { nome: m.nome, mat: m.matricula, supervisor: m.supervisor } : null;
+  A.autocomplete(document.getElementById('monAuto'), {
+    fonte: () => vigentes().map(x => x.nome).sort(cmpTxt),
+    aoEscolher: v => { const x = vigentes().find(y => norm(y.nome) === norm(v)); alvo = x ? { nome: x.nome, mat: x.mat, supervisor: x.supervisor } : null; if (x) { const id = document.getElementById('pfIdCol'); if (!id.value) id.value = x.idOlos || x.mat || ''; const cel = document.getElementById('pfCel'); if (!cel.value) { const o = norm([x.operacao, x.ies, x.grupo].join(' ')); const op = /servic|perman/.test(o) ? 'Serviços' : /admiss|capta/.test(o) ? 'Admissão' : ''; const ies = /\buva\b/.test(o) ? 'Uva' : /\buj\b|unijorge/.test(o) ? 'UJ' : ''; if (op && ies) cel.value = op + ' ' + ies; } } }
+  });
+  const pecs = () => { const r = {}; $$('.pec-bloco', f).forEach(b => { const v = b.querySelector('.pec-seg').dataset.valor; r[b.dataset.pec] = { r: v, itens: v === 'Sim' ? $$('.pec-sub input:checked', b).map(i => i.value) : [] }; }); return r; };
+  const atual = () => { document.getElementById('monNotaV').innerHTML = tagNota(notaPEC(pecs())); };
+  f.addEventListener('click', e => {
+    const bt = e.target.closest('.seg button'); if (!bt || so) return; const sg = bt.parentElement; sg.dataset.valor = bt.dataset.v; $$('button', sg).forEach(x => x.classList.toggle('on', x === bt));
+    const bl = bt.closest('.pec-bloco');
+    if (bl) { const subs = bl.querySelector('.pec-subs'); subs.hidden = bt.dataset.v !== 'Sim'; if (bt.dataset.v === 'Sim') subs.querySelector('input').focus(); else { const nx = bl.nextElementSibling; if (nx && nx.classList.contains('pec-bloco')) nx.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }
+    atual();
+  });
+  f.addEventListener('change', atual); atual();
+  f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });
+  document.getElementById('monFechar').onclick = () => { est.form = false; est.editando = null; w.innerHTML = ''; };
+  f.addEventListener('submit', e => {
+    e.preventDefault();
+    const msg = document.getElementById('monMsg'), P = pecs(), val = id => document.getElementById(id).value.trim();
+    const erro = t => { msg.textContent = t; msg.className = 'msg erro'; };
+    if (!val('pfData')) return erro('Informe a Data Chamada.');
+    if (!val('pfTipo')) return erro('Escolha o Tipo de Monitoria.');
+    if (!val('pfCel')) return erro('Escolha a Célula.');
+    if (!alvo) return erro('Escolha o colaborador na lista.');
+    if (!val('pfLig')) return erro('Informe o ID Ligação.');
+    if (val('pfIdCol') && !/^\d+$/.test(val('pfIdCol'))) return erro('ID Colaborador deve ser um número.');
+    if (val('pfServ') && !/^\d+$/.test(val('pfServ'))) return erro('Serviço deve ser um número.');
+    const semResp = PECS.filter(p => !P[p.k].r).map(p => p.nome); if (semResp.length) return erro('Responda se houve sinalização em: ' + semResp.join(', ') + '.');
+    const semSub = PECS.filter(p => P[p.k].r === 'Sim' && !P[p.k].itens.length).map(p => p.nome); if (semSub.length) return erro('Marque ao menos uma subPEC em: ' + semSub.join(', ') + '.');
+    const campos = { 'Data Chamada': val('pfData'), 'Tipo de Monitoria': val('pfTipo'), 'Célula': val('pfCel'), 'ID Colaborador': val('pfIdCol'), 'ID Ligação': val('pfLig'), 'Serviço': val('pfServ'), 'Cumprimento de Perfil Comercial?': f.querySelector('.pec-seg[data-k="perfil"]').dataset.valor || '', 'Tipo de tipificação': val('pfTipif') };
+    PECS.forEach(p => { campos[p.nome] = P[p.k].r; campos['Eixo ' + p.nome] = P[p.k].itens.join(';'); });
+    const reg = m || { id: uid(), criadoEm: new Date().toISOString() };
+    Object.assign(reg, { nome: alvo.nome, matricula: alvo.mat || '', supervisor: alvo.supervisor || '', data: m ? m.data : hoje(), canal: val('pfTipo'), atendimento: val('pfLig'), avaliador: val('monAval'), positivos: val('monPos'), melhorias: val('monMel'), pecs: P, campos, modelo: 'pec' });
+    reg.nota = notaPEC(P);
+    if (!m) lista.push(reg);
+    salvar();
+    const g = document.getElementById('monGerar');
+    const sinal = PECS.filter(p => P[p.k].r === 'Sim').map(p => p.nome + ': ' + P[p.k].itens.join(', ')).join(' · ');
+    if (g && g.checked && A.registrarFeedback) A.registrarFeedback({ nome: reg.nome, matricula: reg.matricula, supervisor: reg.supervisor, data: reg.data, feedbackTipo: reg.nota >= META ? 'Positivo' : 'Construtivo', descricao: `Monitoria (${reg.canal}, ${campos['Célula']}) — nota ${fmt(reg.nota, 2)}%.${sinal ? ' Sinalizações: ' + sinal + '.' : ' Sem sinalizações.'}${reg.melhorias ? ' Melhoria: ' + reg.melhorias : ''}`, combinado: reg.melhorias, prazoDias: +(document.getElementById('monPrazo') || {}).value || 15 });
+    est.form = false; est.editando = null; est.mes = reg.data.slice(0, 7); render();
+    toast(`Monitoria de ${reg.nome.split(' ')[0]} salva: ${fmt(reg.nota, 2)}%`);
+  });
+  w.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 function formulario() {
   const w = document.getElementById('monFormWrap'); if (!w) return;
   const m = est.editando ? (lista.find(x => x.id === est.editando) || todas().find(x => x.id === est.editando)) : null;
   if (m && m.origem === 'importada') return verImportada(m);
+  if (!m || m.pecs) return formularioPEC(m); // novas monitorias no modelo das PECs; antigas abrem no modelo antigo
   const so = m && !pode('monitorar');
   const usuario = (window.NUVEM && NUVEM.usuario && NUVEM.usuario()) || {};
   w.innerHTML = `<article class="cartao mon-form"><form id="monForm" novalidate autocomplete="off">

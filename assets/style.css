@@ -1664,3 +1664,20 @@ tr.q-ferias td{background:rgba(237,161,0,.06)}
 @media (max-width:720px){.q-dash-metas{grid-template-columns:1fr}}
 .q-op-ano{flex-direction:column;align-items:flex-end;gap:2px;font-size:26px!important;line-height:1;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 35%,transparent);letter-spacing:-.01em}
 .q-op-ano small{font-size:9.5px!important;letter-spacing:.04em;color:color-mix(in srgb,var(--c) 70%,var(--tinta))!important;white-space:nowrap}
+.pec-form{list-style:none;counter-reset:pf;margin:6px 0 14px;padding:0;display:flex;flex-direction:column;gap:10px}
+.pec-form>li{counter-increment:pf;position:relative;padding:12px 14px 12px 44px;border:1px solid var(--borda);border-radius:12px;background:var(--superficie);display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.pec-form>li::before{content:counter(pf) ".";position:absolute;left:14px;top:14px;font-weight:800;color:var(--tinta-3)}
+.pec-form .campo{margin:0}
+.pec-bloco{grid-template-columns:1fr!important;border-left:4px solid var(--marca)!important}
+.pec-bloco.grave{border-left-color:#d03b3b!important}
+.pec-q{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.pec-q b{font-size:15px}.pec-q .dica{display:block;margin-top:2px}
+.pec-seg button{min-width:92px}
+.pec-subs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;padding-top:4px;border-top:1px dashed var(--borda)}
+.pec-sub{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--borda);border-radius:10px;cursor:pointer;background:var(--sup-2)}
+.pec-sub:has(input:checked){border-color:#d03b3b;background:rgba(208,59,59,.07)}
+.pec-sub input{margin-top:3px;accent-color:#d03b3b}
+.pec-sub span{display:flex;flex-direction:column;gap:2px}.pec-sub b{font-size:13px}.pec-sub small{font-size:11.5px;color:var(--tinta-3)}
+.pec-sub input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;width:18px!important;height:18px!important;min-width:18px;flex:0 0 18px;margin:2px 0 0;padding:0;border:0;box-shadow:none}
+.pec-sub span{text-align:left;flex:1}
+.pec-sub{justify-content:flex-start}
