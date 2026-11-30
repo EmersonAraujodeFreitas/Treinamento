@@ -466,7 +466,7 @@ function montarMetas(P, doMes, todasMon) {
       const consM = new Set(minhas.map(m => norm(m.nome))).size, feitas = todasP.length ? minhas.length : r.feitas || 0;
       const daEquipe = tipo === 'sup' ? doMes.filter(m => mesmoNome(m.supervisor || '', r.nome) || (ant && ant.eq.some(c => norm(c.nome) === norm(m.nome)))) : [];
       return { ...(ant || {}), tipo, chave: k, nome: tituloNome(r.nome), // o nome como está na aba META do mês
-        op: own && (mt.op || {})[k] ? mt.op[k] : r.op || (ant && ant.op) || '', opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
+        op: r.op || (own && (mt.op || {})[k]) || (ant && ant.op) || '', // a operação da aba META manda (digitação antiga não troca a célula) opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
         feitas, fb: minhas.length ? minhas.reduce((a, m) => a + (m._fbN || 0), 0) : r.fb || 0, notaDada: media_(minhas.map(m => m.nota)), mediaEquipe: tipo === 'sup' ? media_(daEquipe.map(m => m.nota)) : undefined, equipe: daEquipe, minhas, consM, porCons: consM ? Math.round(minhas.length / consM) : null, planilha: true };
     };
     const fora = new Set(mt.fora || []);
@@ -512,14 +512,16 @@ function halter(cats, a, b, nomes, cores) {
       ${va !== null ? `<b class="q-h-pt" style="left:${x(va)}%;--c:${cores[0]}" data-tip="${esc(nomes[0])}: ${fmt(va, 2)}%"><em>${fmt(va, 1)}</em></b>` : ''}${vb !== null ? `<b class="q-h-pt" style="left:${x(vb)}%;--c:${cores[1]}" data-tip="${esc(nomes[1])}: ${fmt(vb, 2)}%"><em>${fmt(vb, 1)}</em></b>` : ''}</div></div>`; }).join('')}
     <div class="g-leg"><span><i style="background:${cores[0]}"></i>${esc(nomes[0])}</span><span><i style="background:${cores[1]}"></i>${esc(nomes[1])}</span></div></div>`;
 }
+// "ADMISSÃO - UVA", "Admissão Uva" e "admissão uva" são a mesma organização
+const rotOrg = op => { const c = chaveOp(op || ''); if (!c) return '—'; const a = /admiss|capta/.test(c) ? 'Admissão' : /servic|perman/.test(c) ? 'Serviços' : ''; const i = /\buva\b/.test(c) ? 'UVA' : /\buj\b/.test(c) ? 'UJ' : ''; return a && i ? a + ' ' + i : String(op).trim(); };
 function porOrganizacao(linhas, tit) {
-  const o = {}; linhas.filter(l => l.meta || l.feitas).forEach(l => { const k = l.op || '—'; const x = o[k] = o[k] || { meta: 0, feitas: 0 }; x.meta += l.meta; x.feitas += l.feitas; });
+  const o = {}; linhas.filter(l => l.meta || l.feitas).forEach(l => { const k = rotOrg(l.op); const x = o[k] = o[k] || { meta: 0, feitas: 0 }; x.meta += l.meta; x.feitas += l.feitas; });
   const tm = Object.values(o).reduce((a, x) => a + x.meta, 0), tf = Object.values(o).reduce((a, x) => a + x.feitas, 0);
   if (!Object.keys(o).length) return '';
   // ao lado da tabela, o atingimento de cada organização em barras (ocupa a largura toda do painel)
   const cor = p => p >= 1 ? '#1baf7a' : p >= .8 ? '#eda100' : '#d03b3b';
   // ao lado: outro ângulo de cada organização — cobertura dos consultores, média por consultor, nota e feedback
-  const ag = {}; linhas.filter(l => l.meta || l.feitas).forEach(l => { const k = l.op || '—'; const x = ag[k] = ag[k] || { qtd: 0, cons: 0, feitas: 0, fb: 0, ns: 0, nn: 0, n: [] }; const q = l.ferias ? 0 : l.qtd || 0; x.qtd = l.tipo === 'sup' ? x.qtd + q : Math.max(x.qtd, q); x.cons += l.consM || 0; x.feitas += l.feitas || 0; x.fb += l.fb || 0; const nt = l.notaDada; if (nt !== null && nt !== undefined && l.feitas) { x.ns += nt * l.feitas; x.nn += l.feitas; } if (l.n) x.n.push(l.n); });
+  const ag = {}; linhas.filter(l => l.meta || l.feitas).forEach(l => { const k = rotOrg(l.op); const x = ag[k] = ag[k] || { qtd: 0, cons: 0, feitas: 0, fb: 0, ns: 0, nn: 0, n: [] }; const q = l.ferias ? 0 : l.qtd || 0; x.qtd = l.tipo === 'sup' ? x.qtd + q : Math.max(x.qtd, q); x.cons += l.consM || 0; x.feitas += l.feitas || 0; x.fb += l.fb || 0; const nt = l.notaDada; if (nt !== null && nt !== undefined && l.feitas) { x.ns += nt * l.feitas; x.nn += l.feitas; } if (l.n) x.n.push(l.n); });
   const lin = Object.entries(ag).sort((a, b) => cmpTxt(a[0], b[0]));
   const tot = lin.reduce((t, [, x]) => ({ qtd: t.qtd + x.qtd, cons: t.cons + x.cons, feitas: t.feitas + x.feitas, fb: t.fb + x.fb, ns: t.ns + x.ns, nn: t.nn + x.nn, n: t.n.concat(x.n) }), { qtd: 0, cons: 0, feitas: 0, fb: 0, ns: 0, nn: 0, n: [] });
   const corC = p => p >= .9 ? '#1baf7a' : p >= .6 ? '#eda100' : '#d03b3b';
