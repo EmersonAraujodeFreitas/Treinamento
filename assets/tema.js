@@ -1,0 +1,3 @@
+/* tema e menu antes de desenhar a página; o site não roda dentro de outro site (proteção contra clickjacking) */
+try{var t=localStorage.getItem('inovacao_tema');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'escuro':'claro';document.documentElement.dataset.tema=t;if(localStorage.getItem('inovacao_menu')==='recolhido')document.documentElement.classList.add('menu-recolhido');}catch(e){document.documentElement.dataset.tema='claro';}
+if (window.top !== window.self) { try { window.top.location = window.self.location.href; } catch (e) { document.documentElement.style.display = 'none'; } }

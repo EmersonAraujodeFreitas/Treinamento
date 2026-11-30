@@ -796,8 +796,8 @@ function cruzamento(p, mes) {
   const notas = mon.map(x => x.nota).filter(v => v !== null && v !== undefined);
   return { faltas: oc.filter(o => o.tipo === 'Falta').length, atest: oc.filter(o => o.tipo === 'Atestado').reduce((s, o) => s + (o.dias || 0), 0), medidas: oc.filter(o => o.tipo === 'Advertência' || o.tipo === 'Suspensão').length, mon: notas.length ? notas.reduce((a, b) => a + b, 0) / notas.length : null, trein: tr.length };
 }
-function atingimento(rot, v) {
-  const mt = D.metas[rot]; if (!mt || mt.valor === null || mt.valor === undefined || v === null || v === undefined || typeof v !== 'number') return null;
+function atingimento(rot, v, metas) {
+  const mt = (metas || D.metas || {})[rot]; if (!mt || mt.valor === null || mt.valor === undefined || v === null || v === undefined || typeof v !== 'number') return null;
   const alvo = mt.tipoTempo ? segundos(mt.valor) : +mt.valor; if (!alvo) return null;
   return mt.sentido === 'menor' ? alvo / (v || 1e-9) : v / alvo;
 }
@@ -1150,6 +1150,24 @@ window.addEventListener('dados-atualizados', () => { if (document.getElementById
 let cacheRes = { t: null, v: null };
 const lerRes = () => { const t = localStorage.getItem(KEY) || ''; if (t !== cacheRes.t) { let v = {}; try { v = JSON.parse(t || '{}') || {}; } catch (e) { /* vazio */ } cacheRes = { t, v: Object.assign(vazio(), v) }; } return cacheRes.v; };
 window.DES_MESES = () => { try { return [...new Set((lerRes().dados || []).map(d => d.mes))].filter(Boolean).sort().reverse(); } catch (e) { return []; } };
+// resultado de uma pessoa, mês a mês (aba Meu resultado do consultor): só as linhas dela
+window.DES_PESSOA = quem => {
+  try {
+    const D0 = lerRes(), alvoM = String((quem && quem.mat) || '').trim(), alvoN = norm((quem && quem.nome) || '');
+    if (!alvoM && !alvoN) return { meses: [] };
+    const minhas = (D0.dados || []).filter(d => (alvoM && String(d.mat || '').trim() === alvoM) || (alvoN && norm(d.nome || '') === alvoN));
+    const porMes = {}; minhas.forEach(d => { (porMes[d.mes] = porMes[d.mes] || []).push(d); });
+    const meses = Object.keys(porMes).filter(Boolean).sort().reverse().map(mes => {
+      const d = porMes[mes].sort((a, b) => (D0.modelos[b.fonte] && D0.modelos[b.fonte].consolidado ? 1 : 0) - (D0.modelos[a.fonte] && D0.modelos[a.fonte].consolidado ? 1 : 0))[0];
+      const mets = comIndice(D0.modelos[d.fonte]) || [];
+      const tem = m => { const v = V(d, m); return v !== null && v !== undefined && v !== '' && !(m.tipo === 'quartil' && /^na$/i.test(String(v))); };
+      const ind = resumoDe(mets).filter(m => m.tipo !== 'quartil' && tem(m)).map(m => { const v = V(d, m); return { rot: rotCurto(m), grupo: m.grupo, tipo: m.tipo, sentido: m.sentido, v, txt: valorTxt(m, v), ating: atingimento(m.rotulo, v, D0.metas) }; });
+      const quartis = mets.filter(m => m.tipo === 'quartil' && tem(m)).map(m => ({ rot: m.grupo === 'Geral' ? 'Geral' : m.grupo, q: +((String(V(d, m)).match(/[1-4]/) || [0])[0]) })).filter(x => x.q);
+      return { mes, op: opDaLinha(d), supervisor: d.supervisor || '', ind, quartis };
+    });
+    return { meses };
+  } catch (e) { console.error(e); return { meses: [] }; }
+};
 // resumo por operação (Admissão / Serviços) para a aba Resumo executivo
 window.DES_RESUMO = mesPed => {
   try {
@@ -1167,7 +1185,7 @@ window.DES_RESUMO = mesPed => {
       const M = (g, s) => achar(todas, g, s);
       const reA = M('Aceite reingresso', 'aceites reingresso - total'), reM = M('Matrícula reingresso', 'matricula reingresso - total');
       const serv = op === 'Serviços' || (!M('Aceite', 'total') && reA);
-      const ind = [['Chamadas', M('Chamadas', 'total')], ['Efetividade', M('Chamadas', 'efetividade')], [serv && reA ? 'Aceite reingresso' : 'Aceite', (serv && reA) || M('Aceite', 'total')], [serv && reM ? 'Matrícula reingresso' : 'Matrícula', (serv && reM) || M('Matrícula', 'total')], ['ABS', M('Ponto', 'abs')], ['C-SAT', M('C-SAT', 'c-sat final')], ['Aderência', M('Aderência', 'aderencia')], ['Nota monitor', M('Qualidade', 'nota monitor')], ['TMA', M('TMA', 'outbound')]].filter(x => x[1]);
+      const ind = [['Chamadas', M('Chamadas', 'total')], ['Efetividade', M('Chamadas', 'efetividade')], [serv && reA ? 'Aceite reingresso' : 'Aceite', (serv && reA) || M('Aceite', 'total')], [serv && reM ? 'Matrícula reingresso' : 'Matrícula', (serv && reM) || M('Matrícula', 'total')], ['ABS', M('Ponto', 'abs')], ['C-SAT', M('C-SAT', 'c-sat final')], ['Aderência', M('Aderência', 'aderencia')], ['Nota monitor', M('Qualidade', 'nota monitor')], ['TMA', M('TMA', 'outbound')], ['Revertidos', M('Retenção', 'revertidos')], ['Cancelados', M('Retenção', 'cancelados')]].filter(x => x[1]);
       const doMes = lsOp.filter(d => d.mes === mes), mAnt = meses[meses.indexOf(mes) + 1], dAnt = mAnt ? lsOp.filter(d => d.mes === mAnt) : [];
       const QDEF = quartisDef(M); let qd = [0, 0, 0, 0];
       const qg = todas.find(m => m.tipo === 'quartil' && m.grupo === 'Geral');
@@ -1178,8 +1196,10 @@ window.DES_RESUMO = mesPed => {
       const sups = {}; doMes.forEach(d => { const k = d.supervisor || '—'; (sups[k] = sups[k] || []).push(d); });
       return {
         op, consultores: doMes.length, ativos: doMes.filter(ativoDes).length, quartis: qd,
-        ind: ind.map(([rot, mt]) => { const v = agregar(mt, doMes, todas), a = dAnt.length ? agregar(mt, dAnt, todas) : null; return { rot, tipo: mt.tipo, sentido: mt.sentido, v, ant: a, txt: valorTxt(mt, v), antTxt: a === null ? '' : valorTxt(mt, a), ating: atingimento(mt.rotulo, v) }; }),
-        equipes: Object.keys(sups).length
+        ind: ind.map(([rot, mt]) => { const v = agregar(mt, doMes, todas), a = dAnt.length ? agregar(mt, dAnt, todas) : null; return { rot, tipo: mt.tipo, sentido: mt.sentido, v, ant: a, txt: valorTxt(mt, v), antTxt: a === null ? '' : valorTxt(mt, a), ating: atingimento(mt.rotulo, v, D0.metas) }; }),
+        equipes: Object.keys(sups).length,
+        // Serviços: quanto dos pedidos de cancelamento foi revertido (revertidos ÷ revertidos + cancelados)
+        taxaRev: (() => { const rv = M('Retenção', 'revertidos'), cc = M('Retenção', 'cancelados'); if (!rv || !cc) return null; const tx = ls => { const r = agregar(rv, ls, todas) || 0, c = agregar(cc, ls, todas) || 0; return r + c ? r / (r + c) : null; }; return { v: tx(doMes), ant: dAnt.length ? tx(dAnt) : null }; })()
       };
     }).filter(Boolean);
     return { meses, mes, ops, fonte };

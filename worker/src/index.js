@@ -35,21 +35,25 @@ function mesclarDes(a, b) {
   return { ...b, ...a, modelos, dados, grupos, importacoes };
 }
 const VALORES = ['quadro', 'gestao', 'supervisores', 'bairros', 'meta', 'desempenho', 'motivos'];
-const PERFIS = ['Treinamento', 'Supervisão', 'Gerência', 'Consulta', 'Administrador'];
-const TODAS_ABAS = ['cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'buscar', 'painel', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao'];
+const PERFIS = ['Treinamento', 'Supervisão', 'Qualidade', 'Gerência', 'Consulta', 'Consultor', 'Administrador'];
+const TODAS_ABAS = ['cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'buscar', 'painel', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao', 'resumo', 'meu'];
 const TODOS_BOTOES = ['editar', 'excluir', 'exportar', 'imprimir', 'backup', 'importarBD', 'supervisores', 'exemplo', 'apagar', 'ocorrencias', 'monitorar', 'importarDesempenho'];
-const ITENS_NOVOS = ['buscar', 'ocorrencias', 'painel', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao', 'monitorar', 'importarDesempenho']; // perfis salvos antes destes itens recebem o padrão
+const ITENS_NOVOS = ['buscar', 'ocorrencias', 'painel', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao', 'monitorar', 'importarDesempenho', 'resumo']; // perfis salvos antes destes itens recebem o padrão
 // perfis prontos: o administrador só escolhe o perfil ao criar o usuário
 const PERFIS_VERSAO = 2; // perfis salvos em versão anterior voltam para este padrão
 const PERM_PADRAO = {
   // treinamento: formação inicial inteira, reciclagens dos ativos e ocorrências
-  'Treinamento': { abas: ['painel', 'cadastro', 'analise-trein', 'dashboard', 'base', 'agenda', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'buscar', 'monitorias', 'desempenho'], botoes: ['editar', 'excluir', 'exportar', 'imprimir', 'supervisores', 'ocorrencias', 'monitorar'] },
+  'Treinamento': { abas: ['resumo', 'painel', 'cadastro', 'analise-trein', 'dashboard', 'base', 'agenda', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'buscar', 'monitorias', 'desempenho'], botoes: ['editar', 'excluir', 'exportar', 'imprimir', 'supervisores', 'ocorrencias', 'monitorar'] },
   // supervisão: só a própria equipe (vínculo automático pelo nome no BD ADM)
-  'Supervisão': { abas: ['painel', 'buscar', 'desempenho', 'monitorias', 'analise-sup', 'at-cadastro', 'at-registros', 'at-dashboard'], botoes: ['editar', 'exportar', 'imprimir', 'ocorrencias', 'monitorar'] },
+  'Supervisão': { abas: ['resumo', 'painel', 'buscar', 'desempenho', 'monitorias', 'analise-sup', 'at-cadastro', 'at-registros', 'at-dashboard'], botoes: ['editar', 'exportar', 'imprimir', 'ocorrencias', 'monitorar'] },
   // gerência: vê tudo, sem alterar
-  'Gerência': { abas: ['painel', 'buscar', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao'], botoes: ['exportar', 'imprimir'] },
+  // qualidade (monitores): lança monitorias e feedbacks de todas as equipes
+  'Qualidade': { abas: ['resumo', 'monitorias', 'desempenho', 'buscar'], botoes: ['exportar', 'imprimir', 'monitorar'] },
+  'Gerência': { abas: ['resumo', 'painel', 'buscar', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao'], botoes: ['exportar', 'imprimir'] },
   // consulta: só indicadores, sem dados sensíveis
-  'Consulta': { abas: ['painel', 'dashboard', 'at-dashboard'], botoes: ['imprimir'] }
+  'Consulta': { abas: ['resumo', 'painel', 'dashboard', 'at-dashboard'], botoes: ['imprimir'] },
+  // consultor: só o próprio resultado (desempenho, monitorias e feedbacks), sem editar nem filtrar
+  'Consultor': { abas: ['meu'], botoes: [] }
 };
 const ADMIN_INICIAL = { usuario: 'EMERSON', nome: 'Emerson', senha: '12345678' };
 const ITERACOES = 10000; // a PIMENTA (segredo do servidor) protege as senhas mesmo se o banco vazar
@@ -75,6 +79,15 @@ async function hmac(env, texto) {
   const k = await crypto.subtle.importKey('raw', enc.encode(env.SEGREDO_SESSAO), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64u(await crypto.subtle.sign('HMAC', k, enc.encode(texto)));
 }
+// senha forte: 8+ caracteres, com letra e número, diferente do usuário
+function senhaValida(senha, usuario) {
+  const t = String(senha || '');
+  if (t.length < 8 || t.length > 128) throw new Erro(400, 'A senha precisa ter de 8 a 128 caracteres.');
+  if (!/[A-Za-z]/.test(t) || !/\d/.test(t)) throw new Erro(400, 'Use letras e números na senha.');
+  if (usuario && normU(t) === normU(usuario)) throw new Erro(400, 'A senha não pode ser igual ao usuário.');
+  if (/^(12345678|123456789|87654321|senha123|password1|abc12345)$/i.test(t)) throw new Erro(400, 'Senha fácil demais. Escolha outra.');
+}
+const ipDe = req => String(req.headers.get('CF-Connecting-IP') || '').slice(0, 64);
 class Erro extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 /* ---------------- banco ---------------- */
@@ -132,7 +145,8 @@ async function garantirAdmin(env) {
 
 /* ---------------- permissões ---------------- */
 async function permissoesDe(env, perfil) {
-  if (perfil === 'Administrador') return { abas: TODAS_ABAS, botoes: TODOS_BOTOES };
+  if (perfil === 'Administrador') return { abas: TODAS_ABAS.filter(a => a !== 'meu'), botoes: TODOS_BOTOES };
+  if (perfil === 'Consultor') return { abas: ['meu'], botoes: [] }; // fixo: não pode ganhar outras guias
   let perfis = await lerValor(env, 'perfis', {});
   if ((perfis._versao || 0) < PERFIS_VERSAO) perfis = {};
   let p = perfis[perfil] || PERM_PADRAO[perfil] || { abas: [], botoes: [] };
@@ -149,6 +163,10 @@ function acessoDe(perfil, perm) {
     return { ler: { formacao: true, ativos: true, quadro: true, gestao: true, supervisores: true, bairros: true, meta: true, analises: ['treinamento', 'supervisao'], ocorrencias: true, monitorias: true, agenda: true, admissao: true, desempenho: true, motivos: true },
       escrever: { formacao: true, ativos: true, quadro: true, gestao: true, supervisores: true, bairros: true, meta: true, analises: ['treinamento', 'supervisao'], ocorrencias: true, monitorias: true, agenda: true, admissao: true, desempenho: true, motivos: true }, editar: true, excluir: true };
   }
+  if (perfil === 'Consultor') {
+    const nada = { formacao: false, ativos: false, quadro: false, gestao: false, supervisores: false, bairros: false, meta: false, analises: [], ocorrencias: false, monitorias: false, agenda: false, admissao: false, desempenho: false, motivos: false };
+    return { ler: { ...nada, quadro: true, monitorias: true, desempenho: true }, escrever: nada, editar: false, excluir: false };
+  }
   const anLer = [], anEsc = [];
   if (tem('dashboard')) anLer.push('treinamento', 'supervisao');
   if (tem('analise-trein')) { anLer.push('treinamento'); anEsc.push('treinamento'); }
@@ -157,10 +175,10 @@ function acessoDe(perfil, perm) {
   return {
     ler: {
       formacao: ['cadastro', 'dashboard', 'base', 'analise-trein', 'analise-sup'].some(tem),
-      ativos, quadro: tem('at-cadastro') || tem('at-base') || tem('buscar'), gestao: tem('at-gestao'), supervisores: ativos, bairros: true, meta: true, analises: [...new Set(anLer)],
-      ocorrencias: tem('buscar'),
-      monitorias: tem('monitorias') || tem('buscar'), agenda: tem('agenda') || tem('cadastro') || tem('at-cadastro'), admissao: tem('admissao') || tem('painel'),
-      desempenho: tem('desempenho') || tem('buscar'), motivos: tem('at-base') || tem('painel') || tem('buscar')
+      ativos, quadro: tem('at-cadastro') || tem('at-base') || tem('buscar') || tem('resumo'), gestao: tem('at-gestao'), supervisores: ativos, bairros: true, meta: true, analises: [...new Set(anLer)],
+      ocorrencias: tem('buscar') || tem('resumo'),
+      monitorias: tem('monitorias') || tem('buscar') || tem('resumo'), agenda: tem('agenda') || tem('cadastro') || tem('at-cadastro'), admissao: tem('admissao') || tem('painel'),
+      desempenho: tem('desempenho') || tem('buscar') || tem('resumo'), motivos: tem('at-base') || tem('painel') || tem('buscar')
     },
     escrever: {
       formacao: tem('cadastro') || (tem('base') && (bt('editar') || bt('excluir') || bt('apagar') || bt('exemplo') || bt('backup'))),
@@ -192,8 +210,16 @@ function candidatosSup(q) {
 }
 // devolve null para quem vê tudo; para Supervisão, a equipe (pode vir vazia se o nome não for encontrado)
 async function escopoDe(env, u, quadro) {
-  if (u.perfil !== 'Supervisão') return null;
+  if (u.perfil !== 'Supervisão' && u.perfil !== 'Consultor') return null;
   const q = quadro !== undefined ? quadro : await lerValor(env, 'quadro', null);
+  if (u.perfil === 'Consultor') {
+    // a pessoa do BD é achada pelo usuário (matrícula ou login) e, na falta, pelo nome completo
+    const id = normU(u.usuario), pessoas = ((q && q.itens) || []).concat((q && q.saidas) || []);
+    const p = pessoas.find(c => (c.mat && normU(c.mat) === id) || (c.login && normU(c.login) === id)) || pessoas.find(c => normN(c.nome) === normN(u.nome)) || null;
+    const mats = new Set(), nomes = new Set();
+    if (p) { if (p.mat) mats.add(String(p.mat)); nomes.add(normN(p.nome)); }
+    return { consultor: true, pessoa: p, supervisor: '', mats, nomes, daEquipe: r => !!p && ((r.matricula && mats.has(String(r.matricula))) || (r.mat && mats.has(String(r.mat))) || nomes.has(normN(r.nome))) };
+  }
   const sup = acharSupervisor(u.nome, candidatosSup(q));
   const mats = new Set(), nomes = new Set();
   if (sup) ((q && q.itens) || []).concat((q && q.saidas) || []).forEach(c => { if (normN(c.supervisor) === normN(sup)) { if (c.mat) mats.add(String(c.mat)); nomes.add(normN(c.nome)); } });
@@ -201,8 +227,9 @@ async function escopoDe(env, u, quadro) {
 }
 function quadroDaEquipe(q, esc) {
   if (!q) return q;
+  if (esc.consultor) { const p = esc.pessoa; const so = p ? [{ mat: p.mat || '', nome: p.nome, supervisor: p.supervisor || '', operacao: p.operacao || '', grupo: p.grupo || '', ies: p.ies || '', turno: p.turno || '', admissao: p.admissao || '', status: p.status || '' }] : []; return { itens: so, saidas: [], gestao: [], bds: {}, periodo: q.periodo || '', equipeDe: '' }; }
   const daSup = c => esc.supervisor && normN(c.supervisor) === normN(esc.supervisor);
-  return { ...q, itens: (q.itens || []).filter(daSup), saidas: (q.saidas || []).filter(daSup), bds: {}, comparacao: null, importacoes: [], equipeDe: esc.supervisor || '' };
+  return { ...q, itens: (q.itens || []).filter(daSup), saidas: (q.saidas || []).filter(daSup), gestao: (q.gestao || []).map(g => ({ nome: g.nome, cargo: g.cargo, status: g.status })), bds: {}, comparacao: null, importacoes: [], equipeDe: esc.supervisor || '' };
 }
 
 /* ---------------- sessão ---------------- */
@@ -226,27 +253,31 @@ async function autenticar(env, req) {
 /* ---------------- rotas ---------------- */
 async function rotaLogin(env, req) {
   const { usuario, senha, manter } = await req.json();
-  const id = normU(usuario);
-  if (!id || !senha) throw new Erro(400, 'Informe usuário e senha.');
+  const id = normU(usuario).slice(0, 60);
+  if (!id || !senha || String(senha).length > 128) throw new Erro(400, 'Informe usuário e senha.');
+  // trava por usuário (5 erros = 15 min) e por endereço de rede (20 erros = 30 min, contra quem testa muitos usuários)
+  const ip = ipDe(req), chIp = ip ? 'IP:' + ip : '';
   const t = await um(env, 'SELECT falhas, bloqueado_ate FROM tentativas WHERE usuario = ?', id);
-  if (t && t.bloqueado_ate && t.bloqueado_ate > agora()) throw new Erro(429, 'Muitas tentativas. Tente de novo em alguns minutos.');
+  const ti = chIp ? await um(env, 'SELECT falhas, bloqueado_ate FROM tentativas WHERE usuario = ?', chIp) : null;
+  if ((t && t.bloqueado_ate && t.bloqueado_ate > agora()) || (ti && ti.bloqueado_ate && ti.bloqueado_ate > agora())) throw new Erro(429, 'Muitas tentativas. Tente de novo em alguns minutos.');
   const u = await um(env, 'SELECT * FROM usuarios WHERE usuario = ?', id);
-  const ok = u && u.ativo && igualSeguro(await hashSenha(env, senha, u.sal), u.hash);
+  // mesmo tempo de resposta exista ou não o usuário (não revela quem existe)
+  const hash = await hashSenha(env, senha, u ? u.sal : '0'.repeat(32));
+  const senhaOk = !!u && igualSeguro(hash, u.hash), ok = senhaOk && !!u.ativo;
+  const falhou = async (k, reg, lim, min) => { const f = (reg ? reg.falhas : 0) + 1; await exec(env, 'INSERT INTO tentativas (usuario, falhas, bloqueado_ate) VALUES (?,?,?) ON CONFLICT(usuario) DO UPDATE SET falhas = excluded.falhas, bloqueado_ate = excluded.bloqueado_ate', k, f >= lim ? 0 : f, f >= lim ? new Date(Date.now() + min * 6e4).toISOString() : null); };
   if (!ok) {
-    const falhas = (t ? t.falhas : 0) + 1;
-    await exec(env, 'INSERT INTO tentativas (usuario, falhas, bloqueado_ate) VALUES (?,?,?) ON CONFLICT(usuario) DO UPDATE SET falhas = excluded.falhas, bloqueado_ate = excluded.bloqueado_ate',
-      id, falhas >= 5 ? 0 : falhas, falhas >= 5 ? new Date(Date.now() + 15 * 6e4).toISOString() : null);
-    await registrar(env, id, 'login-falhou', '');
-    throw new Erro(401, u && !u.ativo ? 'Este usuário está desativado.' : 'Usuário ou senha incorretos.');
+    await falhou(id, t, 5, 15); if (chIp) await falhou(chIp, ti, 20, 30);
+    await registrar(env, id, 'login-falhou', ip);
+    throw new Erro(401, senhaOk && !u.ativo ? 'Este usuário está desativado.' : 'Usuário ou senha incorretos.');
   }
   await exec(env, 'DELETE FROM tentativas WHERE usuario = ?', id);
-  await registrar(env, id, 'login', '');
+  await registrar(env, id, 'login', ip);
   const perm = await permissoesDe(env, u.perfil);
   return { token: await criarSessao(env, u, !!manter), usuario: { usuario: u.usuario, nome: u.nome, perfil: u.perfil, trocarSenha: !!u.trocar_senha }, permissoes: perm };
 }
 async function rotaTrocarSenha(env, u, req) {
   const { atual, nova } = await req.json();
-  if (!nova || String(nova).length < 8) throw new Erro(400, 'A nova senha precisa ter ao menos 8 caracteres.');
+  senhaValida(nova, u.usuario);
   const r = await um(env, 'SELECT sal, hash FROM usuarios WHERE usuario = ?', u.usuario);
   if (!igualSeguro(await hashSenha(env, atual, r.sal), r.hash)) throw new Erro(400, 'Senha atual incorreta.');
   if (nova === atual) throw new Erro(400, 'A nova senha precisa ser diferente da atual.');
@@ -266,25 +297,37 @@ async function rotaEstado(env, u) {
     let linhas = null;
     if (ds === 'analises') linhas = ac.ler.analises.length ? await todos(env, `SELECT dados FROM registros WHERE dataset = 'analises' AND apagado = 0 AND tipo IN (${ac.ler.analises.map(() => '?').join(',')})`, ...ac.ler.analises) : [];
     else if (ac.ler[ds]) linhas = await todos(env, 'SELECT dados FROM registros WHERE dataset = ? AND apagado = 0', ds);
-    // supervisor: ocorrências e treinamentos só da própria equipe
-    if (esc && linhas && (ds === 'ocorrencias' || ds === 'ativos' || ds === 'monitorias')) linhas = linhas.map(r => {
-      try {
-        const d = JSON.parse(r.dados);
-        // pacote de monitorias importadas: entrega só as linhas da equipe (colunas 1 = nome, 2 = matrícula, 3 = supervisor)
-        if (ds === 'monitorias' && d.tipo === 'lote') { const dz = v => d.v === 2 && typeof v === 'number' ? (d.dic || [])[v] : v; d.linhas = (d.linhas || []).filter(l => esc.daEquipe({ nome: dz(l[1]), mat: dz(l[2]), supervisor: dz(l[3]) })); return d.linhas.length ? { dados: JSON.stringify(d) } : null; }
-        return esc.daEquipe(d) ? r : null;
-      } catch (e) { return null; }
-    }).filter(Boolean);
+    // supervisor: ocorrências e treinamentos só da própria equipe; consultor: só os dele
+    if (esc && linhas && (ds === 'ocorrencias' || ds === 'ativos' || ds === 'monitorias')) {
+      const idsVistos = new Set(), soDig = v => String(v ?? '').replace(/\.0+$/, '').replace(/\D/g, '').replace(/^0+/, '');
+      const fbs = [];
+      linhas = linhas.map(r => {
+        try {
+          const d = JSON.parse(r.dados);
+          // pacote de monitorias importadas: entrega só as linhas da equipe (colunas 1 = nome, 2 = matrícula, 3 = supervisor, 6 = ID da ligação)
+          if (ds === 'monitorias' && d.tipo === 'lote') { const dz = v => d.v === 2 && typeof v === 'number' ? (d.dic || [])[v] : v; d.linhas = (d.linhas || []).filter(l => esc.daEquipe({ nome: dz(l[1]), mat: dz(l[2]), supervisor: dz(l[3]) })); d.linhas.forEach(l => { const k = soDig(dz(l[6])); if (k) idsVistos.add(k); }); if (esc.consultor) { delete d.arquivo; } return d.linhas.length ? { dados: JSON.stringify(d) } : null; }
+          // feedbacks (importados e lançados): decididos depois, pelo ID das monitorias que a pessoa pode ver
+          if (ds === 'monitorias' && (d.tipo === 'lotefb' || d.tipo === 'feedback')) { fbs.push(d); return null; }
+          if (!esc.daEquipe(d)) return null;
+          if (ds === 'monitorias') { const k = soDig(d.atendimento || (d.campos || {})['ID Ligação']); if (k) idsVistos.add(k); }
+          return r;
+        } catch (e) { return null; }
+      }).filter(Boolean);
+      fbs.forEach(d => {
+        if (d.tipo === 'feedback') { if (idsVistos.has(soDig(d.idMonitoria)) || esc.daEquipe(d)) linhas.push({ dados: JSON.stringify(d) }); return; }
+        d.linhas = (d.linhas || []).filter(l => idsVistos.has(soDig(l[0]))); if (d.linhas.length) linhas.push({ dados: JSON.stringify(d) });
+      });
+    }
     partes.push(JSON.stringify(ds) + ':' + (linhas ? '[' + linhas.map(r => r.dados).join(',') + ']' : 'null'));
   }
   for (const v of VALORES) {
     const r = vals.find(x => x.chave === v);
     let txt = ac.ler[v] && r ? await montarValorTxt(env, v, r.dados) : 'null';
     if (v === 'quadro' && esc && txt !== 'null') txt = JSON.stringify(quadroDaEquipe(JSON.parse(txt), esc));
-    if (v === 'desempenho' && esc && txt !== 'null') { const d = JSON.parse(txt); d.dados = (d.dados || []).filter(x => esc.daEquipe(x)); txt = JSON.stringify(d); }
+    if (v === 'desempenho' && esc && txt !== 'null') { const d = JSON.parse(txt); d.dados = (d.dados || []).filter(x => esc.daEquipe(x)); if (esc.consultor) { d.importacoes = []; d.grupos = {}; delete d.metasMon; } txt = JSON.stringify(d); }
     partes.push(JSON.stringify(v) + ':' + txt);
   }
-  const cab = { versao: await versao(env), usuario: { usuario: u.usuario, nome: u.nome, perfil: u.perfil, trocarSenha: !!u.trocar_senha }, permissoes: perm, acesso: ac, equipe: esc ? { supervisor: esc.supervisor || '', pessoas: esc.nomes.size } : null };
+  const cab = { versao: await versao(env), usuario: { usuario: u.usuario, nome: u.nome, perfil: u.perfil, trocarSenha: !!u.trocar_senha }, permissoes: perm, acesso: ac, equipe: esc ? { supervisor: esc.supervisor || '', pessoas: esc.nomes.size, consultor: esc.consultor ? (esc.pessoa ? esc.pessoa.nome : '') : undefined } : null };
   return { __bruto: JSON.stringify(cab).slice(0, -1) + ',"datasets":{' + partes.join(',') + '}}' };
 }
 async function rotaSincronizar(env, u, req) {
@@ -353,7 +396,8 @@ async function rotaAdmin(env, u, req, partes) {
     if (m === 'GET') {
       const us = await todos(env, 'SELECT usuario, nome, perfil, ativo, trocar_senha, criado_em, atualizado_em FROM usuarios ORDER BY usuario');
       const cand = candidatosSup(await lerValor(env, 'quadro', null));
-      us.forEach(x => { if (x.perfil === 'Supervisão') x.equipe = acharSupervisor(x.nome, cand) || ''; });
+      const qd = await lerValor(env, 'quadro', null), pes = ((qd && qd.itens) || []).concat((qd && qd.saidas) || []);
+      us.forEach(x => { if (x.perfil === 'Supervisão') x.equipe = acharSupervisor(x.nome, cand) || ''; if (x.perfil === 'Consultor') { const id = normU(x.usuario); const p = pes.find(c => (c.mat && normU(c.mat) === id) || (c.login && normU(c.login) === id)) || pes.find(c => normN(c.nome) === normN(x.nome)); x.equipe = p ? 'BD: ' + p.nome : ''; } });
       return { usuarios: us, supervisoresBD: cand };
     }
     if (m === 'POST') {
@@ -361,7 +405,7 @@ async function rotaAdmin(env, u, req, partes) {
       const id = normU(usuario).replace(/\s+/g, '.');
       if (!/^[A-Z0-9._-]{3,40}$/.test(id)) throw new Erro(400, 'Usuário inválido (use letras, números, ponto ou traço).');
       if (!PERFIS.includes(perfil)) throw new Erro(400, 'Perfil inválido.');
-      if (!senha || String(senha).length < 8) throw new Erro(400, 'A senha precisa ter ao menos 8 caracteres.');
+      senhaValida(senha, id);
       if (await um(env, 'SELECT 1 FROM usuarios WHERE usuario = ?', id)) throw new Erro(400, 'Esse usuário já existe.');
       const sal = hex(crypto.getRandomValues(new Uint8Array(16)));
       await exec(env, 'INSERT INTO usuarios (usuario, nome, perfil, ativo, sal, hash, trocar_senha, sessao, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,?)', id, String(nome || id).slice(0, 80), perfil, 1, sal, await hashSenha(env, senha, sal), 1, 0, agora(), agora());
@@ -378,7 +422,7 @@ async function rotaAdmin(env, u, req, partes) {
       if (b.nome) await exec(env, 'UPDATE usuarios SET nome = ?, atualizado_em = ? WHERE usuario = ?', String(b.nome).slice(0, 80), agora(), alvo);
       if (typeof b.ativo === 'boolean') await exec(env, 'UPDATE usuarios SET ativo = ?, sessao = sessao + 1, atualizado_em = ? WHERE usuario = ?', b.ativo ? 1 : 0, agora(), alvo);
       if (b.senha) {
-        if (String(b.senha).length < 8) throw new Erro(400, 'A senha precisa ter ao menos 8 caracteres.');
+        senhaValida(b.senha, alvo);
         const sal = hex(crypto.getRandomValues(new Uint8Array(16)));
         await exec(env, 'UPDATE usuarios SET sal = ?, hash = ?, trocar_senha = 1, sessao = sessao + 1, atualizado_em = ? WHERE usuario = ?', sal, await hashSenha(env, b.senha, sal), agora(), alvo);
         await exec(env, 'DELETE FROM tentativas WHERE usuario = ?', alvo);
@@ -397,7 +441,7 @@ async function rotaAdmin(env, u, req, partes) {
     if (m === 'GET') { const pf = await lerValor(env, 'perfis', {}); return { perfis: (pf._versao || 0) < PERFIS_VERSAO ? {} : pf, padrao: PERM_PADRAO }; }
     if (m === 'PUT') {
       const { perfis } = await req.json(); const limpo = { _versao: PERFIS_VERSAO };
-      for (const p of ['Treinamento', 'Supervisão', 'Gerência', 'Consulta']) if (perfis && perfis[p]) limpo[p] = { abas: (perfis[p].abas || []).filter(a => TODAS_ABAS.includes(a)), botoes: (perfis[p].botoes || []).filter(b => TODOS_BOTOES.includes(b)), itens: [...TODAS_ABAS, ...TODOS_BOTOES] };
+      for (const p of ['Treinamento', 'Supervisão', 'Qualidade', 'Gerência', 'Consulta']) if (perfis && perfis[p]) limpo[p] = { abas: (perfis[p].abas || []).filter(a => TODAS_ABAS.includes(a)), botoes: (perfis[p].botoes || []).filter(b => TODOS_BOTOES.includes(b)), itens: [...TODAS_ABAS, ...TODOS_BOTOES] };
       await gravarValor(env, 'perfis', limpo, u.usuario); await subirVersao(env);
       await registrar(env, u.usuario, 'alterou-permissoes', '');
       return { ok: true };
@@ -409,7 +453,7 @@ async function rotaAdmin(env, u, req, partes) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-11-28-v13', banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-11-30-v14', banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {
@@ -434,7 +478,7 @@ function cors(env, req) {
   const ok = permitidas.includes(origem);
   return { 'Access-Control-Allow-Origin': ok ? origem : permitidas[0] || '', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
 }
-const resposta = (env, req, corpo, status = 200) => new Response(corpo && corpo.__bruto ? corpo.__bruto : JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...cors(env, req) } });
+const resposta = (env, req, corpo, status = 200) => new Response(corpo && corpo.__bruto ? corpo.__bruto : JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Cross-Origin-Resource-Policy': 'cross-origin', ...cors(env, req) } });
 
 export default {
   async fetch(req, env) {
@@ -443,6 +487,9 @@ export default {
       const origem = req.headers.get('Origin');
       const permitidas = String(env.ORIGENS || 'https://emersonaraujodefreitas.github.io').split(',').map(s => s.trim());
       if (origem && !permitidas.includes(origem)) throw new Erro(403, 'Origem não permitida.');
+      // corpo grande demais é recusado antes de ler (o maior envio legítimo é o histórico do desempenho)
+      if (+(req.headers.get('Content-Length') || 0) > 45e6) throw new Erro(413, 'Envio grande demais.');
+      if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) throw new Erro(405, 'Método não permitido.');
       const partes = new URL(req.url).pathname.replace(/^\/+|\/+$/g, '').split('/');
       const rota = partes[0];
       if (rota === '' || rota === 'saude') return resposta(env, req, await diagnostico(env));

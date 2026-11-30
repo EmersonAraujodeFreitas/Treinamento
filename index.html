@@ -2,15 +2,17 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self'; connect-src 'self' https://*.workers.dev http://localhost:8787; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel de Controle | Inovação Casa</title>
 <meta name="description" content="Formação inicial de turmas para habilitação ao call center — cadastro e painel de desempenho por bairro.">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="apple-touch-icon" href="assets/favicon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
-<script>try{var t=localStorage.getItem('inovacao_tema');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'escuro':'claro';document.documentElement.dataset.tema=t;if(localStorage.getItem('inovacao_menu')==='recolhido')document.documentElement.classList.add('menu-recolhido');}catch(e){document.documentElement.dataset.tema='claro';}</script>
-<link rel="stylesheet" href="assets/style.css?v=20261130-1340">
-<script src="assets/dados-bahia.js?v=20261130-1340"></script>
+<script src="assets/tema.js?v=20261130-1410"></script>
+<link rel="stylesheet" href="assets/style.css?v=20261130-1410">
+<script src="assets/dados-bahia.js?v=20261130-1410"></script>
 </head>
 <body class="bloqueado carregando">
 
@@ -61,14 +63,20 @@
 </header>
 
 <aside class="lateral" id="lateral" aria-label="Menu">
+  <div class="grupo" data-area="meu">
+    <button class="area" data-area="meu"><i data-ic="user"></i><span><b>Meu resultado</b></span></button>
+    <nav class="abas" data-area="meu">
+      <button class="aba" data-aba="meu"><i data-ic="trophy"></i><span class="aba-txt">Meu desempenho</span></button>
+    </nav>
+  </div>
   <div class="grupo" data-area="gestao">
     <button class="area" data-area="gestao"><i data-ic="target"></i><span><b>Gestão da operação</b></span></button>
     <nav class="abas" data-area="gestao">
+      <button class="aba" data-aba="resumo"><i data-ic="sparkles"></i><span class="aba-txt">Resumo executivo</span></button>
       <button class="aba" data-aba="painel"><i data-ic="home"></i><span class="aba-txt">Minha área</span><span class="contador contador-alerta" id="contPend" hidden>0</span></button>
       <button class="aba" data-aba="buscar"><i data-ic="search"></i><span class="aba-txt">Buscar consultor</span></button>
       <button class="aba" data-aba="desempenho"><i data-ic="trophy"></i><span class="aba-txt">Desempenho</span></button>
       <button class="aba" data-aba="monitorias"><i data-ic="headset"></i><span class="aba-txt">Monitorias</span></button>
-      <button class="aba" data-aba="resumo"><i data-ic="sparkles"></i><span class="aba-txt">Resumo executivo</span></button>
     </nav>
   </div>
   <div class="grupo" data-area="formacao">
@@ -196,6 +204,7 @@
 <section id="aba-desempenho" class="painel"><div id="desRaiz"></div></section>
 <section id="aba-monitorias" class="painel"><div id="monRaiz"></div></section>
   <section id="aba-resumo" class="painel"><div id="resRaiz"></div></section>
+  <section id="aba-meu" class="painel"><div id="meuRaiz"></div></section>
 <section id="aba-agenda" class="painel"><div id="agRaiz"></div></section>
 <section id="aba-admissao" class="painel"><div id="admRaiz"></div></section>
 <section id="aba-at-gestao" class="painel"><div id="atGestaoRaiz"></div></section>
@@ -684,8 +693,8 @@
 <div id="toast" class="toast" role="status" hidden></div>
 <div id="tip" class="tip" hidden></div>
 
-<script src="assets/armazem.js?v=20261130-1340"></script>
-<script src="assets/config.js?v=20261130-1340"></script>
-<script src="assets/nuvem.js?v=20261130-1340"></script>
+<script src="assets/armazem.js?v=20261130-1410"></script>
+<script src="assets/config.js?v=20261130-1410"></script>
+<script src="assets/nuvem.js?v=20261130-1410"></script>
 </body>
 </html>

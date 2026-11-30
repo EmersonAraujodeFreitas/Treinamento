@@ -950,12 +950,12 @@ async function importarBD(arquivo) {
   const { periodo, doNome } = periodoDoArquivo(arquivo.name), k = chaveArq(arquivo.name);
   const bds = { ...(quadro.bds || {}) };
   const mesmoArquivo = !!bds[k];
-  bds[k] = { arquivo: arquivo.name, periodo, doNome, em: new Date().toISOString(), itens: itens.map(foto), desl: [...desl.values()].map(foto), gestao: gestao.map(g => ({ nome: g.nome, cargo: g.cargo, status: g.status, turno: g.turno || '', grupo: g.grupo || '', ies: g.ies || '' })), ferias: lerFerias(abas) }; // BD ADM e férias do mês: guarda quem era supervisor/monitor naquele mês
+  bds[k] = { arquivo: arquivo.name, periodo, doNome, em: new Date().toISOString(), itens: itens.map(foto), desl: [...desl.values()].map(foto), gestao: gestao.map(g => ({ nome: g.nome, cargo: g.cargo, status: g.status, turno: g.turno || '', grupo: g.grupo || '', ies: g.ies || '', mat: g.mat || '', login: g.login || '' })), ferias: lerFerias(abas) }; // BD ADM e férias do mês: guarda quem era supervisor/monitor naquele mês
   // o quadro mostra o BD mais recente (pelo mês do nome do arquivo; no mesmo mês, o último que subiu)
   const maisNovo = Object.values(bds).sort(ordemBD).pop();
   const ehAtual = maisNovo === bds[k];
   quadro = ehAtual
-    ? { ...quadro, itens, arquivo: arquivo.name, periodo, importadoEm: bds[k].em, abas: usadas.concat(usadasDesl), bds, gestao: gestao.map(g => ({ nome: g.nome, cargo: g.cargo, status: g.status })) }
+    ? { ...quadro, itens, arquivo: arquivo.name, periodo, importadoEm: bds[k].em, abas: usadas.concat(usadasDesl), bds, gestao: gestao.map(g => ({ nome: g.nome, cargo: g.cargo, status: g.status, mat: g.mat || '', login: g.login || '' })) }
     : { ...quadro, bds };
   reconstruirHistorico();
   gravar(KEY_QUADRO, quadro);
@@ -1246,7 +1246,10 @@ async function decifrar(pkg, senha) {
   const txt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deb64(pkg.iv) }, await chaveDe(senha, deb64(pkg.sal)), deb64(pkg.dados));
   return JSON.parse(new TextDecoder().decode(txt));
 }
+// publicação antiga no GitHub: desativada (os dados agora ficam só no servidor com senha); apaga token e senha antigos guardados
+try { localStorage.removeItem(K_TOKEN); localStorage.removeItem(K_SENHA); } catch (e) { /* segue */ }
 async function publicarQuadro(token, senha) {
+  throw new Error('a publicação pelo GitHub foi desativada por segurança. Os dados vão para o servidor.');
   const pub = { ...quadro, publicadoEm: new Date().toISOString() };
   const pkg = await cifrar(pub, senha);
   const url = `https://api.github.com/repos/${REPO}/contents/${ARQ_BD}`;

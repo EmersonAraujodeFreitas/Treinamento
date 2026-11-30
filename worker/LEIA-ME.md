@@ -2,6 +2,10 @@
 
 O servidor confere usuário e senha, entrega a cada perfil **só** os dados que ele pode ver e recusa gravações sem permissão. Nenhum dado fica no GitHub.
 
+## Atualizar o Worker (versão 2026-11-30-v14)
+
+Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-11-30-v14`.
+
 ## Implantação pelo painel da Cloudflare (sem instalar nada)
 
 1. **Banco de dados**
@@ -30,7 +34,12 @@ O servidor confere usuário e senha, entrega a cada perfil **só** os dados que 
 - Sessão assinada, conferida no banco a cada pedido. Desativar um usuário, trocar o perfil ou a senha derruba a sessão na hora.
 - Cada perfil recebe apenas os conjuntos de dados das guias liberadas; o resto nem chega ao navegador.
 - Gravação, edição e exclusão conferidas pela permissão do perfil.
-- 5 senhas erradas bloqueiam o usuário por 15 minutos.
+- 5 senhas erradas bloqueiam o usuário por 15 minutos; 20 erros vindos do mesmo endereço de rede bloqueiam esse endereço por 30 minutos.
+- O login responde do mesmo jeito exista ou não o usuário (não dá para descobrir quem tem acesso).
+- Senhas com 8 a 128 caracteres, letras e números, diferentes do usuário e fora da lista de senhas óbvias (conferido no servidor).
+- Perfil **Consultor**: o servidor entrega só a linha da própria pessoa no BD, as monitorias e feedbacks dela e o desempenho dela. Não grava nada.
+- Perfil **Supervisão**: só a própria equipe (inclusive feedbacks das monitorias da equipe); sem matrícula/login da gestão.
+- Respostas com cabeçalhos de segurança (HSTS, nosniff, sem cache, sem iframe) e envios grandes demais recusados.
 - Só o endereço do site (`ORIGENS`) pode usar a API pelo navegador.
 - Registro de acessos e alterações (Administrativo → Registro de acessos).
 - Ao clicar em **Sair**, os dados são apagados do computador.

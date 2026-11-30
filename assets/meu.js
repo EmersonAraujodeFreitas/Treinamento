@@ -1,0 +1,83 @@
+/* =========================================================
+   Painel de Controle · Meu resultado (perfil Consultor)
+   O consultor vê só o próprio resultado: indicadores do mês,
+   quartil, evolução, monitorias e feedbacks. Sem edição e sem
+   filtros. O servidor só entrega os dados da própria pessoa.
+   ========================================================= */
+(function () {
+'use strict';
+const A = window.APP;
+const { norm, fmt, esc, dataBR, ler } = A;
+const raiz = document.getElementById('meuRaiz');
+if (!raiz) return;
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const mesTxt = m => m ? `${MESES[+m.slice(5, 7) - 1]}/${m.slice(0, 4)}` : '';
+const mesCurto = m => m ? `${MESES[+m.slice(5, 7) - 1].slice(0, 3)}/${m.slice(2, 4)}` : '';
+const tit = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase());
+const fp = (v, d = 1) => v === null || v === undefined || !isFinite(v) ? '—' : fmt(v, d) + '%';
+const corNota = n => n === null || n === undefined ? '#8a96a8' : n >= 95 ? '#1b8a5a' : n >= 85 ? '#2a78d6' : n >= 70 ? '#b26b00' : '#c0362f';
+const corQ = q => ['#8a96a8', '#0f9d58', '#7cb342', '#f2a900', '#d32f2f'][q] || '#8a96a8';
+const media = xs => { const v = xs.filter(x => x !== null && x !== undefined && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+
+function quem() {
+  const q = ler('inovacao_treinamento_quadro_v1', {}) || {};
+  const eq = window.NUVEM && NUVEM.equipe ? NUVEM.equipe() : null, us = window.NUVEM && NUVEM.usuario ? NUVEM.usuario() : null;
+  const nome = (eq && eq.consultor) || (us && us.nome) || '';
+  const p = (q.itens || []).find(c => norm(c.nome) === norm(nome)) || (q.itens || [])[0] || null;
+  return { nome: p ? p.nome : nome, mat: p ? p.mat : '', supervisor: p ? p.supervisor : '', operacao: p ? (p.operacao || p.grupo) : '', ies: p ? p.ies : '', turno: p ? p.turno : '' };
+}
+
+function render() {
+  const eu = quem();
+  if (!eu.nome) { raiz.innerHTML = '<div class="vazio"><b>Não encontrei o seu cadastro no BD da operação.</b><p>Fale com a sua supervisão para conferir o seu usuário.</p></div>'; return; }
+  const des = window.DES_PESSOA ? DES_PESSOA(eu) : { meses: [] }, mons = window.MON_PESSOA ? MON_PESSOA(eu) : [];
+  const atual = des.meses[0] || null, ant = des.meses[1] || null;
+  const mesRef = atual ? atual.mes : (mons[0] ? String(mons[0].data).slice(0, 7) : '');
+  const monsMes = mons.filter(m => String(m.data).startsWith(mesRef)), notaMes = media(monsMes.map(m => m.nota));
+  const qGeral = atual ? (atual.quartis.find(q => q.rot === 'Geral') || null) : null;
+
+  const tiles = atual ? atual.ind.map(i => {
+    const a = ant ? ant.ind.find(x => x.rot === i.rot) : null; let dl = '';
+    if (a && typeof a.v === 'number' && typeof i.v === 'number') {
+      const d = i.tipo === 'pct' ? (i.v - a.v) * 100 : a.v ? (i.v - a.v) / Math.abs(a.v) * 100 : null;
+      if (d !== null && Math.abs(d) >= .05) { const neg = i.sentido === -1 || /abs|tma|pausa|cancel/i.test(i.rot); const bom = neg ? d < 0 : d > 0; dl = `<span class="rx-d ${bom ? 'sobe' : 'desce'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d), 1)}${i.tipo === 'pct' ? ' p.p.' : '%'}</span>`; }
+    }
+    return `<div class="rx2-tile"><span>${esc(i.rot)}</span><b>${esc(i.txt)}</b><small>${a ? 'mês anterior ' + esc(a.txt) + ' ' : ''}${dl}</small>${i.ating === null || i.ating === undefined ? '' : `<em class="rx-at" style="--c:${i.ating >= 1 ? '#1b8a5a' : i.ating >= .85 ? '#2a78d6' : '#c0362f'}">${fp(i.ating * 100, 0)} da meta</em>`}</div>`;
+  }).join('') : '';
+
+  // evolução: os principais indicadores nos últimos meses
+  const ult = des.meses.slice(0, 6).reverse();
+  const rots = [...new Set(ult.flatMap(m => m.ind.map(i => i.rot)))].slice(0, 8);
+  const evo = ult.length > 1 ? `<div class="tabela-wrap"><table class="tabela meu-evo"><thead><tr><th>Indicador</th>${ult.map(m => `<th class="dir">${mesCurto(m.mes)}</th>`).join('')}</tr></thead><tbody>
+    <tr><td><b>Quartil geral</b></td>${ult.map(m => { const q = m.quartis.find(x => x.rot === 'Geral'); return `<td class="dir">${q ? `<span class="meu-q" style="--c:${corQ(q.q)}">Q${q.q}</span>` : '—'}</td>`; }).join('')}</tr>
+    ${rots.map(r => `<tr><td>${esc(r)}</td>${ult.map(m => { const i = m.ind.find(x => x.rot === r); return `<td class="dir">${i ? esc(i.txt) : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '';
+
+  const cartaoMon = m => `<article class="meu-mon"><header><div><b>${dataBR(m.data)}</b><small>${esc(m.canal || 'Monitoria')}${m.tipo ? ' · avaliada por ' + esc(m.tipo.toLowerCase()) : ''}${m.id ? ' · ID ' + esc(String(m.id)) : ''}</small></div><span class="meu-nota" style="--c:${corNota(m.nota)}">${fp(m.nota)}</span></header>
+    ${m.falhas.length ? `<div class="meu-falhas"><small>Pontos sinalizados</small>${m.falhas.map(f => `<span title="${esc(f.pec)}"><i>${esc(f.pec)}</i>${esc(f.item)}</span>`).join('')}</div>` : '<p class="meu-ok">Nenhum ponto sinalizado nesta monitoria.</p>'}
+    ${m.positivos ? `<p class="meu-txt"><b>Pontos positivos:</b> ${esc(m.positivos)}</p>` : ''}${m.melhorias ? `<p class="meu-txt"><b>Pontos de melhoria:</b> ${esc(m.melhorias)}</p>` : ''}
+    <footer>${m.feedbacks.length ? m.feedbacks.map(f => `<span class="tag bom">Feedback em ${dataBR(f.data)}${f.concorda ? ' · concordou: ' + esc(f.concorda) : ''}</span>`).join(' ') : '<span class="tag alerta">Feedback ainda não registrado</span>'}</footer></article>`;
+
+  const primeiro = tit(eu.nome).split(' ')[0];
+  raiz.innerHTML = `
+  <section class="rx2-hero meu-hero">
+    <div class="rx2-hero-top"><div><small>Meu resultado</small><h1>Olá, ${esc(primeiro)}!</h1><p>${esc(tit(eu.nome))}${eu.operacao ? ' · ' + esc(eu.operacao) : ''}${eu.supervisor ? ' · supervisão ' + esc(tit(eu.supervisor.replace(/\s+-\s+.*$/, ''))) : ''}</p></div>
+      <div class="meu-ref">${mesRef ? `Resultado de <b>${mesTxt(mesRef)}</b>` : 'Sem resultado importado ainda'}</div></div>
+    <div class="rx2-hks meu-hks">
+      <div class="rx2-hk"><span>Quartil geral</span><b>${qGeral ? 'Q' + qGeral.q : '—'}</b><small>${qGeral ? ['', 'entre os melhores', 'acima da média', 'abaixo da média', 'precisa de atenção'][qGeral.q] : 'sem quartil no mês'}</small></div>
+      <div class="rx2-hk"><span>Nota de qualidade</span><b>${fp(notaMes)}</b><small>${monsMes.length} monitoria(s) no mês</small></div>
+      <div class="rx2-hk"><span>Feedbacks recebidos</span><b>${monsMes.filter(m => m.feedbacks.length).length}<small style="font-size:15px;color:#a9bad0"> / ${monsMes.length}</small></b><small>das monitorias do mês</small></div>
+      <div class="rx2-hk"><span>Pontos sinalizados</span><b>${monsMes.reduce((a, m) => a + m.falhas.length, 0)}</b><small>nas monitorias do mês</small></div>
+    </div>
+  </section>
+  ${atual && atual.quartis.length > 1 ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('trophy')}</span><div><h2>Meus quartis</h2><p>Posição em cada indicador (Q1 = melhores, Q4 = precisa de atenção)</p></div></header><div class="meu-qs">${atual.quartis.map(q => `<div style="--c:${corQ(q.q)}"><b>Q${q.q}</b><span>${esc(q.rot)}</span></div>`).join('')}</div></section>` : ''}
+  <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('chart')}</span><div><h2>Meus indicadores</h2><p>${atual ? `${mesTxt(atual.mes)} · comparação com o mês anterior` : 'Ainda não há relatório de desempenho com o seu nome'}</p></div></header>${tiles ? `<div class="rx2-tiles">${tiles}</div>` : '<p class="rx-vazio">Sem indicadores no momento.</p>'}</section>
+  ${evo ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('activity')}</span><div><h2>Minha evolução</h2><p>Últimos meses</p></div></header>${evo}</section>` : ''}
+  <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('headset')}</span><div><h2>Minhas monitorias</h2><p>${mons.length} no total · as mais recentes primeiro</p></div></header>
+    ${mons.length ? `<div class="meu-mons">${mons.slice(0, 30).map(cartaoMon).join('')}</div>` : '<p class="rx-vazio">Nenhuma monitoria registrada ainda.</p>'}</section>`;
+  G.icones(raiz);
+}
+
+document.addEventListener('aba-aberta', e => { if (e.detail === 'meu') render(); });
+window.addEventListener('dados-atualizados', () => { if (document.getElementById('aba-meu').classList.contains('ativo')) render(); });
+if (document.getElementById('aba-meu').classList.contains('ativo')) render();
+})();

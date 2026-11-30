@@ -804,6 +804,21 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   })();
   return { html, depois, M: M0, kpi };
 }
+// monitorias e feedbacks de uma pessoa (aba Meu resultado do consultor)
+window.MON_PESSOA = quem => {
+  try {
+    const alvoM = String((quem && quem.mat) || '').trim(), alvoN = norm((quem && quem.nome) || '');
+    if (!alvoM && !alvoN) return [];
+    const tudo = todas(), P = perfilBase(tudo);
+    return tudo.filter(m => (alvoM && String(m.matricula || '').trim() === alvoM) || (alvoN && norm(m.nome || '') === alvoN)).map(m => {
+      const fonte = Object.assign({}, m.campos || {}, m.crit || {});
+      const falhas = Object.keys(fonte).filter(k => { const v = fonte[k]; return (v === 1 || v === 'Sim' || (typeof v === 'number' && v >= .5 && v <= 1)) && pecDoItem(k); }).map(k => ({ item: k, pec: pecDoItem(k) }));
+      const fx = fbDaMonitoria(m) || [];
+      return { data: m.data, nota: m.nota, tipo: P.tipoDe(m) || '', canal: m.canal || '', id: m.atendimento || '', positivos: m.positivos || '', melhorias: m.melhorias || '', falhas,
+        feedbacks: fx.map(f => ({ data: f.dataFeedback, concorda: f.concorda, comentario: f.comentario })) };
+    }).sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  } catch (e) { console.error(e); return []; }
+};
 // meses com monitoria (leve: sem montar o painel)
 window.MON_MESES = () => [...new Set(todas().map(m => (m.data || '').slice(0, 7)).filter(Boolean))].sort().reverse();
 // resumo do mês (todas as equipes) para a aba Resumo executivo
