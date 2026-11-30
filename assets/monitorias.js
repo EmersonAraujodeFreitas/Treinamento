@@ -821,6 +821,28 @@ window.MON_PESSOA = quem => {
     }).sort((a, b) => String(b.data).localeCompare(String(a.data)));
   } catch (e) { console.error(e); return []; }
 };
+// série macro para o Resumo executivo: monitorias por mês (meta da aba META), por equipe e por IES no mês escolhido
+window.MON_SERIE = (mesFim, nMeses = 6) => {
+  try {
+    const tudo = todas(), P = perfilBase(tudo), porMes = {};
+    tudo.forEach(m => { const k = (m.data || '').slice(0, 7); if (k) (porMes[k] = porMes[k] || []).push(m); });
+    const ms = Object.keys(porMes).sort(), fim = mesFim && ms.includes(mesFim) ? mesFim : ms[ms.length - 1];
+    const meses = ms.filter(k => k <= fim).slice(-nMeses);
+    const fbOk = m => { if (m._fb === undefined) m._fb = P.fbDe(m); return !!m._fb; };
+    const metaDe = k => { const pl = metaPlanilha(k), t = (pl && pl.tot) || {}; return t.geral || ((t.sup || 0) + (t.mon || 0)) || null; };
+    const serie = meses.map(k => { const xs = porMes[k] || []; return { mes: k, n: xs.length, nota: media_(xs.map(m => m.nota)), fb: xs.length ? xs.filter(fbOk).length / xs.length * 100 : null, meta: metaDe(k) }; });
+    const doMes = porMes[fim] || [], supK = t => norm(String(t || '').replace(/\s+-\s+.*$/, '').trim());
+    const ativos = consultoresDoMes(fim), monit = new Set(doMes.map(m => norm(m.nome)));
+    const sup = {};
+    ativos.forEach(c => { const k = supK(c.supervisor); if (!k) return; const x = sup[k] = sup[k] || { ativos: 0, cob: 0, notas: [], n: 0 }; x.ativos++; if (monit.has(norm(c.nome))) x.cob++; });
+    doMes.forEach(m => { const k = supK(m.supervisor); if (!k) return; const x = sup[k] = sup[k] || { ativos: 0, cob: 0, notas: [], n: 0 }; x.n++; if (isFinite(m.nota)) x.notas.push(m.nota); });
+    const iesDeM = m => { const o = norm(P.opDe(m) || ''); return /uva/.test(o) ? 'UVA' : /\buj\b|unijorge|jorge/.test(o) ? 'UJ' : ''; };
+    const ies = {}; doMes.forEach(m => { const k = iesDeM(m); if (!k) return; const x = ies[k] = ies[k] || { n: 0, notas: [], fb: 0 }; x.n++; if (isFinite(m.nota)) x.notas.push(m.nota); if (fbOk(m)) x.fb++; });
+    return { meses, fim, serie,
+      porSup: Object.entries(sup).map(([k, x]) => ({ k, n: x.n, nota: media_(x.notas), cob: x.ativos ? x.cob / x.ativos : null, ativos: x.ativos })),
+      porIes: Object.fromEntries(Object.entries(ies).map(([k, x]) => [k, { n: x.n, nota: media_(x.notas), fb: x.n ? x.fb / x.n : null }])) };
+  } catch (e) { console.error(e); return null; }
+};
 // meses com monitoria (leve: sem montar o painel)
 window.MON_MESES = () => [...new Set(todas().map(m => (m.data || '').slice(0, 7)).filter(Boolean))].sort().reverse();
 // resumo do mês (todas as equipes) para a aba Resumo executivo

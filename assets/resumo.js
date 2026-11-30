@@ -30,7 +30,7 @@ const podeVer = aba => !window.NUVEM || !NUVEM.pode || NUVEM.pode(aba);
 /* ---------- quadro do mês (BD importado do mês; sem ele, o mais recente antes) ---------- */
 let cacheQ = { t: null, v: {} };
 const lerQuadro = () => { const t = localStorage.getItem('inovacao_treinamento_quadro_v1') || ''; if (t !== cacheQ.t) { let v = {}; try { v = JSON.parse(t || '{}') || {}; } catch (e) { /* vazio */ } cacheQ = { t, v }; } return cacheQ.v; };
-function quadroDoMes(mes) {
+function quadroDoMes(mes, leve) {
   const q = lerQuadro();
   const bds = Object.values(q.bds || {}).filter(b => b && b.periodo && Array.isArray(b.itens)).sort((a, b) => a.periodo.localeCompare(b.periodo) || String(a.em || '').localeCompare(String(b.em || '')));
   const ok = bds.filter(b => b.periodo <= mes), bd = ok.length ? ok[ok.length - 1] : null;
@@ -44,13 +44,60 @@ function quadroDoMes(mes) {
   const admitidos = ativos.filter(c => String(c.admissao || '').startsWith(mes));
   const porOp = {}; ativos.forEach(c => { const o = /admiss|capta/i.test(c.operacao || c.grupo || '') ? 'Admissão' : /servi|perman/i.test(c.operacao || c.grupo || '') ? 'Serviços' : 'Outras'; porOp[o] = (porOp[o] || 0) + 1; });
   const porIes = {}; ativos.forEach(c => { const i = /uva/i.test(c.ies || '') ? 'UVA' : /jorge|\buj\b/i.test(c.ies || '') ? 'Unijorge' : 'Outras'; porIes[i] = (porIes[i] || 0) + 1; });
-  return { periodo: bd ? bd.periodo : q.periodo || '', exato: (bd ? bd.periodo : q.periodo) === mes, ativos, desl, sups, mons, ferias, admitidos, porOp, porIes, cob: A.coberturasBD ? A.coberturasBD(mes) || [] : [] };
+  return { periodo: bd ? bd.periodo : q.periodo || '', exato: (bd ? bd.periodo : q.periodo) === mes, ativos, desl, sups, mons, ferias, admitidos, porOp, porIes, cob: !leve && A.coberturasBD ? A.coberturasBD(mes) || [] : [] };
 }
 
 function ocorrDoMes(mes) {
   const oc = (ler('inovacao_treinamento_ocorrencias_v1', []) || []).filter(o => String(o.data || '').startsWith(mes));
   const c = t => oc.filter(o => o.tipo === t);
   return { faltas: c('Falta').length, atest: c('Atestado').length, diasAtest: c('Atestado').reduce((a, o) => a + (o.dias || 0), 0), atrasos: c('Atraso').length, advert: c('Advertência').length, susp: c('Suspensão').length, fb: c('Feedback').length, total: oc.length };
+}
+
+/* ---------- gráficos (SVG próprios do resumo: grade, meta tracejada, rótulos legíveis) ---------- */
+let gid = 0;
+const curtoNum = v => v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) >= 1e4 ? fmt(v / 1000, 0) + 'k' : Math.abs(v) >= 1e3 ? fmt(v / 1000, 1) + 'k' : fmt(v, Math.abs(v) < 10 && v % 1 ? 1 : 0);
+function chLinhas(o) {
+  const L = o.labels || [], S = (o.series || []).filter(se => se.vals.some(v => v !== null && v !== undefined && isFinite(v)));
+  if (L.length < 2 || !S.length) return `<div class="rx3-vazio">${o.vazio || 'Sem histórico suficiente'}</div>`;
+  const W = o.w || 600, H = o.alt || 200, pl = 38, pr = 18, pt = 22, pb = 26, f = o.fmt || curtoNum;
+  const vs = S.flatMap(se => se.vals).concat(o.meta ? [o.meta.v] : []).filter(v => v !== null && v !== undefined && isFinite(v));
+  let lo = o.min !== undefined ? o.min : Math.min(...vs), hi = o.max !== undefined ? o.max : Math.max(...vs);
+  if (hi === lo) { hi += 1; lo -= 1; } const pad = (hi - lo) * .15; if (o.min === undefined) lo = Math.max(o.piso ?? -Infinity, lo - pad); if (o.max === undefined) hi += pad;
+  const x = i => pl + 16 + (W - pl - pr - 32) * (L.length === 1 ? .5 : i / (L.length - 1)), y = v => pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo));
+  const id = 'rxg' + (++gid);
+  let g = `<svg class="rx3-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.titulo || 'gráfico')}"><defs>${S.map((se, k) => `<linearGradient id="${id}${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${se.cor}" stop-opacity=".28"/><stop offset="1" stop-color="${se.cor}" stop-opacity="0"/></linearGradient>`).join('')}</defs>`;
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3, yy = y(v); g += `<line class="rx3-grade" x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text class="rx3-ey" x="${pl - 6}" y="${yy + 3.5}" text-anchor="end">${esc(f(v))}</text>`; }
+  if (o.meta && isFinite(o.meta.v)) { const yy = y(o.meta.v); g += `<line class="rx3-meta" x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text class="rx3-meta-t" x="${pl + 4}" y="${yy + 13}" text-anchor="start">${esc(o.meta.rot || 'meta')} ${esc(f(o.meta.v))}</text>`; }
+  const acima = (k, i) => { const v = S[k].vals[i]; return S.every((o2, k2) => k2 === k || !isFinite(o2.vals[i]) || o2.vals[i] === null || o2.vals[i] < v || (o2.vals[i] === v && k2 > k)); };
+  S.forEach((se, k) => {
+    const pts = se.vals.map((v, i) => v === null || v === undefined || !isFinite(v) ? null : [x(i), y(v), v, i]).filter(Boolean); if (!pts.length) return;
+    const d = 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' L');
+    if (se.area !== false && k === 0 && pts.length > 1) g += `<path d="${d} L${pts[pts.length - 1][0]},${H - pb} L${pts[0][0]},${H - pb} Z" fill="url(#${id}${k})"/>`;
+    g += `<path class="rx3-linha${se.tracejada ? ' trac' : ''}" d="${d}" stroke="${se.cor}"/>`;
+    pts.forEach(p => { const up = acima(k, p[3]); g += `<g><title>${esc(L[p[3]])} · ${esc(se.nome)}: ${esc((o.fmtTip || f)(p[2]))}</title><circle class="rx3-pt" cx="${p[0]}" cy="${p[1]}" r="${se.tracejada ? 2.5 : 4}" fill="${se.cor}"/>${se.semRotulo ? '' : `<text class="rx3-v" x="${p[0]}" y="${p[1] + (up ? -9 : 17)}" text-anchor="middle" fill="${se.cor}">${esc(f(p[2]))}</text>`}</g>`; });
+  });
+  L.forEach((l, i) => { g += `<text class="rx3-ex" x="${x(i)}" y="${H - 7}" text-anchor="middle">${esc(l)}</text>`; });
+  return g + '</svg>' + (S.length > 1 || o.meta ? `<div class="rx3-leg">${S.map(se => `<span><i style="background:${se.cor}${se.tracejada ? ';opacity:.6' : ''}"></i>${esc(se.nome)}</span>`).join('')}</div>` : '');
+}
+function chBarras(o) {
+  const L = o.labels || [], S = o.series || [];
+  if (!L.length || !S.some(se => se.vals.some(v => v))) return `<div class="rx3-vazio">${o.vazio || 'Sem dados no período'}</div>`;
+  const W = o.w || 600, H = o.alt || 210, pl = 34, pr = o.linha ? 40 : 14, pt = 22, pb = 26, f = o.fmt || curtoNum;
+  const bruto = Math.max(...S.flatMap(se => se.vals).filter(v => isFinite(v)), 1) * (o.linha ? 1.6 : 1.15), passo = (() => { const r = bruto / 3, e = Math.pow(10, Math.floor(Math.log10(r))), f_ = r / e; return Math.max(1, (f_ <= 1 ? 1 : f_ <= 2 ? 2 : f_ <= 5 ? 5 : 10) * e); })(), mx = passo * 3; // escala com números redondos
+  const gw = (W - pl - pr) / L.length, bw = Math.min(34, gw * .7 / S.length), y = v => pt + (H - pt - pb) * (1 - v / mx);
+  let g = `<svg class="rx3-svg" viewBox="0 0 ${W} ${H}">`;
+  for (let i = 0; i <= 3; i++) { const v = mx * i / 3, yy = y(v); g += `<line class="rx3-grade" x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text class="rx3-ey" x="${pl - 6}" y="${yy + 3.5}" text-anchor="end">${esc(curtoNum(v))}</text>`; }
+  L.forEach((l, i) => {
+    const cx = pl + gw * i + gw / 2, x0 = cx - bw * S.length / 2;
+    S.forEach((se, k) => { const v = se.vals[i]; if (!isFinite(v) || v === null) return; const yy = y(v), h = Math.max(1, H - pb - yy); g += `<g><title>${esc(l)} · ${esc(se.nome)}: ${esc(f(v))}</title><rect class="rx3-bar" x="${x0 + bw * k + 1}" y="${yy}" width="${bw - 2}" height="${h}" rx="3" fill="${se.cor}"/>${v ? `<text class="rx3-v" x="${x0 + bw * k + bw / 2}" y="${yy - 5}" text-anchor="middle">${esc(f(v))}</text>` : ''}</g>`; });
+    g += `<text class="rx3-ex" x="${cx}" y="${H - 7}" text-anchor="middle">${esc(l)}</text>`;
+  });
+  if (o.linha) {
+    const lv = o.linha.vals.filter(v => v !== null && isFinite(v)), lmn = Math.min(...lv), lmx2 = Math.max(...lv), yl = v => pt + 10 + (H - pt - pb) * .22 * (lmx2 > lmn ? 1 - (v - lmn) / (lmx2 - lmn) : .5);
+    const pts = o.linha.vals.map((v, i) => v === null || !isFinite(v) ? null : [pl + gw * i + gw / 2, yl(v), v]).filter(Boolean);
+    if (pts.length) { g += `<path class="rx3-linha" d="M${pts.map(p => p[0] + ',' + p[1]).join(' L')}" stroke="${o.linha.cor}"/>` + pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${o.linha.cor}"/><text class="rx3-v" x="${p[0]}" y="${p[1] - 8}" text-anchor="middle" fill="${o.linha.cor}">${esc(o.linha.fmt(p[2]))}</text>`).join(''); }
+  }
+  return g + `</svg><div class="rx3-leg">${S.map(se => `<span><i style="background:${se.cor}"></i>${esc(se.nome)}</span>`).join('')}${o.linha ? `<span><i class="lin" style="background:${o.linha.cor}"></i>${esc(o.linha.nome)}</span>` : ''}</div>`;
 }
 
 /* ---------- blocos visuais ---------- */
@@ -81,6 +128,8 @@ function montar() {
   const des = c.des, opsDes = des && des.mes === mes ? des.ops : [];
   c.Q = c.Q || quadroDoMes(mes); c.Qa = c.Qa || quadroDoMes(mAnt); if (!cache._pn) cache._pn = window.PAINEL_RESUMO ? window.PAINEL_RESUMO() : null;
   const Q = c.Q, Qa = c.Qa, OC = ocorrDoMes(mes);
+  c.ser = c.ser || { mon: window.MON_SERIE ? MON_SERIE(mes) : null, des: window.DES_SERIE ? DES_SERIE(mes) : null };
+  const MS = c.ser.mon, DSr = c.ser.des;
   const PN = cache._pn, pend = PN ? PN.pend : [];
   const pAlta = pend.filter(p => p.nivel === 'alta'), nPend = pend.filter(p => p.nivel !== 'baixa').reduce((a, p) => a + p.itens.length, 0);
 
@@ -181,6 +230,69 @@ window.RX_DETALHE_Q4 = xs => {
   const pendHtml = pendImp.length ? `<div class="rx2-pend">${pendImp.map((p, i) => `<details class="rx2-pi n-${p.nivel}"${i === 0 ? ' open' : ''}><summary><span class="rx-niv">${p.nivel === 'media' ? 'média' : p.nivel}</span><div><b>${esc(p.titulo)}</b><small>${esc(descCurta(p))}</small></div><em>${p.itens.length}</em></summary>
       <div class="rx2-pc">${corpoPend(p)}${podeVer(p.aba) ? `<button type="button" class="btn btn-sec btn-mini rx2-ir" data-aba="${esc(p.aba)}">${G.ic('arrow-right')}Resolver em ${esc(ABA_TXT[p.aba] || p.aba)}</button>` : ''}</div></details>`).join('')}</div>` : '<p class="rx-vazio">Nenhuma pendência. Tudo em dia.</p>';
 
+  /* ===== visão macro ===== */
+  const mesesT = [...new Set([...((MS && MS.meses) || []), ...((DSr && DSr.meses) || [])])].filter(m => m <= mes).sort().slice(-6);
+  const labT = mesesT.map(mesCurto), daSerie = (arr, m, campo) => { const x = (arr || []).find(y => y.mes === m); return x ? x[campo] : null; };
+  c.quadros = c.quadros || {}; mesesT.forEach(m => { if (!(m in c.quadros)) { const q = quadroDoMes(m, true); c.quadros[m] = q.periodo === m ? q : null; } });
+  const qPct = (m, i) => { let t = 0, n = 0; Object.values((DSr && DSr.ops) || {}).forEach(o => { const x = o.meses.find(y => y.mes === m); if (x) { t += x.q.reduce((a, b) => a + b, 0); n += x.q[i]; } }); return t ? n / t * 100 : null; };
+  const fpc = v => v === null || v === undefined || !isFinite(v) ? '—' : fmt(v, 0) + '%', fp1 = v => v === null || v === undefined || !isFinite(v) ? '—' : fmt(v, 1) + '%';
+  const metaMon = m => m === mes && k && k.geral.meta ? k.geral.meta : daSerie(MS && MS.serie, m, 'meta');
+  const tend = [
+    { t: 'Quadro ativo', vals: mesesT.map(m => c.quadros[m] ? c.quadros[m].ativos.length : null), cor: '#2a78d6', f: v => fmt(v, 0), dsuf: '' },
+    { t: 'Monitorias realizadas', vals: mesesT.map(m => daSerie(MS && MS.serie, m, 'n')), cor: '#d4a20b', f: v => fmt(v, 0), dsuf: '', extra: mesesT.map(metaMon).filter(v => v).length >= 2 ? { nome: 'Meta', cor: '#8a96a8', vals: mesesT.map(metaMon), tracejada: true, semRotulo: true, area: false } : null },
+    { t: 'Nota de qualidade', vals: mesesT.map(m => daSerie(MS && MS.serie, m, 'nota')), cor: '#1b8a5a', f: fp1, meta: { v: (k && k.metaNota) || 85, rot: 'meta' }, dsuf: ' p.p.' },
+    { t: '% com feedback', vals: mesesT.map(m => daSerie(MS && MS.serie, m, 'fb')), cor: '#8e44c9', f: fpc, dsuf: ' p.p.' },
+    { t: '% no Q1 (melhores)', vals: mesesT.map(m => qPct(m, 0)), cor: '#0f9d58', f: fpc, dsuf: ' p.p.' },
+    { t: '% no Q4 (atenção)', vals: mesesT.map(m => qPct(m, 3)), cor: '#d32f2f', f: fpc, dsuf: ' p.p.', inv: true }
+  ];
+  const tendHtml = mesesT.length > 1 ? `<div class="rx3-tend">${tend.map(t_ => { const v = t_.vals[t_.vals.length - 1], a = t_.vals[t_.vals.length - 2];
+    return `<div class="rx3-tc"><div class="rx3-tc-cab"><span>${t_.t}</span><b style="color:${t_.cor}">${v === null || v === undefined ? '—' : esc(t_.f(v))}</b>${delta(v, a, t_.dsuf, t_.inv)}</div>${chLinhas({ labels: labT, series: [{ nome: t_.t, cor: t_.cor, vals: t_.vals }].concat(t_.extra ? [t_.extra] : []), meta: t_.meta, fmt: t_.f, alt: 150, w: 340, titulo: t_.t, vazio: 'Sem dados nos meses' })}</div>`; }).join('')}</div>` : '<p class="rx-vazio">É preciso ter ao menos dois meses importados para ver a tendência.</p>';
+
+  // funil e conversão por operação
+  const funHtml = DSr && Object.keys(DSr.ops).length ? Object.entries(DSr.ops).map(([op, o]) => {
+    const x = o.meses.find(y => y.mes === mes) || o.meses[o.meses.length - 1] || {}, lab = o.meses.map(y => mesCurto(y.mes));
+    const partes = [];
+    if (o.tem.cham && o.tem.aceite) {
+      const xa = o.meses[o.meses.indexOf(x) - 1] || null, cv = y => y && y.cham ? (o.tem.matr ? y.matr : y.aceite) / y.cham * 100 : null;
+      partes.push(`<div><h3 class="rx-h3">Funil de ${esc(mesCurto(x.mes || mes))}</h3>${DB.funil([{ rotulo: 'Chamadas', valor: x.cham || 0, cor: '#2a78d6' }, { rotulo: o.rotAceite, valor: x.aceite || 0, cor: '#8e44c9' }].concat(o.tem.matr ? [{ rotulo: o.rotMatr, valor: x.matr || 0, cor: '#1b8a5a' }] : []))}
+        <div class="rx3-fichas"><div><small>Conversão total</small><b>${fp1(cv(x))}</b>${delta(cv(x), cv(xa))}<em>${o.tem.matr ? 'matrículas' : 'aceites'} ÷ chamadas</em></div><div><small>${esc(o.rotAceite)} por consultor</small><b>${x.n ? fmt((x.aceite || 0) / x.n, 1) : '—'}</b>${xa && xa.n ? delta((x.aceite || 0) / x.n, (xa.aceite || 0) / xa.n, '') : ''}<em>${x.n} consultor(es)</em></div>${o.tem.matr ? `<div><small>${esc(o.rotMatr)} por consultor</small><b>${x.n ? fmt((x.matr || 0) / x.n, 1) : '—'}</b>${xa && xa.n ? delta((x.matr || 0) / x.n, (xa.matr || 0) / xa.n, '') : ''}<em>no mês</em></div>` : ''}</div></div>`);
+      partes.push(`<div><h3 class="rx-h3">Conversão mês a mês</h3>${chLinhas({ labels: lab, series: [{ nome: `${o.rotAceite} ÷ chamadas`, cor: '#8e44c9', vals: o.meses.map(y => y.cham ? y.aceite / y.cham * 100 : null) }].concat(o.tem.matr ? [{ nome: `${o.rotMatr} ÷ ${o.rotAceite.toLowerCase()}`, cor: '#1b8a5a', vals: o.meses.map(y => y.aceite ? y.matr / y.aceite * 100 : null), area: false }] : []), fmt: fp1, piso: 0, alt: 210, w: 480 })}</div>`);
+    }
+    if (o.tem.rev && o.tem.canc) partes.push(`<div><h3 class="rx-h3">Pedidos de cancelamento em ${esc(mesCurto(x.mes || mes))}</h3>${DB.funil([{ rotulo: 'Pedidos de cancelamento', valor: (x.rev || 0) + (x.canc || 0), cor: '#2a78d6' }, { rotulo: 'Revertidos', valor: x.rev || 0, cor: '#1b8a5a' }])}<div class="rx3-fichas">${(() => { const xa = o.meses[o.meses.indexOf(x) - 1] || null, tx = y => y && (y.rev || 0) + (y.canc || 0) ? y.rev / ((y.rev || 0) + (y.canc || 0)) * 100 : null; return `<div><small>Taxa de reversão</small><b>${fp1(tx(x))}</b>${delta(tx(x), tx(xa))}<em>revertidos ÷ pedidos</em></div><div><small>Cancelados</small><b>${fmt(x.canc || 0, 0)}</b>${xa ? delta(x.canc || 0, xa.canc || 0, '', true) : ''}<em>no mês</em></div><div><small>Revertidos por consultor</small><b>${x.n ? fmt((x.rev || 0) / x.n, 1) : '—'}</b><em>${x.n} consultor(es)</em></div>`; })()}</div></div>`);
+    if (o.tem.rev && o.tem.canc) partes.push(`<div><h3 class="rx-h3">Retenção mês a mês</h3>${chBarras({ labels: lab, series: [{ nome: 'Revertidos', cor: '#1b8a5a', vals: o.meses.map(y => y.rev) }, { nome: 'Cancelados', cor: '#d32f2f', vals: o.meses.map(y => y.canc) }], linha: { nome: 'Taxa de reversão', cor: '#d4a20b', vals: o.meses.map(y => (y.rev || 0) + (y.canc || 0) ? y.rev / ((y.rev || 0) + (y.canc || 0)) * 100 : null), fmt: fpc }, alt: 220, w: 480 })}</div>`);
+    if (!partes.length && o.tem.cham) partes.push(`<div><h3 class="rx-h3">Chamadas mês a mês</h3>${chBarras({ labels: lab, series: [{ nome: 'Chamadas', cor: '#2a78d6', vals: o.meses.map(y => y.cham) }], alt: 200, w: 480 })}</div>`);
+    return `<div class="rx3-fun"><h3 class="rx3-op">${esc(op)}</h3><div class="rx3-fun-g">${partes.join('') || '<p class="rx-vazio">Sem indicadores de conversão neste relatório.</p>'}</div></div>`;
+  }).join('') : `<p class="rx-vazio">Importe o relatório de desempenho para ver o funil.</p>`;
+
+  // mapa das equipes: cada supervisor × indicadores (cor relativa às outras equipes)
+  const eqMap = {}; ((DSr && DSr.porSup) || []).forEach(x => { eqMap[norm(x.k)] = { nome: x.k, ops: x.ops, n: x.n, abs: x.abs, csat: x.csat, nm: x.nota, q4: x.q4 }; });
+  ((MS && MS.porSup) || []).forEach(x => { const e = eqMap[x.k] || Object.values(eqMap).find(y => norm(y.nome).split(' ')[0] === x.k.split(' ')[0] && norm(y.nome).split(' ').pop() === x.k.split(' ').pop()); const alvo = e || (eqMap[x.k] = { nome: x.k, ops: [], n: x.ativos || null }); alvo.nq = x.nota; alvo.cob = x.cob; alvo.nmon = x.n; });
+  const eq = Object.values(eqMap).filter(e => (e.n || e.nmon) && !/^sem\b|deslig/i.test(e.nome));
+  const COLS = [['abs', 'ABS', -1, fp1, v => v * 100], ['csat', 'C-SAT', 1, fp1, v => v * 100], ['nm', 'Nota monitor', 1, fp1, v => v > 1.5 ? v : v * 100], ['q4', '% em Q4', -1, fpc, v => v * 100], ['nq', 'Nota qualidade', 1, fp1, v => v], ['cob', 'Cobertura monitoria', 1, fpc, v => v * 100]].filter(([c_]) => eq.some(e => e[c_] !== null && e[c_] !== undefined && isFinite(e[c_])));
+  const faixa = {}; COLS.forEach(([c_]) => { const vs = eq.map(e => e[c_]).filter(v => v !== null && v !== undefined && isFinite(v)); faixa[c_] = [Math.min(...vs), Math.max(...vs)]; });
+  const corCel = (c_, dir, v) => { if (v === null || v === undefined || !isFinite(v)) return ''; const [a, b] = faixa[c_]; let t = b > a ? (v - a) / (b - a) : .5; if (dir < 0) t = 1 - t; return ` style="--h:${Math.round(t * 125)}"`; };
+  const pontos = e => { let s_ = 0, n_ = 0; COLS.forEach(([c_, , dir]) => { const v = e[c_]; if (v === null || v === undefined || !isFinite(v)) return; const [a, b] = faixa[c_]; let t = b > a ? (v - a) / (b - a) : .5; if (dir < 0) t = 1 - t; s_ += t; n_++; }); return n_ ? s_ / n_ : null; };
+  eq.forEach(e => { e.sc = pontos(e); }); eq.sort((a, b) => (b.sc ?? -1) - (a.sc ?? -1));
+  const mapaHtml = eq.length && COLS.length ? `<div class="tabela-wrap"><table class="tabela rx3-mapa"><thead><tr><th>Equipe</th><th class="dir">Consultores</th>${COLS.map(([, t_]) => `<th class="dir">${t_}</th>`).join('')}<th class="dir">Índice</th></tr></thead><tbody>
+    ${eq.map(e => `<tr><td><b>${esc(tit(e.nome))}</b><small>${esc((e.ops || []).join(' · '))}</small></td><td class="dir">${e.n ?? '—'}</td>${COLS.map(([c_, , dir, f_, conv]) => `<td class="dir"><span class="rx3-hm"${corCel(c_, dir, e[c_])}>${e[c_] === null || e[c_] === undefined || !isFinite(e[c_]) ? '—' : esc(f_(conv(e[c_])))}</span></td>`).join('')}<td class="dir"><span class="rx3-idx" style="--h:${Math.round((e.sc ?? 0) * 125)}">${e.sc === null ? '—' : fmt(e.sc * 100, 0)}</span></td></tr>`).join('')}</tbody></table></div>
+    <p class="rx3-nota">Cor de cada célula comparada com as outras equipes no mês: verde = melhor, vermelho = pior. Índice = média dessas posições (0 a 100). ABS e % em Q4: quanto menor, melhor.</p>` : '<p class="rx-vazio">Importe o relatório de desempenho e a base de monitorias para comparar as equipes.</p>';
+
+  // UVA × Unijorge
+  const iesD = {}; ((DSr && DSr.porIes) || []).forEach(x => { iesD[x.k] = x; });
+  const iesM = (MS && MS.porIes) || {};
+  const linhasIes = [['Consultores no relatório', d => d.n, 1, v => fmt(v, 0), 0], ['Chamadas', d => d.cham, 1, curtoNum, 0], ['ABS', d => d.abs !== null ? d.abs * 100 : null, -1, fp1, 1], ['C-SAT', d => d.csat !== null ? d.csat * 100 : null, 1, fp1, 1], ['Nota monitor', d => d.nota === null ? null : d.nota > 1.5 ? d.nota : d.nota * 100, 1, fp1, 1], ['% em Q4', d => d.q4 !== null ? d.q4 * 100 : null, -1, fpc, 1]]
+    .map(([t_, fn, dir, f_, cmp]) => ({ t: t_, a: iesD.UVA ? fn(iesD.UVA) : null, b: iesD.UJ ? fn(iesD.UJ) : null, dir, f: f_, cmp }))
+    .concat([{ t: 'Monitorias', a: iesM.UVA ? iesM.UVA.n : null, b: iesM.UJ ? iesM.UJ.n : null, dir: 1, f: v => fmt(v, 0), cmp: 0 }, { t: 'Nota de qualidade', a: iesM.UVA ? iesM.UVA.nota : null, b: iesM.UJ ? iesM.UJ.nota : null, dir: 1, f: fp1, cmp: 1 }, { t: '% com feedback', a: iesM.UVA && iesM.UVA.fb !== null ? iesM.UVA.fb * 100 : null, b: iesM.UJ && iesM.UJ.fb !== null ? iesM.UJ.fb * 100 : null, dir: 1, f: fpc, cmp: 1 }])
+    .filter(l => (l.a !== null && l.a !== undefined && isFinite(l.a)) || (l.b !== null && l.b !== undefined && isFinite(l.b)));
+  const duelo = linhasIes.length ? `<div class="rx3-duelo"><div class="rx3-dc"><span style="--c:#2a78d6">UVA</span><span></span><span style="--c:#eb6834">Unijorge</span></div>${linhasIes.map(l => { const mx = Math.max(Math.abs(l.a || 0), Math.abs(l.b || 0), 1e-9), ga = l.cmp && isFinite(l.a) && isFinite(l.b) && l.a !== l.b ? (l.dir > 0 ? l.a > l.b : l.a < l.b) : null;
+    return `<div class="rx3-dl"><div class="rx3-da${ga === true ? ' ganha' : ''}"><b>${l.a === null || l.a === undefined ? '—' : esc(l.f(l.a))}</b><i style="width:${(l.a || 0) / mx * 100}%"></i></div><span>${esc(l.t)}</span><div class="rx3-db${ga === false ? ' ganha' : ''}"><i style="width:${(l.b || 0) / mx * 100}%"></i><b>${l.b === null || l.b === undefined ? '—' : esc(l.f(l.b))}</b></div></div>`; }).join('')}<p class="rx3-nota">Destaque = melhor resultado no indicador (ABS e % em Q4: quanto menor, melhor).</p></div>` : '<p class="rx-vazio">Sem dados separados por instituição neste mês.</p>';
+
+  // pessoas mês a mês
+  const ocs = ler('inovacao_treinamento_ocorrencias_v1', []) || [], ocM = (m, t_) => ocs.filter(o_ => o_.tipo === t_ && String(o_.data || '').startsWith(m)).length;
+  const pesMes = mesesT.map(m => c.quadros[m]);
+  const pesGraf = `<div class="rx3-g2"><div><h3 class="rx-h3">Admissões × desligamentos</h3>${chBarras({ labels: labT, series: [{ nome: 'Admissões', cor: '#2a78d6', vals: pesMes.map(q => q ? q.admitidos.length : null) }, { nome: 'Desligamentos', cor: '#d32f2f', vals: pesMes.map(q => q ? q.desl.length : null) }], linha: { nome: 'Turnover', cor: '#d4a20b', vals: pesMes.map(q => q && q.ativos.length ? q.desl.length / (q.ativos.length + q.desl.length) * 100 : null), fmt: fp1 }, alt: 220, w: 500, vazio: 'Importe o BD de cada mês para ver a movimentação' })}</div>
+    <div><h3 class="rx-h3">Ocorrências mês a mês</h3>${chBarras({ labels: labT, series: [{ nome: 'Faltas', cor: '#d32f2f', vals: mesesT.map(m => ocM(m, 'Falta')) }, { nome: 'Atestados', cor: '#eda100', vals: mesesT.map(m => ocM(m, 'Atestado')) }, { nome: 'Atrasos', cor: '#8e44c9', vals: mesesT.map(m => ocM(m, 'Atraso')) }], alt: 220, w: 500, vazio: 'Nenhuma ocorrência lançada no período' })}</div></div>`;
+
   const painel = (ic, t, sub, corpo, cls = '') => `<section class="rx2-p ${cls}"><header><span class="icb">${G.ic(ic)}</span><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div></header><div class="rx2-corpo">${corpo}</div></section>`;
   raiz.innerHTML = `
   <section class="rx2-hero">
@@ -190,13 +302,17 @@ window.RX_DETALHE_Q4 = xs => {
     <div class="rx2-hks">${heroHtml}</div>
   </section>
   ${dest.length ? `<section class="rx2-dest">${dest.map(d => `<div class="rx2-d ${d.tom}"><span class="rx2-di">${G.ic(d.ic)}</span><div><b>${esc(d.tit)}</b><p>${d.txt}</p></div></div>`).join('')}</section>` : '<p class="rx-vazio">Importe o BD, o relatório de desempenho e a base de monitorias para ver o resumo.</p>'}
+  ${painel('activity', 'Tendência dos últimos meses', 'Como os principais números evoluíram · o último ponto é o mês escolhido', tendHtml, 'rx2-full')}
   ${painel('trophy', 'Desempenho por operação', `Indicadores de ${mesTxt(mes)} · comparação com o mês anterior e meta`, `<div class="rx2-ops">${desHtml}</div>`, 'rx2-full')}
+  ${painel('target', 'Funil e conversão', 'Do volume de chamadas ao resultado, por operação', `<div class="rx3-funs">${funHtml}</div>`, 'rx2-full')}
+  ${painel('layers', 'Mapa das equipes', `${mesTxt(mes)} · cada supervisor nos principais indicadores, do melhor índice para o pior`, mapaHtml, 'rx2-full')}
   <div class="rx2-grid">
     ${painel('headset', 'Metas e nota de qualidade', 'Atingimento da meta de monitorias (aba META) e nota por operação', qualHtml)}
     ${painel('alert', 'Ofensores e feedback', 'PECs sinalizados, devolutivas e quem precisa de atenção', ofHtml ? `<div class="rx2-sec"><div>${ofHtml.trim().replace(/^<h3 class="rx-h3">/, '\u0000').replace(/<h3 class="rx-h3">/g, '</div><div><h3 class="rx-h3">').replace('\u0000', '<h3 class="rx-h3">')}</div></div>` : '<p class="rx-vazio">—</p>', 'rx2-espalha')}
   </div>
   ${pendImp.length ? painel('flag', 'Pendências importantes', 'Prioridade alta, situação de hoje · abra cada uma para ver quem, de qual equipe e o quê', pendHtml, 'rx2-full') : ''}
-  ${painel('users', 'Pessoas', `BD da operação${Q.periodo ? ' de ' + mesTxt(Q.periodo) : ''}`, pesHtml, 'rx2-full')}`;
+  ${painel('building', 'UVA × Unijorge', `${mesTxt(mes)} · os mesmos indicadores lado a lado`, duelo, 'rx2-full')}
+  ${painel('users', 'Pessoas', `BD da operação${Q.periodo ? ' de ' + mesTxt(Q.periodo) : ''} · movimentação e ocorrências dos últimos meses`, pesGraf + pesHtml, 'rx2-full')}`;
   G.icones(raiz);
   const el = id => document.getElementById(id);
   const ir = m => { if (m) { est.mes = m; render(); } };

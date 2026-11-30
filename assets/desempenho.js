@@ -1148,6 +1148,54 @@ window.addEventListener('dados-atualizados', () => { if (document.getElementById
 let cacheRes = { t: null, v: null };
 const lerRes = () => { const t = localStorage.getItem(KEY) || ''; if (t !== cacheRes.t) { let v = {}; try { v = JSON.parse(t || '{}') || {}; } catch (e) { /* vazio */ } cacheRes = { t, v: Object.assign(vazio(), v) }; } return cacheRes.v; };
 window.DES_MESES = () => { try { return [...new Set((lerRes().dados || []).map(d => d.mes))].filter(Boolean).sort().reverse(); } catch (e) { return []; } };
+// série macro para o Resumo executivo: últimos meses por operação, equipes (supervisor) e IES do mês escolhido
+window.DES_SERIE = (mesFim, nMeses = 6) => {
+  try {
+    const D0 = lerRes(), fontes = Object.keys(D0.modelos);
+    const peso = f => D0.dados.filter(d => d.fonte === f && d.op).length * 10 + D0.dados.filter(d => d.fonte === f).length;
+    const fonte = fontes.filter(f => D0.modelos[f].consolidado).sort((a, b) => peso(b) - peso(a))[0] || fontes[0];
+    if (!fonte) return null;
+    const dadosF = D0.dados.filter(d => d.fonte === fonte), all = comIndice(D0.modelos[fonte]);
+    const todosMeses = [...new Set(dadosF.map(d => d.mes))].filter(Boolean).sort();
+    const fim = mesFim && todosMeses.includes(mesFim) ? mesFim : todosMeses[todosMeses.length - 1];
+    const meses = todosMeses.filter(m => m <= fim).slice(-nMeses);
+    const idx = indiceCache(), iesLinha = d => iesDe(d.ies || ((identificar(d.mat, idx) || identificar(d.nome, idx) || {}).ies) || '');
+    const supK = t => String(t || '').replace(/\s+-\s+.*$/, '').trim();
+    const ops = {}, porSup = {}, porIes = {};
+    ['Admissão', 'Serviços'].forEach(op => {
+      const lsOp = dadosF.filter(d => opDaLinha(d) === op); if (!lsOp.length) return;
+      const todas = all.filter(m => lsOp.some(d => { const v = V(d, m); return v !== null && v !== undefined && v !== ''; }));
+      const M = (g, s_) => achar(todas, g, s_);
+      const reA = M('Aceite reingresso', 'aceites reingresso - total'), reM = M('Matrícula reingresso', 'matricula reingresso - total'), serv = op === 'Serviços' || (!M('Aceite', 'total') && reA);
+      const mt = { cham: M('Chamadas', 'total'), aceite: (serv && reA) || M('Aceite', 'total'), matr: (serv && reM) || M('Matrícula', 'total'), rev: M('Retenção', 'revertidos'), canc: M('Retenção', 'cancelados'), abs: M('Ponto', 'abs'), csat: M('C-SAT', 'c-sat final'), nota: M('Qualidade', 'nota monitor'), efet: M('Chamadas', 'efetividade') };
+      const QDEF = quartisDef(M), qg = todas.find(m => m.tipo === 'quartil' && m.grupo === 'Geral');
+      const quart = ls => { if (QDEF.length) calcQuartis(ls, QDEF, d => d.ies || ''); const at = ls.filter(ativoDes); return [1, 2, 3, 4].map(n => at.filter(d => { const k = qg ? String(V(d, qg) || '').match(/[1-4]/) : null; const v = k ? +k[0] : ((QMAP.get(qChave(d)) || {}).q || {}).geral || 0; return v === n; }).length); };
+      const ag = (k, ls) => mt[k] ? agregar(mt[k], ls, todas) : null;
+      const pack = ls => ({ n: ls.length, cham: ag('cham', ls), aceite: ag('aceite', ls), matr: ag('matr', ls), rev: ag('rev', ls), canc: ag('canc', ls), abs: ag('abs', ls), csat: ag('csat', ls), nota: ag('nota', ls), efet: ag('efet', ls) });
+      ops[op] = { rotAceite: serv && reA ? 'Aceite reingresso' : 'Aceite', rotMatr: serv && reM ? 'Matrícula reingresso' : 'Matrícula', tem: Object.fromEntries(Object.entries(mt).map(([k, v]) => [k, !!v])), meses: meses.map(m => { const ls = lsOp.filter(d => d.mes === m); return { mes: m, ...pack(ls), q: ls.length ? quart(ls) : [0, 0, 0, 0] }; }) };
+      ops[op]._pack = pack;
+      // equipes e IES no mês escolhido (quartil do cálculo acima, refeito para o mês final)
+      const lsFim = lsOp.filter(d => d.mes === fim); if (!lsFim.length) return;
+      if (QDEF.length) calcQuartis(lsFim, QDEF, d => d.ies || '');
+      const qDe = d => { const k = qg ? String(V(d, qg) || '').match(/[1-4]/) : null; return k ? +k[0] : ((QMAP.get(qChave(d)) || {}).q || {}).geral || 0; };
+      const grupo = (alvo, chave) => lsFim.forEach(d => { const k = chave(d); if (!k) return; const x = alvo[k] = alvo[k] || { ls: [], ops: new Set() }; x.ls.push(d); x.ops.add(op); });
+      grupo(porSup, d => supK(d.supervisor) && !/deslig|^sem\b/i.test(d.supervisor) ? supK(d.supervisor) : '');
+      grupo(porIes, d => { const i = iesLinha(d); return i === 'UVA' || i === 'UJ' ? i : ''; });
+      Object.values(porSup).concat(Object.values(porIes)).forEach(x => { x.lsOp = x.lsOp || {}; x.lsOp[op] = x.ls.filter(d => opDaLinha(d) === op); });
+      lsFim.forEach(d => { d._q = qDe(d); });
+    });
+    const resumir = obj => Object.entries(obj).map(([k, x]) => {
+      // média ponderada simples entre as operações (cada operação agrega com as regras dela)
+      const partes = Object.entries(x.lsOp || {}).filter(([, ls]) => ls.length).map(([op, ls]) => ({ op, n: ls.length, ...ops[op]._pack(ls), q4: ls.filter(ativoDes).filter(d => d._q === 4).length, qn: ls.filter(ativoDes).filter(d => d._q).length }));
+      const med = c => { const ps = partes.filter(p => p[c] !== null && p[c] !== undefined); const t = ps.reduce((a, p) => a + p.n, 0); return t ? ps.reduce((a, p) => a + p[c] * p.n, 0) / t : null; };
+      const soma = c => partes.reduce((a, p) => a + (p[c] || 0), 0);
+      return { k, ops: [...x.ops], n: soma('n'), abs: med('abs'), csat: med('csat'), nota: med('nota'), efet: med('efet'), cham: soma('cham'), q4: soma('qn') ? soma('q4') / soma('qn') : null };
+    });
+    const rS = resumir(porSup), rI = resumir(porIes);
+    Object.values(ops).forEach(o => { delete o._pack; });
+    return { meses, fim, ops, porSup: rS, porIes: rI };
+  } catch (e) { console.error(e); return null; }
+};
 // resultado de uma pessoa, mês a mês (aba Meu resultado do consultor): só as linhas dela
 window.DES_PESSOA = quem => {
   try {
@@ -1194,7 +1242,7 @@ window.DES_RESUMO = mesPed => {
       const sups = {}; doMes.forEach(d => { const k = d.supervisor || '—'; (sups[k] = sups[k] || []).push(d); });
       return {
         op, consultores: doMes.length, ativos: doMes.filter(ativoDes).length, quartis: qd,
-        ind: ind.map(([rot, mt]) => { const v = agregar(mt, doMes, todas), a = dAnt.length ? agregar(mt, dAnt, todas) : null; return { rot, tipo: mt.tipo, sentido: mt.sentido, v, ant: a, txt: valorTxt(mt, v), antTxt: a === null ? '' : valorTxt(mt, a), ating: atingimento(mt.rotulo, v, D0.metas) }; }),
+        ind: ind.map(([rot, mt]) => { const v = agregar(mt, doMes, todas), a = dAnt.length ? agregar(mt, dAnt, todas) : null; return { rot, tipo: mt.tipo, sentido: mt.sentido, v, ant: a, txt: valorTxt(mt, v), antTxt: a === null ? '' : valorTxt(mt, a), ating: ['somar', 'contar', 'contarSe', 'tempo'].includes(mt.tipo) ? null : atingimento(mt.rotulo, v, D0.metas) }; }), // meta individual não vale para a soma da equipe
         equipes: Object.keys(sups).length,
         // Serviços: quanto dos pedidos de cancelamento foi revertido (revertidos ÷ revertidos + cancelados)
         taxaRev: (() => { const rv = M('Retenção', 'revertidos'), cc = M('Retenção', 'cancelados'); if (!rv || !cc) return null; const tx = ls => { const r = agregar(rv, ls, todas) || 0, c = agregar(cc, ls, todas) || 0; return r + c ? r / (r + c) : null; }; return { v: tx(doMes), ant: dAnt.length ? tx(dAnt) : null }; })()
