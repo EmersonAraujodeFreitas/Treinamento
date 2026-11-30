@@ -147,7 +147,26 @@ function montar() {
     <div class="rx2-duas"><div><h3 class="rx-h3">Distribuição</h3><ul class="rx-lista">${Object.entries(Q.porOp).sort().map(([o, n]) => `<li><span>${esc(o)}</span><b>${n}</b></li>`).join('')}${Object.entries(Q.porIes).sort().map(([o, n]) => `<li><span>${esc(o)}</span><small>IES</small><b>${n}</b></li>`).join('')}<li><span>Supervisores</span><b>${Q.sups.length}</b></li><li><span>Monitores</span><b>${Q.mons.length}</b></li></ul></div>
     <div><h3 class="rx-h3">Ocorrências do mês</h3><ul class="rx-lista"><li><span>Faltas</span><b>${OC.faltas}</b></li><li><span>Atestados</span><small>${OC.diasAtest} dia(s)</small><b>${OC.atest}</b></li><li><span>Atrasos</span><b>${OC.atrasos}</b></li><li><span>Advertências</span><b>${OC.advert}</b></li><li><span>Suspensões</span><b>${OC.susp}</b></li></ul>
     ${Q.cob.length ? `<h3 class="rx-h3">Coberturas de equipe</h3><ul class="rx-lista rx-cob">${Q.cob.map(c_ => `<li><span>${esc(tit(c_.sup))}</span><small>${c_.substituido ? 'cobre ' + esc(tit(c_.substituido)) : esc(c_.sufixo || '')}${c_.motivo ? ' · ' + esc(c_.motivo) : ''}</small><b>${(c_.cons || []).length}</b></li>`).join('')}</ul>` : ''}</div></div>`;
-  const pendHtml = pend.length ? `<ul class="rx-pend">${pend.map(p => `<li class="n-${p.nivel}" data-aba="${esc(p.aba)}"><span class="rx-niv">${p.nivel === 'media' ? 'média' : p.nivel}</span><div><b>${esc(p.titulo)}</b><small>${esc(p.desc || '')}</small></div><em>${p.itens.length}</em></li>`).join('')}</ul>` : '<p class="rx-vazio">Nenhuma pendência. Tudo em dia.</p>';
+  // pendências: cada uma abre com o detalhe (quem, de qual equipe, o quê) e o atalho para resolver
+  const nomeSup = t => tit(String(t || 'Sem supervisor').replace(/\s+-\s+.*$/, ''));
+  const contar = (xs, f) => { const o = {}; xs.forEach(x => [].concat(f(x)).filter(Boolean).forEach(k => { o[k] = (o[k] || 0) + 1; })); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+  const barrinhas = (tit_, pares, cor) => { const mx = pares.length ? pares[0][1] : 1; return `<div class="rx2-pb"><h4>${tit_}</h4>${pares.slice(0, 8).map(([k, n]) => `<div><span>${esc(k)}</span><i><i style="width:${n / mx * 100}%;background:${cor}"></i></i><b>${n}</b></div>`).join('')}</div>`; };
+  const corpoPend = p => {
+    const xs = p.itens || [], q4 = xs.some(x => Array.isArray(x.q4));
+    if (q4) {
+      const sups = contar(xs, x => nomeSup(x.sup)), inds = contar(xs, x => [...new Set(x.q4)]), grav = contar(xs, x => x.q4.length + ' indicadores');
+      return `<div class="rx2-pgr">${barrinhas('Por supervisor', sups, '#1d5fae')}${barrinhas('Indicadores em Q4', inds, '#d32f2f')}</div>
+        <div class="rx2-pchips">${grav.map(([k, n]) => `<span><b>${n}</b> com Q4 em ${esc(k)}</span>`).join('')}</div>
+        <div class="tabela-wrap rx2-pt"><table class="tabela"><thead><tr><th>Consultor</th><th>Supervisor</th><th>Indicadores em Q4</th><th class="dir">Geral</th></tr></thead><tbody>
+        ${xs.slice(0, 40).map(x => `<tr class="rx-ficha" data-nome="${esc(x.nome)}"><td><b>${esc(tit(x.nome))}</b></td><td>${esc(nomeSup(x.sup))}</td><td>${[...new Set(x.q4)].map(q => `<span class="rx2-q4">${esc(q)}</span>`).join('')}</td><td class="dir">${x.geral ? `<span class="meu-q" style="--c:${['#8a96a8', '#0f9d58', '#7cb342', '#f2a900', '#d32f2f'][+x.geral] || '#8a96a8'}">Q${x.geral}</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>
+        ${xs.length > 40 ? `<p class="dica">e mais ${xs.length - 40} consultor(es) na guia Desempenho.</p>` : ''}`;
+    }
+    return `<ul class="rx-lista rx2-pl">${xs.slice(0, 25).map(x => `<li${x.nome && !/^BD\b/.test(x.nome) ? ` class="rx-ficha" data-nome="${esc(x.nome)}"` : ''}><span>${esc(tit(x.nome || ''))}</span><small>${esc(x.info || '')}</small></li>`).join('')}</ul>${xs.length > 25 ? `<p class="dica">e mais ${xs.length - 25}.</p>` : ''}`;
+  };
+  const descCurta = p => String(p.desc || '').split(/(?<=\.)\s+Por supervisor:/)[0];
+  const ABA_TXT = { desempenho: 'Desempenho', buscar: 'Buscar consultor', 'at-base': 'Base de dados (BD)', 'analise-sup': 'Análise supervisão', 'analise-trein': 'Análise treinamento', painel: 'Minha área', admissao: 'Checklist de admissão', agenda: 'Planejamento', monitorias: 'Monitorias', cadastro: 'Cadastro de formação' };
+  const pendHtml = pend.length ? `<div class="rx2-pend">${pend.map((p, i) => `<details class="rx2-pi n-${p.nivel}"${i === 0 ? ' open' : ''}><summary><span class="rx-niv">${p.nivel === 'media' ? 'média' : p.nivel}</span><div><b>${esc(p.titulo)}</b><small>${esc(descCurta(p))}</small></div><em>${p.itens.length}</em></summary>
+      <div class="rx2-pc">${corpoPend(p)}${podeVer(p.aba) ? `<button type="button" class="btn btn-sec btn-mini rx2-ir" data-aba="${esc(p.aba)}">${G.ic('arrow-right')}Resolver em ${esc(ABA_TXT[p.aba] || p.aba)}</button>` : ''}</div></details>`).join('')}</div>` : '<p class="rx-vazio">Nenhuma pendência. Tudo em dia.</p>';
 
   const painel = (ic, t, sub, corpo, cls = '') => `<section class="rx2-p ${cls}"><header><span class="icb">${G.ic(ic)}</span><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div></header>${corpo}</section>`;
   raiz.innerHTML = `
@@ -165,7 +184,7 @@ function montar() {
   </div>
   <div class="rx2-grid">
     ${painel('users', 'Pessoas', `BD da operação${Q.periodo ? ' de ' + mesTxt(Q.periodo) : ''}`, pesHtml)}
-    ${painel('flag', 'Pendências em aberto', 'Situação de hoje · clique para resolver', pendHtml)}
+    ${painel('flag', 'Pendências em aberto', 'Situação de hoje · abra cada uma para ver quem, de qual equipe e o quê', pendHtml)}
   </div>`;
   G.icones(raiz);
   const el = id => document.getElementById(id);
@@ -178,7 +197,7 @@ function montar() {
     const txt = `RESUMO EXECUTIVO · ${mesTxt(mes).toUpperCase()}\n\n` + dest.map(d => `• ${d.tit}: ` + d.txt.replace(/<[^>]+>/g, '')).join('\n');
     (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Resumo copiado.')).catch(() => toast('Não foi possível copiar.', 'erro'));
   };
-  raiz.querySelectorAll('.rx-pend li[data-aba]').forEach(x => x.onclick = () => { if (podeVer(x.dataset.aba)) A.abrirAba(x.dataset.aba); });
+  raiz.querySelectorAll('.rx2-ir[data-aba]').forEach(x => x.onclick = () => { if (podeVer(x.dataset.aba)) A.abrirAba(x.dataset.aba); });
   raiz.querySelectorAll('.rx-ficha[data-nome]').forEach(x => x.onclick = () => A.abrirFicha && A.abrirFicha(x.dataset.nome));
 }
 
