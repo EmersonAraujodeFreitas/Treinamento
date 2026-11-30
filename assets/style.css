@@ -1681,3 +1681,7 @@ tr.q-ferias td{background:rgba(237,161,0,.06)}
 .pec-sub input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;width:18px!important;height:18px!important;min-width:18px;flex:0 0 18px;margin:2px 0 0;padding:0;border:0;box-shadow:none}
 .pec-sub span{text-align:left;flex:1}
 .pec-sub{justify-content:flex-start}
+.q-tri .q-cel{background:color-mix(in srgb,var(--c) 14%,transparent)!important;color:var(--c)!important;border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+.tag.meta{background:rgba(42,120,214,.12);color:#1d5fae;border-color:rgba(42,120,214,.3)}
+:root[data-theme="dark"] .tag.meta{color:#8fb8e8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tag.meta{color:#8fb8e8}}

@@ -31,7 +31,7 @@ function notaDe(resp, criticas) {
   let s = 0, p = 0; CRITERIOS.forEach(([k, , peso]) => { const f = FATOR[resp[k]]; if (f === null || f === undefined) return; s += peso * f; p += peso; });
   return p ? Math.round(s / p * 1000) / 10 : null;
 }
-const tagNota = n => n === null || n === undefined ? '—' : `<span class="tag ${n >= META ? 'bom' : n >= 70 ? 'alerta' : 'ruim'}">${fmt(n, 1)}%</span>`;
+const tagNota = n => n === null || n === undefined ? '—' : `<span class="tag ${n >= 95 ? 'bom' : n >= META ? 'meta' : n >= 70 ? 'alerta' : 'ruim'}">${fmt(n, 1)}%</span>`; // verde só ≥95; na meta = azul
 const vigentes = () => { const q = ler('inovacao_treinamento_quadro_v1', { itens: [] }) || { itens: [] }; return (q.itens || []).filter(c => c.status !== 'Desligado' && !c.supForaQuadro); };
 
 const raiz = document.getElementById('monRaiz');
@@ -54,7 +54,7 @@ const PEC_ITEM = new Map(); PEC_GRUPOS.forEach(([g, its]) => its.forEach(i => PE
 // "Não contorna objeções de forma oportuna..." também é do Negócio Crítico: casa pelo começo do nome
 const pecDoItem = k => { const c = chPec(k); if (PEC_ITEM.has(c)) return PEC_ITEM.get(c); for (const [i, g] of PEC_ITEM) if (c.startsWith(i) && i.length >= 12) return g; return ''; };
 const PEC_COLS = PEC_GRUPOS.map(([g]) => [g, chPec(g)]).concat([['Negócio Crítico', 'negocio critico']]);
-const COR_PEC = { 'Qualidade': '#2a78d6', 'Condução': '#1baf7a', 'Negócio': '#eda100', 'Negócio Crítico': '#eb6834', 'Informação': '#8e44c9', 'Não Conformidade Grave': '#d03b3b', 'Outros': '#8a96a8' };
+const COR_PEC = { 'Qualidade': '#2a78d6', 'Condução': '#3a9e9e', 'Negócio': '#eda100', 'Negócio Crítico': '#eb6834', 'Informação': '#8e44c9', 'Não Conformidade Grave': '#d03b3b', 'Outros': '#8a96a8' };
 /* histórico de papéis: o BD exato de um mês (sem cair para outro mês) e os papéis definidos à mão por mês */
 function bdExatoDoMes(mes) {
   const q = ler('inovacao_treinamento_quadro_v1', {}) || {}, bds = Object.values(q.bds || {}).filter(b => b && b.periodo === mes && Array.isArray(b.itens)).sort((a, b) => String(a.em || '').localeCompare(String(b.em || '')));
@@ -252,7 +252,7 @@ const media_ = xs => { const v = xs.filter(x => x !== null && x !== undefined &&
 const curto = n => { const p = String(n || '—').split(' '); return p.length > 1 ? p[0] + ' ' + p[p.length - 1][0] + '.' : p[0]; };
 const tituloNome = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase()).replace(/\b(Uj|Uva|Ead|Gp|Gsp)\b/g, x => x.toUpperCase());
 const iniciais = n => String(n || '?').split(' ').filter(Boolean).map(p => p[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
-const corNota = n => n === null || n === undefined ? '#8a96a8' : n >= 95 ? '#0f9d58' : n >= 85 ? '#1baf7a' : n >= 70 ? '#eda100' : '#d03b3b';
+const corNota = n => n === null || n === undefined ? '#8a96a8' : n >= 95 ? '#0f8a4c' : n >= 85 ? '#2a78d6' : n >= 70 ? '#c98700' : '#d03b3b'; // verde só para nota de excelência (≥95); na meta = azul
 
 /* ---------- metas (quantidade de monitorias por consultor no mês) ---------- */
 const DEF_METAS = { n: {}, red: {}, op: {}, qtd: {}, extra: [], fora: [], nota: META, totSup: null, totMon: null };
@@ -524,7 +524,7 @@ function porOrganizacao(linhas, tit) {
   const ag = {}; linhas.filter(l => l.meta || l.feitas).forEach(l => { const k = rotOrg(l.op); const x = ag[k] = ag[k] || { qtd: 0, cons: 0, feitas: 0, fb: 0, ns: 0, nn: 0, n: [] }; const q = l.ferias ? 0 : l.qtd || 0; x.qtd = l.tipo === 'sup' ? x.qtd + q : Math.max(x.qtd, q); x.cons += l.consM || 0; x.feitas += l.feitas || 0; x.fb += l.fb || 0; const nt = l.notaDada; if (nt !== null && nt !== undefined && l.feitas) { x.ns += nt * l.feitas; x.nn += l.feitas; } if (l.n) x.n.push(l.n); });
   const lin = Object.entries(ag).sort((a, b) => cmpTxt(a[0], b[0]));
   const tot = lin.reduce((t, [, x]) => ({ qtd: t.qtd + x.qtd, cons: t.cons + x.cons, feitas: t.feitas + x.feitas, fb: t.fb + x.fb, ns: t.ns + x.ns, nn: t.nn + x.nn, n: t.n.concat(x.n) }), { qtd: 0, cons: 0, feitas: 0, fb: 0, ns: 0, nn: 0, n: [] });
-  const corC = p => p >= .9 ? '#1baf7a' : p >= .6 ? '#eda100' : '#d03b3b';
+  const corC = p => p >= .9 ? '#2a78d6' : p >= .6 ? '#eda100' : '#d03b3b';
   const linha = (k, x, ehTot) => { const cons = Math.min(x.cons, x.qtd || x.cons), cob = x.qtd ? cons / x.qtd : null, pc = x.cons ? Math.round(x.feitas / x.cons) : null, ref = x.n.length ? Math.round(x.n.reduce((a, b) => a + b, 0) / x.n.length) : 4, nota = x.nn ? x.ns / x.nn : null, fb = x.feitas ? Math.min(1, x.fb / x.feitas) : null, B = t => ehTot ? `<b>${t}</b>` : t;
     return `<tr${ehTot ? ' class="des-tot"' : ''}><td>${B(esc(k))}</td><td><div class="q-org-c" title="${cons} de ${x.qtd || '—'} consultores monitorados"><div class="q-org-t">${cob === null ? '' : `<i style="width:${Math.min(100, cob * 100)}%;background:${corC(cob)}"></i>`}</div><b style="color:${cob === null ? 'inherit' : corC(cob)}">${cob === null ? '—' : fmt(cob * 100, 0) + '%'}</b></div></td><td class="dir"><b class="q-pc ${pc !== null && pc >= ref ? 'ok' : 'baixo'}" title="${x.feitas} monitorias em ${x.cons} consultores · referência ${ref}">${pc ?? '—'}</b></td><td class="dir">${tagNota(nota)}</td><td class="dir">${B(fb === null ? '—' : fmt(fb * 100, 0) + '%')}</td></tr>`; };
   const barras = `<table class="tabela q-org-tq"><thead><tr><th>${esc(tit)}</th><th title="Consultores monitorados no mês ÷ consultores ativos">Cobertura</th><th class="dir" title="Média de monitorias por consultor (inteiro)">Média/cons.</th><th class="dir">Nota</th><th class="dir">Feedback</th></tr></thead><tbody>${lin.map(([k, x]) => linha(k, x)).join('')}${linha('Total', tot, true)}</tbody></table>`;
@@ -613,17 +613,17 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   const fbs = filtro.filter(m => m._fb !== null), fbOk = fbs.filter(m => m._fb).length;
   const consAval = new Set(filtro.map(m => norm(m.nome))).size;
   // operações
-  const ops = [...new Set(tudo.map(m => P.opDe(m)).filter(Boolean))].sort(cmpTxt);
+  const ops = [...new Set(tudo.map(m => P.opDe(m)).filter(Boolean).map(rotOrg))].sort(cmpTxt); // grafias diferentes da mesma célula viram um cartão só
   const ano = mesSel.slice(0, 4);
   const opCard = o => {
-    const xs = filtro.filter(m => P.opDe(m) === o);
+    const xs = filtro.filter(m => rotOrg(P.opDe(m)) === o);
     const ns = media_(xs.filter(m => m._t === 'Supervisor').map(m => m.nota)), nm = media_(xs.filter(m => m._t === 'Monitor').map(m => m.nota));
-    const serie = mesesAsc.map(k => media_((porMes[k] || []).filter(m => P.opDe(m) === o).map(m => m.nota)));
-    const notaAno = media_(tudo.filter(m => P.opDe(m) === o && (m.data || '').startsWith(ano)).map(m => m.nota));
+    const serie = mesesAsc.map(k => media_((porMes[k] || []).filter(m => rotOrg(P.opDe(m)) === o).map(m => m.nota)));
+    const notaAno = media_(tudo.filter(m => rotOrg(P.opDe(m)) === o && (m.data || '').startsWith(ano)).map(m => m.nota));
     const tri = mesesAsc.slice(-3);
     return `<div class="q-op"><div class="q-op-cab"><b>${esc(o)}${respOp(o) ? `<small class="q-op-resp">${G.ic('headset', '')} ${esc(respOp(o))}</small>` : ''}</b><span class="q-op-ano" style="--c:${corNota(notaAno)}" title="Nota média de qualidade de todas as monitorias de ${ano} nesta operação"><small>Nota de qualidade ${ano}</small>${notaAno === null ? '—' : fmt(notaAno, 1) + '%'}</span></div>
       <div class="q-op-num"><div><small>Mês</small><b style="color:${corNota(media_(xs.map(m => m.nota)))}">${xs.length ? fmt(media_(xs.map(m => m.nota)), 1) + '%' : '—'}</b><em>${xs.length} monitoria(s)</em></div><div>${DB.spark(serie, '#2a78d6')}<em>últimos ${serie.filter(v => v !== null).length} meses</em></div></div>
-      <table class="q-tri"><thead><tr><th></th>${tri.map(k => `<th>${mesTxt(k)}</th>`).join('')}</tr></thead><tbody>${[['Supervisor', 'Supervisor'], ['Monitor', 'Monitor']].map(([t, r]) => `<tr><td>${r}</td>${tri.map(k => { const v = media_((porMes[k] || []).filter(m => P.opDe(m) === o && m._t === t).map(m => m.nota)); return `<td><span style="background:${v === null ? 'transparent' : corNota(v)}" class="q-cel${v === null ? ' q-cel-sem' : ''}" ${v === null ? 'title="Sem monitoria nesse mês"' : ''}>${v === null ? 'sem' : fmt(v, 1)}</span></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+      <table class="q-tri"><thead><tr><th></th>${tri.map(k => `<th>${mesTxt(k)}</th>`).join('')}</tr></thead><tbody>${[['Supervisor', 'Supervisor'], ['Monitor', 'Monitor']].map(([t, r]) => `<tr><td>${r}</td>${tri.map(k => { const v = media_((porMes[k] || []).filter(m => rotOrg(P.opDe(m)) === o && m._t === t).map(m => m.nota)); return `<td><span style="--c:${v === null ? '#8a96a8' : corNota(v)}" class="q-cel${v === null ? ' q-cel-sem' : ''}" title="${v === null ? `Nenhuma monitoria de ${t.toLowerCase()} nesta célula em ${mesTxt(k)}` : `Nota média das monitorias de ${t.toLowerCase()} em ${mesTxt(k)}`}">${v === null ? 'sem' : fmt(v, 1)}</span></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
   };
   // falhas (ofensores)
   // ofensores: itens de falha (1 = aconteceu) agrupados no PEC, filtrando quem avaliou
@@ -657,7 +657,7 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   ${M.filtrado ? `<p class="q-filtro-meta">${G.ic('search', '')} Metas e números do filtro${est.sup ? ` · equipe ${esc(tituloNome(est.sup))}` : ''}${est.q ? ` · “${esc(est.q)}”` : ''}${M.consFiltro !== null && M.consFiltro !== undefined ? ` · ${M.consFiltro} consultor(es) no BD` : ''} — meta = consultores do filtro × monitorias por consultor</p>` : ''}
   <section class="q-placar">
     ${trilha('Geral', M0.planilha && !M.filtrado ? filtro.length : feitasSup + feitasMon, metaGeral, '#f5c542', ritmo)}
-    ${trilha('Supervisores', feitasSup, metaSup, '#1baf7a', ritmo)}
+    ${trilha('Supervisores', feitasSup, metaSup, '#1d5fae', ritmo)}
     ${trilha('Monitores', feitasMon, metaMon, '#b06ad9', ritmo)}
   </section>
   <div class="q-kpis">
@@ -670,7 +670,7 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   ${ops.length ? `<article class="cartao"><header class="cab-card"><span class="icb">${G.ic('layers')}</span><div><h2>Operações</h2><p>Nota do mês, nota do ano, tendência e os últimos 3 meses de supervisor e monitor</p></div></header>
     <div class="q-ops">${ops.map(opCard).join('')}</div>
     <h3 class="db-h3">Supervisor × monitor no mês · nota média por operação</h3><div class="db-graf q-supmon" id="qSupMon"></div>
-    <div class="q-supmon-dif">${ops.map(o => { const a = media_(sup.filter(m => P.opDe(m) === o).map(m => m.nota)), b = media_(mon.filter(m => P.opDe(m) === o).map(m => m.nota)); const d = a !== null && b !== null ? a - b : null; return `<span><small>${esc(o)}</small><b class="${d === null ? '' : Math.abs(d) >= 5 ? 'alto' : 'ok'}">${d === null ? '—' : (d > 0 ? 'Supervisor +' : d < 0 ? 'Monitor +' : 'iguais ') + fmt(Math.abs(d), 1) + ' p.p.'}</b></span>`; }).join('')}</div></article>` : ''}
+    <div class="q-supmon-dif">${ops.map(o => { const a = media_(sup.filter(m => rotOrg(P.opDe(m)) === o).map(m => m.nota)), b = media_(mon.filter(m => rotOrg(P.opDe(m)) === o).map(m => m.nota)); const d = a !== null && b !== null ? a - b : null; return `<span><small>${esc(o)}</small><b class="${d === null ? '' : Math.abs(d) >= 5 ? 'alto' : 'ok'}">${d === null ? '—' : (d > 0 ? 'Supervisor +' : d < 0 ? 'Monitor +' : 'iguais ') + fmt(Math.abs(d), 1) + ' p.p.'}</b></span>`; }).join('')}</div></article>` : ''}
   <article class="cartao q-sec q-sec-sup"><header class="cab-card"><span class="icb">${G.ic('users')}</span><div><h2>Supervisores</h2><p>Monitorias feitas pelo supervisor · meta = consultores da equipe × monitorias por consultor${M.linhasSup.length ? '' : ' · sem equipes no BD'}</p></div></header>
     <div class="pn-grade"><div><h3 class="db-h3">Monitorias lançadas × feedback realizado</h3><div id="qSupFb"></div></div><div><h3 class="db-h3">Média da equipe (todas as monitorias dos consultores)</h3><div id="qSupEq"></div></div></div>
     ${porOrganizacao(M.linhasSup, 'Organização')}
@@ -730,15 +730,15 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
     // só o primeiro nome nos gráficos; se repetir (ex.: Brenda em duas células), acrescenta só a IES
     const rotPrim = ls => { const pr = ls.map(l => tituloNome(l.nome).split(' ')[0]); return ls.map((l, i) => pr.filter(x => x === pr[i]).length > 1 && l.op ? pr[i] + ' ' + (/uva/i.test(l.op) ? 'UVA' : /uj|unijorge/i.test(l.op) ? 'UJ' : String(l.op).split(' ').pop()) : pr[i]); };
     if (el('qDistN')) DB.agrupadas(el('qDistN'), FAIXAS.map(f => f[0]), [{ nome: 'Monitorias', cor: '#2a78d6', valores: distN }], { altura: 220, fmt: v => fmt(v, 0) });
-    if (el('qRitmo')) DB.linhasCat(el('qRitmo'), acum.slice(0, ateDia).map((_, i) => String(i + 1)), [{ nome: 'Lançadas (acumulado)', cor: '#1baf7a', valores: acum.slice(0, ateDia) }].concat(metaAc ? [{ nome: 'Meta até o dia', cor: '#8a96a8', valores: metaAc.slice(0, ateDia).map(v => Math.round(v)) }] : []), { altura: 220, min: 0, fmt: v => fmt(v, 0) });
+    if (el('qRitmo')) DB.linhasCat(el('qRitmo'), acum.slice(0, ateDia).map((_, i) => String(i + 1)), [{ nome: 'Lançadas (acumulado)', cor: '#2a78d6', valores: acum.slice(0, ateDia) }].concat(metaAc ? [{ nome: 'Meta até o dia', cor: '#8a96a8', valores: metaAc.slice(0, ateDia).map(v => Math.round(v)) }] : []), { altura: 220, min: 0, fmt: v => fmt(v, 0) });
     if (el('qEvoV')) DB.agrupadas(el('qEvoV'), evo.map(x => mesTxt(x.k)), [{ nome: 'Monitorias', cor: '#6a2c91', valores: evo.map(x => x.n) }], { altura: 180, fmt: v => fmt(v, 0) });
     if (el('qEvoN')) DB.linhasCat(el('qEvoN'), evo.map(x => mesTxt(x.k)), [{ nome: 'Nota média', cor: '#2a78d6', valores: evo.map(x => x.nota) }, { nome: '% com feedback', cor: '#eda100', valores: evo.map(x => x.fb) }], { altura: 200, min: 0, fmt: v => fmt(v, 1) + '%' });
     raiz.querySelectorAll('.q-semmon [data-nome]').forEach(x => x.onclick = () => A.abrirFicha && A.abrirFicha(x.dataset.nome));
     // gráficos: só quem tem monitorias lançadas no mês (quem está vazio não aparece)
     const sl = M.linhasSup.filter(l => l.feitas), se = M.linhasSup.filter(l => l.mediaEquipe !== null && l.mediaEquipe !== undefined);
-    if (el('qSupFb')) DB.agrupadas(el('qSupFb'), rotPrim(sl), [{ nome: 'Lançadas', cor: '#1d4f91', valores: sl.map(l => l.feitas) }, { nome: 'Feedback realizado', cor: '#1baf7a', valores: sl.map(l => l.fb) }, { nome: 'Meta', cor: '#c9d3df', valores: sl.map(l => l.meta || null) }], { fmt: v => fmt(v, 0) });
-    if (el('qSupMon')) { const opsG = [...new Set(filtro.map(m => P.opDe(m)).filter(Boolean))].sort(cmpTxt); DB.agrupadas(el('qSupMon'), opsG, [{ nome: 'Supervisor', cor: '#1baf7a', valores: opsG.map(o => media_(filtro.filter(m => m._t === 'Supervisor' && P.opDe(m) === o).map(m => m.nota))) }, { nome: 'Monitor', cor: '#b06ad9', valores: opsG.map(o => media_(filtro.filter(m => m._t === 'Monitor' && P.opDe(m) === o).map(m => m.nota))) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 }); }
-    if (el('qSupEq')) DB.agrupadas(el('qSupEq'), rotPrim(se), [{ nome: 'Média da equipe', cor: '#1baf7a', valores: se.map(l => l.mediaEquipe) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 });
+    if (el('qSupFb')) DB.agrupadas(el('qSupFb'), rotPrim(sl), [{ nome: 'Lançadas', cor: '#1d4f91', valores: sl.map(l => l.feitas) }, { nome: 'Feedback realizado', cor: '#8fb8e8', valores: sl.map(l => l.fb) }, { nome: 'Meta', cor: '#c9d3df', valores: sl.map(l => l.meta || null) }], { fmt: v => fmt(v, 0) });
+    if (el('qSupMon')) { const opsG = [...new Set(filtro.map(m => P.opDe(m)).filter(Boolean).map(rotOrg))].sort(cmpTxt); DB.agrupadas(el('qSupMon'), opsG, [{ nome: 'Supervisor', cor: '#1d5fae', valores: opsG.map(o => media_(filtro.filter(m => m._t === 'Supervisor' && rotOrg(P.opDe(m)) === o).map(m => m.nota))) }, { nome: 'Monitor', cor: '#b06ad9', valores: opsG.map(o => media_(filtro.filter(m => m._t === 'Monitor' && rotOrg(P.opDe(m)) === o).map(m => m.nota))) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 }); }
+    if (el('qSupEq')) DB.agrupadas(el('qSupEq'), rotPrim(se), [{ nome: 'Média da equipe', cor: '#2a78d6', valores: se.map(l => l.mediaEquipe) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 });
     const ml = M.linhasMon.filter(l => l.feitas);
     if (el('qMonFb')) DB.agrupadas(el('qMonFb'), rotPrim(ml), [{ nome: 'Lançadas', cor: '#6a2c91', valores: ml.map(l => l.feitas) }, { nome: 'Feedback realizado', cor: '#d58ae8', valores: ml.map(l => l.fb) }, { nome: 'Meta', cor: '#c9d3df', valores: ml.map(l => l.meta || null) }], { fmt: v => fmt(v, 0) });
     if (el('qMonEq')) { const eqs = [...new Set(mon.map(m => m.supervisor).filter(supValido))].sort(cmpTxt); DB.agrupadas(el('qMonEq'), eqs.map(s => tituloNome(s).split(' ')[0]), [{ nome: 'Nota dos monitores', cor: '#b06ad9', valores: eqs.map(s => media_(mon.filter(m => m.supervisor === s).map(m => m.nota))) }], { fmt: v => fmt(v, 1) + '%', meta: metaN, max: 105 }); }
