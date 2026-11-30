@@ -9,7 +9,12 @@ const A = window.APP;
 const { $, $$, norm, fmt, esc, uid, hoje, dataBR, cmpTxt, toast, ler, gravar } = A;
 const KEY = 'inovacao_treinamento_monitorias_v1';
 let lista = ler(KEY, []) || [];
-const salvar = () => gravar(KEY, lista);
+// o texto da base é grande (MB): lido do navegador uma vez e reaproveitado; qualquer gravação ou sincronização invalida
+let txtK = { t: null, at: 0 };
+const textoKEY = () => { const agora = performance.now(); if (txtK.t !== null && agora - txtK.at < 2000) return txtK.t; txtK = { t: localStorage.getItem(KEY) || '', at: agora }; return txtK.t; };
+const invalidarK = () => { txtK = { t: null, at: 0 }; };
+window.addEventListener('dados-atualizados', invalidarK);
+const salvar = () => { gravar(KEY, lista); invalidarK(); };
 const META = 85;
 const CRITERIOS = [
   ['abertura', 'Abertura e identificação', 10, 'Cumprimenta, se apresenta, confirma o nome e o motivo do contato'],
@@ -163,7 +168,7 @@ function nDaPlanilha(tipo, nome, op, mes) {
 const idKey = v => String(v ?? '').replace(/\.0+$/, '').replace(/\D/g, '').replace(/^0+/, '');
 let cacheFb = { t: null, map: new Map(), lista: [] };
 function feedbacks() {
-  const t = localStorage.getItem(KEY) || '';
+  const t = textoKEY();
   if (cacheFb.t === t) return cacheFb;
   let raw = []; try { raw = JSON.parse(t || '[]') || []; } catch (e) { /* segue vazio */ }
   const lista = [];
@@ -799,6 +804,8 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   })();
   return { html, depois, M: M0, kpi };
 }
+// meses com monitoria (leve: sem montar o painel)
+window.MON_MESES = () => [...new Set(todas().map(m => (m.data || '').slice(0, 7)).filter(Boolean))].sort().reverse();
 // resumo do mês (todas as equipes) para a aba Resumo executivo
 window.MON_RESUMO = mes => {
   const salvo = { mes: est.mes, sup: est.sup, q: est.q };
@@ -1545,7 +1552,7 @@ function conferir(arq, aba, iCab, cab, m) {
       // atualização mês a mês: o mês importado substitui tudo o que havia dele (de qualquer arquivo), sem somar bases repetidas
       lista = lista.filter(x => !(x.tipo === 'lote' && meses.includes(x.mes)) && !(x.origem === 'importada' && meses.includes(String(x.data || '').slice(0, 7))) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
       if (fbsArq && fbsArq.length) { lista = lista.filter(x => x.tipo !== 'lotefb'); { let i = 0; while (i < fbsArq.length) { let j = i, tam = 0; while (j < fbsArq.length && tam < 150000) { tam += JSON.stringify(fbsArq[j]).length; j++; } lista.push({ id: uid(), tipo: 'lotefb', arquivo: arq.nome, importadoEm: new Date().toISOString(), linhas: fbsArq.slice(i, j) }); i = j; } } }
-      const novo = JSON.stringify(lista); let ok = true; try { localStorage.setItem(KEY, novo); } catch (e) { ok = false; }
+      const novo = JSON.stringify(lista); let ok = true; try { localStorage.setItem(KEY, novo); } catch (e) { ok = false; } invalidarK();
       if (!ok || (localStorage.getItem(KEY) || '').length !== novo.length) { const x = document.getElementById('miMsg'); x.textContent = 'O navegador ficou sem espaço para guardar tantas monitorias. Desmarque alguns meses e salve de novo.'; x.className = 'msg erro'; return; }
       if (metaAba.sup.length + metaAba.mon.length && mesMeta()) { const D2 = ler(KEY_DES, {}) || {}, mm = D2.metasMon = D2.metasMon || {}; mm.planilha = Object.fromEntries(Object.entries(mm.planilha || {}).filter(([k, v]) => v && mesDoNomeArq(v.arquivo, [k]) === k)); mm.planilha[mesMeta()] = { arquivo: arq.nome, em: new Date().toISOString(), sup: metaAba.sup, mon: metaAba.mon, tot: metaAba.tot }; gravar(KEY_DES, D2); }
       est.mes = meses[meses.length - 1] || est.mes; est.pag = 1;
@@ -1561,7 +1568,7 @@ function conferir(arq, aba, iCab, cab, m) {
 /* lotes viram registros na tela (sem gravar de novo) */
 let cacheTxt = null, cacheTodas = [];
 function todas() {
-  const t = localStorage.getItem(KEY) || '[]';
+  const t = textoKEY() || '[]';
   if (t === cacheTxt) return cacheTodas;
   const raw = JSON.parse(t) || [], out = [];
   // a mesma monitoria vinda de arquivos diferentes (ex.: dashboards de meses diferentes com o histórico inteiro) conta uma vez só:

@@ -28,8 +28,10 @@ const delta = (v, a, suf = ' p.p.', inv = false) => {
 const podeVer = aba => !window.NUVEM || !NUVEM.pode || NUVEM.pode(aba);
 
 /* ---------- quadro do mês (BD importado do mês; sem ele, o mais recente antes) ---------- */
+let cacheQ = { t: null, v: {} };
+const lerQuadro = () => { const t = localStorage.getItem('inovacao_treinamento_quadro_v1') || ''; if (t !== cacheQ.t) { let v = {}; try { v = JSON.parse(t || '{}') || {}; } catch (e) { /* vazio */ } cacheQ = { t, v }; } return cacheQ.v; };
 function quadroDoMes(mes) {
-  const q = ler('inovacao_treinamento_quadro_v1', {}) || {};
+  const q = lerQuadro();
   const bds = Object.values(q.bds || {}).filter(b => b && b.periodo && Array.isArray(b.itens)).sort((a, b) => a.periodo.localeCompare(b.periodo) || String(a.em || '').localeCompare(String(b.em || '')));
   const ok = bds.filter(b => b.periodo <= mes), bd = ok.length ? ok[ok.length - 1] : null;
   const itens = bd && bd.periodo !== q.periodo ? bd.itens : (q.itens || []);
@@ -60,17 +62,26 @@ const barra = (rot, feitas, meta, cor) => {
 const card = (ic, titulo, sub, corpo, extra = '') => `<article class="cartao rx-card"><header class="cab-card"><span class="icb">${G.ic(ic)}</span><div><h2>${titulo}</h2><p>${sub}</p></div>${extra}</header>${corpo}</article>`;
 const qbar = qs => { const t = qs.reduce((a, b) => a + b, 0); return t ? `<div class="db-qbar rx-qbar">${qs.map((n, i) => n ? `<i class="q${i + 1}" style="flex:${n}" title="Q${i + 1}: ${n}">Q${i + 1} · ${n}</i>` : '').join('')}</div>` : '<p class="rx-vazio">Sem quartil no mês.</p>'; };
 
+// os números pesados (painel de monitorias e indicadores) ficam guardados por mês até os dados mudarem
+let cache = {};
+window.addEventListener('dados-atualizados', () => { cache = {}; });
+let agendado = 0;
 function render() {
-  const mon0 = window.MON_RESUMO ? window.MON_RESUMO() : { meses: [] };
-  const des0 = window.DES_RESUMO ? window.DES_RESUMO() : { meses: [] };
-  const meses = [...new Set([...(mon0.meses || []), ...(des0.meses || [])])].filter(m => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
+  if (!raiz.innerHTML.trim()) raiz.innerHTML = '<div class="vazio"><b>Montando o resumo…</b><p>Cruzando BD, desempenho, monitorias e feedbacks.</p></div>';
+  else raiz.classList.add('rx-carregando');
+  clearTimeout(agendado); agendado = setTimeout(() => { try { montar(); } finally { raiz.classList.remove('rx-carregando'); } }, 30);
+}
+function montar() {
+  const meses = [...new Set([...(window.MON_MESES ? MON_MESES() : []), ...(window.DES_MESES ? DES_MESES() : [])])].filter(m => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
   if (!meses.length) meses.push(hoje().slice(0, 7));
   if (!est.mes || !meses.includes(est.mes)) est.mes = meses[0];
   const mes = est.mes, mAnt = (() => { const d = new Date(mes + '-15'); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })();
-  const mon = window.MON_RESUMO ? window.MON_RESUMO(mes) : null, k = mon && mon.kpi;
-  const des = window.DES_RESUMO ? window.DES_RESUMO(mes) : null, opsDes = des && des.mes === mes ? des.ops : [];
-  const Q = quadroDoMes(mes), Qa = quadroDoMes(mAnt), OC = ocorrDoMes(mes);
-  const PN = window.PAINEL_RESUMO ? window.PAINEL_RESUMO() : null, pend = PN ? PN.pend : [];
+  const c = cache[mes] = cache[mes] || { mon: window.MON_RESUMO ? window.MON_RESUMO(mes) : null, des: window.DES_RESUMO ? window.DES_RESUMO(mes) : null };
+  const mon = c.mon, k = mon && mon.kpi;
+  const des = c.des, opsDes = des && des.mes === mes ? des.ops : [];
+  c.Q = c.Q || quadroDoMes(mes); c.Qa = c.Qa || quadroDoMes(mAnt); if (!cache._pn) cache._pn = window.PAINEL_RESUMO ? window.PAINEL_RESUMO() : null;
+  const Q = c.Q, Qa = c.Qa, OC = ocorrDoMes(mes);
+  const PN = cache._pn, pend = PN ? PN.pend : [];
   const pAlta = pend.filter(p => p.nivel === 'alta'), nPend = pend.filter(p => p.nivel !== 'baixa').reduce((a, p) => a + p.itens.length, 0);
 
   /* destaques em texto (o que um gestor leria primeiro) */

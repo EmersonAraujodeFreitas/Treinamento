@@ -1746,3 +1746,4 @@ tr.q-ferias td{background:rgba(237,161,0,.06)}
 @media (max-width:600px){.rx-dest,.rx-pend,.rx-ops{grid-template-columns:1fr}}
 @media print{#aba-resumo .cab-acoes{display:none}.rx-card{break-inside:avoid}}
 .q-fbaviso{grid-column:1/-1;margin:0;font-size:12px;color:var(--alerta);background:var(--alerta-bg);border-radius:8px;padding:6px 10px}
+.rx-carregando{opacity:.55;pointer-events:none;transition:opacity .15s}

@@ -1147,10 +1147,13 @@ A.relatorioDesempenho = mes => {
 
 document.addEventListener('aba-aberta', e => { if (e.detail === 'desempenho') render(); });
 window.addEventListener('dados-atualizados', () => { if (document.getElementById('aba-desempenho').classList.contains('ativo') && !(dlg && dlg.open)) render(); });
+let cacheRes = { t: null, v: null };
+const lerRes = () => { const t = localStorage.getItem(KEY) || ''; if (t !== cacheRes.t) { let v = {}; try { v = JSON.parse(t || '{}') || {}; } catch (e) { /* vazio */ } cacheRes = { t, v: Object.assign(vazio(), v) }; } return cacheRes.v; };
+window.DES_MESES = () => { try { return [...new Set((lerRes().dados || []).map(d => d.mes))].filter(Boolean).sort().reverse(); } catch (e) { return []; } };
 // resumo por operação (Admissão / Serviços) para a aba Resumo executivo
 window.DES_RESUMO = mesPed => {
   try {
-    const D0 = Object.assign(vazio(), ler(KEY, {}) || {});
+    const D0 = lerRes();
     const fontes = Object.keys(D0.modelos);
     const peso = f => D0.dados.filter(d => d.fonte === f && d.op).length * 10 + D0.dados.filter(d => d.fonte === f).length;
     const fonte = fontes.filter(f => D0.modelos[f].consolidado).sort((a, b) => peso(b) - peso(a))[0] || fontes[0];
