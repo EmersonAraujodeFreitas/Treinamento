@@ -525,7 +525,7 @@ function dashboardDes(ctx) {
     const gauges = GAUGES.filter(([mt]) => mt).map(([mt, rot]) => { const v = ag(mt, linhas); if (v === null) return ''; const meta = D.metas[mt.rotulo]; const mv = meta ? +meta.valor : null; const razao = mv ? (mt.sentido < 0 ? mv / (v || 1e-9) : v / mv) : null; return DB.medidor({ valor: v, texto: fmtTipo(mt, v), rotulo: rot, meta: mv, razao, cor: razao === null ? (mt.sentido < 0 ? '#eb6834' : '#2a78d6') : null, sub: `${DB.delta(v, ag(mt, ant), mt.sentido, 'pct')}${mv ? ` <span class="db-meta-t">meta ${fmt(mv * 100, 1)}%</span>` : ''}` }); }).join('');
     // destaques automáticos: maiores variações do mês
     const vari = todas.filter(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.sentido).map(m => { const v = ag(m, linhas), va = ag(m, ant); if (v === null || va === null || !va) return null; const r = m.tipo === 'pct' ? (v - va) : (v - va) / Math.abs(va); return { m, v, va, r: r * m.sentido }; }).filter(Boolean).sort((a, b) => b.r - a.r);
-    const insight = (x, bom) => `<li class="${bom ? 'bom' : 'ruim'}"><span>${bom ? '▲' : '▼'}</span><div><b>${esc(x.m.rotulo.replace(/ · Total$/, ''))}</b><small>${fmtTipo(x.m, x.va)} → <b>${fmtTipo(x.m, x.v)}</b></small></div></li>`;
+    const insight = (x, bom) => `<li class="${bom ? 'bom' : 'ruim'}"><span>${bom ? '▲' : '▼'}</span><div><b>${esc(rotCurto(x.m))}</b><small>${fmtTipo(x.m, x.va)} → <b>${fmtTipo(x.m, x.v)}</b></small></div></li>`;
     const mix = (gr, subs) => subs.map((s, i) => { const mt = M(gr, s); return mt ? { rotulo: String(mt.sOrig || mt.sub).replace(/^.*REINGRESSO\s*-\s*/i, ''), valor: ag(mt, linhas) || 0, cor: DB.PAL[i] } : null; }).filter(Boolean);
     const riscoAlto = perfil.filter(p => p.risco >= 50).length;
     corpo = `
@@ -760,7 +760,7 @@ function dashboardDes(ctx) {
     const KEYS = [cTot, aTot, mTot, ader, abs, csat, nmon, efet, pausa].filter(Boolean);
     corpo = mesesAsc.length < 2 ? `<div class="vazio"><b>Importe mais de um mês</b><p>A evolução aparece quando houver pelo menos dois meses do relatório de indicadores.</p></div>` : `
     ${cardA('activity', 'Evolução do indicador', 'Operação e cada supervisor, mês a mês', '<div id="dbEvoOp"></div><h3 class="db-h3">Por supervisor</h3><div id="dbEvoSup"></div>', `<select id="dbEvoSel" class="db-sel">${indOpc.map(m => `<option value="${esc(m.rotulo)}"${m.rotulo === est.evo ? ' selected' : ''}>${esc(rotCurto(m))}</option>`).join('')}</select>`)}
-    ${cardA('clipboard', 'Mês a mês', 'Principais indicadores da operação · cor = melhor/pior que o mês anterior', `<div class="tabela-wrap"><table class="tabela db-mm"><thead><tr><th>Indicador</th>${mesesAsc.map(m => `<th class="dir">${mesTxt(m)}</th>`).join('')}</tr></thead><tbody>${KEYS.map(mt => { const vs = mesesAsc.map(m => ag(mt, base(m))); return `<tr><td>${esc(mt.rotulo.replace(/ · Total$/, ''))}</td>${vs.map((v, i) => { const p = i ? vs[i - 1] : null; const c = p === null || v === null || !mt.sentido ? '' : (v - p) * mt.sentido > 0 ? 'db-h-bom' : (v - p) * mt.sentido < 0 ? 'db-h-ruim' : ''; return `<td class="dir ${c}">${fmtTipo(mt, v)}</td>`; }).join('')}</tr>`; }).join('')}</tbody></table></div>`)}`;
+    ${cardA('clipboard', 'Mês a mês', 'Principais indicadores da operação · cor = melhor/pior que o mês anterior', `<div class="tabela-wrap"><table class="tabela db-mm"><thead><tr><th>Indicador</th>${mesesAsc.map(m => `<th class="dir">${mesTxt(m)}</th>`).join('')}</tr></thead><tbody>${KEYS.map(mt => { const vs = mesesAsc.map(m => ag(mt, base(m))); return `<tr><td>${esc(rotCurto(mt))}</td>${vs.map((v, i) => { const p = i ? vs[i - 1] : null; const c = p === null || v === null || !mt.sentido ? '' : (v - p) * mt.sentido > 0 ? 'db-h-bom' : (v - p) * mt.sentido < 0 ? 'db-h-ruim' : ''; return `<td class="dir ${c}">${fmtTipo(mt, v)}</td>`; }).join('')}</tr>`; }).join('')}</tbody></table></div>`)}`;
     depois = () => {
       if (mesesAsc.length < 2 || !ind) return;
       document.getElementById('dbEvoSel').onchange = e => { est.evo = e.target.value; render(); };
@@ -1073,7 +1073,7 @@ A.blocoDesempenho = p => {
   const meus = d.filter(x => (p.matricula && x.mat && String(x.mat) === String(p.matricula)) || norm(x.nome) === norm(p.nome)).sort((a, b) => b.mes.localeCompare(a.mes));
   if (!meus.length) return '';
   const porFonte = {}; meus.forEach(x => (porFonte[x.fonte] = porFonte[x.fonte] || []).push(x));
-  const rot = m => m.rotulo.replace(/^(.+?) · Total$/, '$1');
+  const rot = m => rotCurto(m); // "ABS" em vez de "Ponto · ABS", "C-SAT final" em vez de "C-SAT · C-SAT final"
   return `<article class="cartao"><header class="cab-card"><span class="icb">${G.ic('trophy')}</span><div><h2>Desempenho</h2><p>Indicadores importados (últimos meses)</p></div></header>
     ${Object.entries(porFonte).map(([f, xs]) => { const md = mods[f] || {}, todasF = comIndice(md), mets = md.consolidado ? resumoDe(todasF) : todasF; return `<h3 class="sub-titulo">${esc(f)}</h3><div class="tabela-wrap"><table class="tabela des-tab"><thead><tr><th>Mês</th>${mets.map(m => `<th class="dir">${esc(rot(m))}</th>`).join('')}</tr></thead><tbody>${xs.slice(0, 6).map(x => `<tr><td>${mesTxt(x.mes)}</td>${mets.map(m => `<td class="dir">${celula(m, V(x, m))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }).join('')}</article>`;
 };
@@ -1123,7 +1123,7 @@ A.indicadorMes = (mes, grupo, sub) => {
 };
 A.relatorioDesempenho = mes => {
   const DD = ler(KEY, {}) || {}; let html = '';
-  const rot = m => m.rotulo.replace(/^(.+?) · Total$/, '$1');
+  const rot = m => rotCurto(m); // "ABS" em vez de "Ponto · ABS", "C-SAT final" em vez de "C-SAT · C-SAT final"
   for (const [f, md] of Object.entries(DD.modelos || {})) {
     const dd = (DD.dados || []).filter(d => d.fonte === f && d.mes === mes); if (!dd.length) continue;
     comIndice(md);
@@ -1139,7 +1139,7 @@ A.relatorioDesempenho = mes => {
     } else {
       const m0 = md.metricas[0]; if (!m0) continue;
       const top = [...dd].sort((a, b) => (V(b, m0) || 0) - (V(a, m0) || 0)).slice(0, 5);
-      html += `<h3>${esc(f)} · ${dd.length} consultor(es)</h3><table class="tabela"><thead><tr><th>Top 5 por ${esc(m0.rotulo)}</th><th>Supervisor</th>${md.metricas.slice(0, 4).map(m => `<th class="dir">${esc(m.rotulo)}</th>`).join('')}</tr></thead><tbody>${top.map(d => `<tr><td>${esc(d.nome)}</td><td>${esc(d.supervisor)}</td>${md.metricas.slice(0, 4).map(m => `<td class="dir">${valorTxt(m, V(d, m))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      html += `<h3>${esc(f)} · ${dd.length} consultor(es)</h3><table class="tabela"><thead><tr><th>Top 5 por ${esc(rotCurto(m0))}</th><th>Supervisor</th>${md.metricas.slice(0, 4).map(m => `<th class="dir">${esc(rotCurto(m))}</th>`).join('')}</tr></thead><tbody>${top.map(d => `<tr><td>${esc(d.nome)}</td><td>${esc(d.supervisor)}</td>${md.metricas.slice(0, 4).map(m => `<td class="dir">${valorTxt(m, V(d, m))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     }
   }
   return html ? `<section><h2>Desempenho</h2>${html}</section>` : '';
