@@ -101,7 +101,7 @@ function montar() {
   }
   opsDes.forEach(o => { const t = o.quartis.reduce((a, b) => a + b, 0); if (t) add(o.quartis[3] / t > .3 ? 'ruim' : 'neutro', 'trophy', o.op, `${fp(pct(o.quartis[0], t), 0)} no Q1 e ${fp(pct(o.quartis[3], t), 0)} no Q4${o.taxaRev && o.taxaRev.v !== null ? ` · reversão ${fp(o.taxaRev.v * 100)}` : ''}.`); });
   if (Q.ativos.length) add('neutro', 'database', 'Quadro', `${fmt(Q.ativos.length, 0)} ativos; ${Q.admitidos.length} admissão(ões), ${Q.desl.length} desligamento(s)${Q.ferias.length ? `, ${Q.ferias.length} da gestão em férias` : ''}.`);
-  if (nPend) add(pAlta.length ? 'ruim' : 'neutro', 'flag', 'Pendências', `${nPend} item(ns) a resolver${pAlta.length ? `, ${pAlta.reduce((a, p) => a + p.itens.length, 0)} de prioridade alta` : ''}.`);
+  // pendências não entram nos destaques (ficam só no painel de pendências)
 
   /* números do topo */
   const chip = (v, a, suf, inv) => { const d = delta(v, a, suf, inv); return d ? `<span class="rx2-chip">${d}</span>` : ''; };
