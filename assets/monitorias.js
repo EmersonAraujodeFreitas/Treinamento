@@ -348,6 +348,7 @@ function metasDoFiltro(M) {
     const pp = q.split(/\s+/); const x = um ? C.filter(c => norm(c.nome) === norm(um.nome)) : C.filter(c => { const ts = norm([c.nome, c.mat, c.login].join(' ')).split(/\s+/); return pp.every(w => ts.some(t => t === w || (w.length > 2 && t.startsWith(w)))); });
     C = x.length ? x : (est.sup ? C : null);
   }
+  // as feitas já vêm só do filtro: as metas são montadas com as monitorias filtradas
   const ajusta = (l, qtdF) => { const red = l.qtd ? Math.round((l.red || 0) * qtdF / l.qtd) : 0; return { ...l, qtd: qtdF, red, meta: l.n ? Math.max(0, qtdF * l.n - red) : 0 }; };
   let sup, mon;
   if (C) {
@@ -596,7 +597,8 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   const tabAval = Object.values(agA).map(x => ({ ...x, nota: media_(x.notas) })).sort((a, b) => cmpTxt(a.nome, b.nome) || cmpTxt(a.cel || 'zz', b.cel || 'zz'));
   // ---------- análise da qualidade ----------
   // cobertura: consultores ativos do BD (no filtro de supervisor) com pelo menos 1 monitoria no mês
-  const vigF = M0.vig.filter(c => !est.sup || (c.supervisor && (norm(c.supervisor) === norm(est.sup) || mesmoNome(c.supervisor, est.sup))));
+  const alvoQ = est.q && A.identificarConsultor ? A.identificarConsultor(est.q.trim()) : null;
+  const vigF = M0.vig.filter(c => (!est.sup || (c.supervisor && (norm(c.supervisor) === norm(est.sup) || mesmoNome(c.supervisor, est.sup)))) && (!alvoQ || norm(c.nome) === norm(alvoQ.nome)));
   const monitorados = new Set(filtro.map(m => norm(m.nome)));
   const cobertos = vigF.filter(c => monitorados.has(norm(c.nome))), semMon = vigF.filter(c => !monitorados.has(norm(c.nome))).sort((a, b) => cmpTxt(a.supervisor, b.supervisor) || cmpTxt(a.nome, b.nome));
   const porCons = {}; filtro.forEach(m => { const k = norm(m.nome); porCons[k] = (porCons[k] || 0) + 1; });
@@ -975,7 +977,7 @@ function render() {
   const qn = norm(est.q || '').trim();
   let alvoBD = null;
   if (qn && A.identificarConsultor) { const c = A.identificarConsultor(est.q.trim()); if (c) alvoBD = c; }
-  const casa = m => { if (!qn) return true; const t = norm([m.nome, m.matricula, m.supervisor, m.avaliador, m.canal, m.atendimento, ...Object.values(m.campos || {})].join(' ')); if (qn.split(' ').every(p => t.includes(p))) return true; return !!alvoBD && (norm(m.nome) === norm(alvoBD.nome) || (alvoBD.mat && String(m.matricula) === String(alvoBD.mat)) || mesmoNome(m.nome, alvoBD.nome)); };
+  const casa = m => { if (!qn) return true; if (alvoBD) return norm(m.nome) === norm(alvoBD.nome) || (alvoBD.mat && String(m.matricula) === String(alvoBD.mat)) || mesmoNome(m.nome, alvoBD.nome); /* consultor identificado no BD: só as monitorias dele */ const t = norm([m.nome, m.matricula, m.supervisor, m.avaliador, m.canal, m.atendimento, ...Object.values(m.campos || {})].join(' ')); if (qn.split(' ').every(p => t.includes(p))) return true; return !!alvoBD && (norm(m.nome) === norm(alvoBD.nome) || (alvoBD.mat && String(m.matricula) === String(alvoBD.mat)) || mesmoNome(m.nome, alvoBD.nome)); };
   const f_ = m => (!est.sup || m.supervisor === est.sup) && casa(m);
   const filtro = doMes.filter(f_).sort((a, b) => b.data.localeCompare(a.data) || (b.criadoEm || '').localeCompare(a.criadoEm || ''));
   const mesAnt = meses[meses.indexOf(est.mes) + 1];
@@ -1000,6 +1002,9 @@ function render() {
     const pd = A.pulsoDesempenho ? A.pulsoDesempenho() : null; if (!pd || !window.RX_DETALHE_Q4) return '';
     let al = pd.ops.flatMap(o => o.alerta.map(x => ({ ...x, op: o.op })));
     if (est.sup) al = al.filter(x => norm(baseSup(x.sup)) === norm(baseSup(est.sup)) || mesmoNome(baseSup(x.sup), baseSup(est.sup)));
+    if (est.q) { const aq = A.identificarConsultor ? A.identificarConsultor(est.q.trim()) : null, qn_ = norm(est.q); al = al.filter(x => aq ? norm(x.nome) === norm(aq.nome) : norm(x.nome).includes(qn_)); }
+    // só aparece quando o relatório de desempenho é do mês escolhido
+    if (!pd.ops.some(o => o.mes === est.mes)) return '';
     if (!al.length) return '';
     const mesD = pd.ops.map(o => o.mes).filter(Boolean).sort().pop();
     return `<details class="cartao q-q4"><summary class="cab-card"><span class="icb">${G.ic('trophy')}</span><div><h2>Consultores com Q4 em 2 ou mais indicadores (${al.length})</h2><p>Relatório de desempenho de ${mesTxt(mesD)}${est.sup ? ' · equipe filtrada' : ''} · prioridade para monitoria e feedback · clique para abrir ou fechar</p></div></summary><div class="q-q4-corpo">${RX_DETALHE_Q4(al)}</div></details>`;
