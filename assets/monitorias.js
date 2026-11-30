@@ -878,7 +878,7 @@ function render() {
   const vis = filtro.slice(0, POR_PAG * est.pag);
   raiz.innerHTML = `
   <div class="cab-pagina"><div><h1>Monitorias de qualidade</h1><p class="sub">Dashboard da qualidade · monitorias do site e da planilha importada</p></div>
-    <div class="cab-acoes"><button type="button" class="btn btn-sec" id="monMetas" data-perm="importarDesempenho">${G.ic('target')}Metas de monitoria</button><button type="button" class="btn btn-sec" id="monImp" data-perm="monitorar">${G.ic('upload')}Importar monitorias</button><button type="button" class="btn btn-pri" id="monNova" data-perm="monitorar">${G.ic('plus')}Nova monitoria</button></div></div>
+    <div class="cab-acoes"><button type="button" class="btn btn-sec" id="monMetas" data-perm="importarDesempenho">${G.ic('target')}Metas de monitoria</button><button type="button" class="btn btn-sec" id="monImp" data-perm="monitorar">${G.ic('upload')}Importar monitorias</button><button type="button" class="btn btn-pri" id="monNova" data-perm="monitorar">${G.ic('plus')}Lançar monitoria</button></div></div>
   <div id="monFormWrap"></div>
   <div class="des-filtros cartao">
     <label class="mini">Mês <select id="monMes">${meses.map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}${porMes[m] ? ` (${porMes[m].length})` : ''}</option>`).join('')}</select></label>
@@ -1040,10 +1040,12 @@ function formularioPEC(m) {
       <label class="campo c4"><span>Avaliador(a)</span><input id="monAval" value="${esc(m ? m.avaliador : usuario.nome || '')}"></label>
     </div>
     ${m ? '' : `<label class="ck mon-gerar"><input type="checkbox" id="monGerar" checked> Registrar o feedback desta monitoria no histórico do consultor (Buscar), com prazo de reavaliação em <input type="number" id="monPrazo" value="15" min="1" max="90" style="width:64px"> dias</label>`}
-    <div class="barra-acoes mon-barra"><div class="msg" id="monMsg"></div><div class="mon-nota">Nota final: <b id="monNotaV">—</b></div>${so ? '' : `<button type="submit" class="btn btn-pri">${G.ic('check')}Salvar monitoria</button>`}</div>
+    <div class="barra-acoes mon-barra"><div class="msg" id="monMsg"></div><div class="mon-nota">Nota final: <b id="monNotaV">—</b></div><button type="button" class="btn btn-sec" id="monCancelar">${G.ic('x', '')}Cancelar</button>${so ? '' : `<button type="submit" class="btn btn-pri">${G.ic('check')}${m ? 'Salvar alterações' : 'Lançar monitoria'}</button>`}</div>
   </form></article>`;
   G.icones(w);
   const f = document.getElementById('monForm');
+  // cancelar: fecha sem gravar nada
+  document.getElementById('monCancelar').onclick = () => { est.form = false; est.editando = null; w.innerHTML = ''; toast(m ? 'Alterações descartadas' : 'Lançamento cancelado'); };
   let alvo = m ? { nome: m.nome, mat: m.matricula, supervisor: m.supervisor } : null;
   A.autocomplete(document.getElementById('monAuto'), {
     fonte: () => vigentes().map(x => x.nome).sort(cmpTxt),
