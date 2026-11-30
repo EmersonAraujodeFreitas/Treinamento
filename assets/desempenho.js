@@ -1174,6 +1174,14 @@ window.DES_SERIE = (mesFim, nMeses = 6) => {
       const pack = ls => ({ n: ls.length, cham: ag('cham', ls), aceite: ag('aceite', ls), matr: ag('matr', ls), rev: ag('rev', ls), canc: ag('canc', ls), abs: ag('abs', ls), csat: ag('csat', ls), nota: ag('nota', ls), efet: ag('efet', ls) });
       ops[op] = { rotAceite: serv && reA ? 'Aceite reingresso' : 'Aceite', rotMatr: serv && reM ? 'Matrícula reingresso' : 'Matrícula', tem: Object.fromEntries(Object.entries(mt).map(([k, v]) => [k, !!v])), meses: meses.map(m => { const ls = lsOp.filter(d => d.mes === m); return { mes: m, ...pack(ls), q: ls.length ? quart(ls) : [0, 0, 0, 0] }; }) };
       ops[op]._pack = pack;
+      // segmentos (operação × IES) no mês escolhido e no anterior, para a visão compacta
+      const mAnt = meses[meses.indexOf(fim) - 1];
+      // quartil calculado com a operação inteira do mês (como no relatório) e depois contado por IES
+      const marcaQ = m => { const ls = lsOp.filter(d => d.mes === m); if (QDEF.length) calcQuartis(ls, QDEF, d => d.ies || ''); ls.forEach(d => { const k = qg ? String(V(d, qg) || '').match(/[1-4]/) : null; d._qs = k ? +k[0] : ((QMAP.get(qChave(d)) || {}).q || {}).geral || 0; }); };
+      marcaQ(fim); if (mAnt) { const qsAnt = lsOp.filter(d => d.mes === mAnt); if (qsAnt.length) marcaQ(mAnt); }
+      const segDe = ls => { const at = ls.filter(ativoDes).filter(d => d._qs), tq = at.length; return { ...pack(ls), q1: tq ? at.filter(d => d._qs === 1).length / tq : null, q4: tq ? at.filter(d => d._qs === 4).length / tq : null }; };
+      ops[op].segs = {};
+      ['UVA', 'UJ'].forEach(i => { const cur = lsOp.filter(d => d.mes === fim && iesLinha(d) === i), an = mAnt ? lsOp.filter(d => d.mes === mAnt && iesLinha(d) === i) : []; if (cur.length) ops[op].segs[i] = { cur: segDe(cur), ant: an.length ? segDe(an) : null }; });
       // equipes e IES no mês escolhido (quartil do cálculo acima, refeito para o mês final)
       const lsFim = lsOp.filter(d => d.mes === fim); if (!lsFim.length) return;
       if (QDEF.length) calcQuartis(lsFim, QDEF, d => d.ies || '');

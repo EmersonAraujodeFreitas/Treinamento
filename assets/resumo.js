@@ -294,6 +294,39 @@ window.RX_DETALHE_Q4 = xs => {
   const movOp = op => { const ad = pesMes.map(q => q ? q.admitidos.filter(c_ => opDeP(c_) === op).length : null), de = pesMes.map(q => q ? q.desl.filter(c_ => opDeP(c_) === op).length : null), at = pesMes.map(q => q ? q.ativos.filter(c_ => opDeP(c_) === op).length : null);
     return `<div class="rx3-fun rx3-opbox"><h3 class="rx3-op">Operação ${op}</h3><p class="rx3-nota rx3-opsub">Contratações e desligamentos de consultores da operação ${op}, mês a mês</p>${chBarras({ labels: labT, series: [{ nome: 'Contratados', cor: '#2a78d6', vals: ad }, { nome: 'Desligados', cor: '#d32f2f', vals: de }], linha: { nome: 'Turnover', cor: '#d4a20b', vals: at.map((a, i) => a ? de[i] / (a + de[i]) * 100 : null), fmt: fp1 }, alt: 220, w: 500, vazio: 'Importe o BD de cada mês para ver a movimentação' })}</div>`; };
   const pesGraf = `<div class="rx3-g2">${movOp('Admissão')}${movOp('Serviços')}</div>`;
+  /* ===== visão compacta por segmento: Captação (Admissão) e Permanência (Serviços) × UVA e Unijorge ===== */
+  const SEG = [['Admissão', 'UVA', 'Captação', 'UVA'], ['Admissão', 'UJ', 'Captação', 'Unijorge'], ['Serviços', 'UVA', 'Permanência', 'UVA'], ['Serviços', 'UJ', 'Permanência', 'Unijorge']];
+  const dSeg = (op, i) => (DSr && DSr.ops[op] && DSr.ops[op].segs && DSr.ops[op].segs[i]) || null;
+  const mSeg = (op, i, q_) => ((MS && MS.segs && MS.segs[q_]) || {})[op + '|' + i] || null;
+  const pc = v => v === null || v === undefined || !isFinite(v) ? null : v * 100, nm = v => v === null || v === undefined || !isFinite(v) ? null : v > 1.5 ? v : v * 100;
+  const LIN = [
+    { g: 'Desempenho', t: 'Consultores', f: v => fmt(v, 0), get: (o, i, q_) => { const x = dSeg(o, i); return x && x[q_] ? x[q_].n : null; }, dir: 0 },
+    { g: 'Desempenho', t: 'Chamadas', f: curtoNum, get: (o, i, q_) => { const x = dSeg(o, i); return x && x[q_] ? x[q_].cham : null; }, dir: 0 },
+    { g: 'Desempenho', t: 'Conversão (aceite ÷ chamadas)', f: fp1, get: (o, i, q_) => { const x = dSeg(o, i); return x && x[q_] && x[q_].cham && x[q_].aceite !== null ? x[q_].aceite / x[q_].cham * 100 : null; }, dir: 1, pp: true },
+    { g: 'Desempenho', t: 'Matrículas', f: curtoNum, get: (o, i, q_) => { const x = dSeg(o, i); return x && x[q_] ? x[q_].matr : null; }, dir: 0 },
+    { g: 'Desempenho', t: 'Taxa de reversão', f: fp1, get: (o, i, q_) => { const x = dSeg(o, i); const y = x && x[q_]; return y && (y.rev || 0) + (y.canc || 0) ? y.rev / ((y.rev || 0) + (y.canc || 0)) * 100 : null; }, dir: 1, pp: true },
+    { g: 'Desempenho', t: 'ABS', f: fp1, get: (o, i, q_) => { const x = dSeg(o, i); return x && x[q_] ? pc(x[q_].abs) : null; }, dir: -1, pp: true },
+    { g: 'Desempenho', t: 'C-SAT', f: fp1, get: (o, i, q_) => { const x = dSeg(o, i); return x && x[q_] ? pc(x[q_].csat) : null; }, dir: 1, pp: true },
+    { g: 'Desempenho', t: 'Nota monitor', f: fp1, get: (o, i, q_) => { const x = dSeg(o, i); return x && x[q_] ? nm(x[q_].nota) : null; }, dir: 1, pp: true },
+    { g: 'Desempenho', t: '% no Q1', f: fpc, get: (o, i, q_) => { const x = dSeg(o, i); return x && x[q_] ? pc(x[q_].q1) : null; }, dir: 1, pp: true },
+    { g: 'Desempenho', t: '% no Q4', f: fpc, get: (o, i, q_) => { const x = dSeg(o, i); return x && x[q_] ? pc(x[q_].q4) : null; }, dir: -1, pp: true },
+    { g: 'Monitorias', t: 'Monitorias realizadas', f: v => fmt(v, 0), get: (o, i, q_) => { const x = mSeg(o, i, q_); return x ? x.n : null; }, dir: 0 },
+    { g: 'Monitorias', t: 'Nota de qualidade', f: fp1, get: (o, i, q_) => { const x = mSeg(o, i, q_); return x ? x.nota : null; }, dir: 1, pp: true },
+    { g: 'Monitorias', t: '% com feedback', f: fpc, get: (o, i, q_) => { const x = mSeg(o, i, q_); return x ? pc(x.fb) : null; }, dir: 1, pp: true },
+    { g: 'Monitorias', t: 'Cobertura (consultores monitorados)', f: fpc, get: (o, i, q_) => { const x = mSeg(o, i, q_); return x ? pc(x.cob) : null; }, dir: 1, pp: true }
+  ].map(l => ({ ...l, v: SEG.map(([o, i]) => l.get(o, i, 'cur')), a: SEG.map(([o, i]) => l.get(o, i, 'ant')) })).filter(l => l.v.some(v => v !== null && v !== undefined && isFinite(v)));
+  const celSeg = (l, j) => {
+    const v = l.v[j], a = l.a[j]; if (v === null || v === undefined || !isFinite(v)) return '<td class="dir rx4-nd">—</td>';
+    let h = ''; if (l.dir) { const vs = l.v.filter(x => x !== null && x !== undefined && isFinite(x)); const mn = Math.min(...vs), mx = Math.max(...vs); if (mx > mn) { let t = (v - mn) / (mx - mn); if (l.dir < 0) t = 1 - t; h = ` style="--h:${Math.round(t * 125)}"`; } }
+    const dl = a === null || a === undefined || !isFinite(a) ? '' : l.pp ? delta(v, a, ' p.p.', l.dir < 0) : delta(a ? (v - a) / Math.abs(a) * 100 : null, 0, '%', l.dir < 0);
+    return `<td class="dir"><span class="rx4-c"><span class="rx4-v${h ? ' hm' : ''}"${h}>${esc(l.f(v))}</span>${dl ? `<small>${dl}</small>` : '<small></small>'}</span></td>`;
+  };
+  let gAnt = '';
+  const segHtml = LIN.length ? `<div class="tabela-wrap rx4-wrap"><table class="tabela rx4"><thead><tr><th></th>${SEG.map(([, , op, ies], j) => `<th class="dir rx4-h ${j < 2 ? 'cap' : 'per'}"><span>${op}</span><b>${ies}</b></th>`).join('')}</tr></thead><tbody>
+    ${LIN.map(l => { const cab = l.g !== gAnt ? `<tr class="rx4-g"><td colspan="${SEG.length + 1}">${l.g === 'Monitorias' ? G.ic('headset') : G.ic('trophy')}${l.g}</td></tr>` : ''; gAnt = l.g; return cab + `<tr><td class="rx4-t">${esc(l.t)}</td>${SEG.map((_, j) => celSeg(l, j)).join('')}</tr>`; }).join('')}
+    </tbody></table></div><p class="rx3-nota">Captação = operação de Admissão; Permanência = Serviços. Cor: comparação entre os quatro segmentos no mês (verde melhor, vermelho pior); seta: variação sobre o mês anterior.</p>`
+    : '<p class="rx-vazio">Importe o relatório de desempenho e a base de monitorias do mês para ver os segmentos.</p>';
+
   const painel = (ic, t, sub, corpo, cls = '') => `<section class="rx2-p ${cls}"><header><span class="icb">${G.ic(ic)}</span><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div></header><div class="rx2-corpo">${corpo}</div></section>`;
   raiz.innerHTML = `
   <section class="rx2-hero">
@@ -304,7 +337,7 @@ window.RX_DETALHE_Q4 = xs => {
   </section>
   ${dest.length ? `<section class="rx2-dest">${dest.map(d => `<div class="rx2-d ${d.tom}"><span class="rx2-di">${G.ic(d.ic)}</span><div><b>${esc(d.tit)}</b><p>${d.txt}</p></div></div>`).join('')}</section>` : '<p class="rx-vazio">Importe o BD, o relatório de desempenho e a base de monitorias para ver o resumo.</p>'}
   ${painel('activity', 'Tendência dos últimos meses', 'Como os principais números evoluíram · o último ponto é o mês escolhido', tendHtml, 'rx2-full')}
-  ${painel('trophy', 'Desempenho por operação', `Indicadores de ${mesTxt(mes)} · comparação com o mês anterior e meta`, `<div class="rx2-ops">${desHtml}</div>`, 'rx2-full')}
+  ${painel('layers', 'Desempenho e monitorias por segmento', `${mesTxt(mes)} · Captação e Permanência, UVA e Unijorge, num só quadro`, segHtml, 'rx2-full')}
   ${painel('target', 'Funil e conversão', 'Do volume de chamadas ao resultado, por operação', `<div class="rx3-funs">${funHtml}</div>`, 'rx2-full')}
   ${painel('layers', 'Mapa das equipes', `${mesTxt(mes)} · cada supervisor nos principais indicadores, do melhor índice para o pior`, mapaHtml, 'rx2-full')}
   <div class="rx2-grid">
@@ -312,7 +345,6 @@ window.RX_DETALHE_Q4 = xs => {
     ${painel('alert', 'Ofensores e feedback', 'PECs sinalizados, devolutivas e quem precisa de atenção', ofHtml ? `<div class="rx2-sec"><div>${ofHtml.trim().replace(/^<h3 class="rx-h3">/, '\u0000').replace(/<h3 class="rx-h3">/g, '</div><div><h3 class="rx-h3">').replace('\u0000', '<h3 class="rx-h3">')}</div></div>` : '<p class="rx-vazio">—</p>', 'rx2-espalha')}
   </div>
   ${pendImp.length ? painel('flag', 'Pendências importantes', 'Prioridade alta, situação de hoje · abra cada uma para ver quem, de qual equipe e o quê', pendHtml, 'rx2-full') : ''}
-  ${painel('building', 'UVA × Unijorge', `${mesTxt(mes)} · os mesmos indicadores lado a lado`, duelo, 'rx2-full')}
   ${painel('users', 'Pessoas', `BD da operação${Q.periodo ? ' de ' + mesTxt(Q.periodo) : ''} · movimentação e ocorrências dos últimos meses`, pesGraf + pesHtml, 'rx2-full')}`;
   G.icones(raiz);
   const el = id => document.getElementById(id);

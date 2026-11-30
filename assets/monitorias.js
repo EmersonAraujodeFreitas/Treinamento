@@ -840,7 +840,15 @@ window.MON_SERIE = (mesFim, nMeses = 6) => {
     doMes.forEach(m => { const k = supK(m.supervisor); if (!k) return; const x = sup[k] = sup[k] || { ativos: 0, cob: 0, notas: [], n: 0 }; x.n++; if (isFinite(m.nota)) x.notas.push(m.nota); });
     const iesDeM = m => { const o = norm(P.opDe(m) || ''); return /uva/.test(o) ? 'UVA' : /\buj\b|unijorge|jorge/.test(o) ? 'UJ' : ''; };
     const ies = {}; doMes.forEach(m => { const k = iesDeM(m); if (!k) return; const x = ies[k] = ies[k] || { n: 0, notas: [], fb: 0 }; x.n++; if (isFinite(m.nota)) x.notas.push(m.nota); if (fbOk(m)) x.fb++; });
-    return { meses, fim, serie,
+    // segmentos (operação × IES) no mês escolhido e no anterior
+    const opIesM = m => { const o = norm(P.opDe(m) || ''); const op = /admiss|capta/.test(o) ? 'Admissão' : /servi|perman/.test(o) ? 'Serviços' : ''; const i = /uva/.test(o) ? 'UVA' : /\buj\b|unijorge|jorge/.test(o) ? 'UJ' : ''; return op && i ? op + '|' + i : ''; };
+    const opIesC = c => { const o = norm((c.operacao || c.grupo || '') + ' ' + (c.ies || '')); const op = /admiss|capta/.test(o) ? 'Admissão' : /servi|perman/.test(o) ? 'Serviços' : ''; const i = /uva/.test(o) ? 'UVA' : /\buj\b|unijorge|jorge/.test(o) ? 'UJ' : ''; return op && i ? op + '|' + i : ''; };
+    const segsDe = (k_, xs) => { const out = {}; xs.forEach(m => { const s_ = opIesM(m); if (!s_) return; const x = out[s_] = out[s_] || { n: 0, notas: [], fb: 0, cons: new Set() }; x.n++; if (isFinite(m.nota)) x.notas.push(m.nota); if (fbOk(m)) x.fb++; x.cons.add(norm(m.nome)); });
+      const atv = {}; consultoresDoMes(k_).forEach(c => { const s_ = opIesC(c); if (!s_) return; const a = atv[s_] = atv[s_] || { t: 0, nomes: [] }; a.t++; a.nomes.push(norm(c.nome)); });
+      return Object.fromEntries([...new Set(Object.keys(out).concat(Object.keys(atv)))].map(s_ => { const x = out[s_] || { n: 0, notas: [], fb: 0, cons: new Set() }, a = atv[s_]; return [s_, { n: x.n, nota: media_(x.notas), fb: x.n ? x.fb / x.n : null, ativos: a ? a.t : null, cob: a && a.t ? a.nomes.filter(nm => x.cons.has(nm)).length / a.t : null }]; })); };
+    const mAntS = ms[ms.indexOf(fim) - 1];
+    const segs = { cur: segsDe(fim, doMes), ant: mAntS ? segsDe(mAntS, porMes[mAntS] || []) : {} };
+    return { meses, fim, serie, segs,
       porSup: Object.entries(sup).map(([k, x]) => ({ k, n: x.n, nota: media_(x.notas), cob: x.ativos ? x.cob / x.ativos : null, ativos: x.ativos })),
       porIes: Object.fromEntries(Object.entries(ies).map(([k, x]) => [k, { n: x.n, nota: media_(x.notas), fb: x.n ? x.fb / x.n : null }])) };
   } catch (e) { console.error(e); return null; }
