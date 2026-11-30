@@ -453,7 +453,8 @@ function montarMetas(P, doMes, todasMon) {
       const meta = semMeta ? 0 : nSet != null || r.meta == null ? Math.max(0, qtd * n - red) : r.meta;
       const consM = new Set(minhas.map(m => norm(m.nome))).size, feitas = todasP.length ? minhas.length : r.feitas || 0;
       const daEquipe = tipo === 'sup' ? doMes.filter(m => mesmoNome(m.supervisor || '', r.nome) || (ant && ant.eq.some(c => norm(c.nome) === norm(m.nome)))) : [];
-      return { ...(ant || {}), tipo, chave: k, nome: ant ? ant.nome : r.nome, op: own && (mt.op || {})[k] ? mt.op[k] : r.op || (ant && ant.op) || '', opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
+      return { ...(ant || {}), tipo, chave: k, nome: tituloNome(r.nome), // o nome como está na aba META do mês
+        op: own && (mt.op || {})[k] ? mt.op[k] : r.op || (ant && ant.op) || '', opAuto: r.op || (ant && ant.opAuto) || '', eq: ant ? ant.eq : [], qtd, qtdBD: qtd, n, nPadrao: nSet == null, red, meta: ant && ant.ferias ? 0 : meta,
         feitas, fb: minhas.length ? minhas.reduce((a, m) => a + (m._fbN || 0), 0) : r.fb || 0, notaDada: media_(minhas.map(m => m.nota)), mediaEquipe: tipo === 'sup' ? media_(daEquipe.map(m => m.nota)) : undefined, equipe: daEquipe, minhas, consM, porCons: consM ? Math.round(minhas.length / consM) : null, planilha: true };
     };
     const fora = new Set(mt.fora || []);
