@@ -640,6 +640,8 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   <div class="q-topo"><span>${G.ic('clock', '')} Último lançamento: <b>${ultima ? dataBR(ultima) : '—'}</b>${impEm ? ` · base importada em ${new Date(impEm).toLocaleDateString('pt-BR')} ${new Date(impEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
     </div>
   ${M.filtrado ? `<p class="q-filtro-meta">${G.ic('search', '')} Metas e números do filtro${est.sup ? ` · equipe ${esc(tituloNome(est.sup))}` : ''}${est.q ? ` · “${esc(est.q)}”` : ''}${M.consFiltro !== null && M.consFiltro !== undefined ? ` · ${M.consFiltro} consultor(es) no BD` : ''} — meta = consultores do filtro × monitorias por consultor</p>` : ''}
+  ${ptot.sup || ptot.mon || ptot.geral ? (() => { const pS = metaSup ? feitasSup / metaSup : null, pM = metaMon ? feitasMon / metaMon : null, pG = metaGeral ? (M.filtrado ? feitasSup + feitasMon : filtro.length) / metaGeral : null; const c = (t, v, p, cor) => `<div class="q-dash-c" style="--c:${cor}"><small>${t}</small><b>${v ?? '—'}</b><span>${p === null ? '—' : fmt(p * 100, 2) + '%'}</span><em>${p === null ? '' : 'faltam ' + fmt(Math.max(0, 1 - p) * 100, 2) + '%'}</em></div>`;
+    return `<section class="q-dash-metas"><p class="dica">${G.ic('target', '')} Metas da aba META do dashboard de ${mesTxt(est.mes)}</p>${c('Meta super', ptot.sup, pS, '#1baf7a')}${c('Meta monitor', ptot.mon, pM, '#b06ad9')}${c('Meta geral', ptot.geral, pG, '#f5c542')}</section>`; })() : ''}
   <section class="q-placar">
     ${trilha('Geral', ptot.geral && !M.filtrado ? filtro.length : feitasSup + feitasMon, metaGeral, '#f5c542', ritmo)}
     ${trilha('Supervisores', feitasSup, metaSup, '#1baf7a', ritmo)}
