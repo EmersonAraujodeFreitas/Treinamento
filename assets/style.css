@@ -1894,3 +1894,11 @@ body.so-consultor .btn-recolher{display:none}
 @media (max-width:760px){.rx2-pgr{grid-template-columns:1fr}}
 .rx2-pt td{white-space:normal;vertical-align:top}.rx2-pt td:nth-child(3){min-width:150px}
 .rx2-pt .rx-ficha:hover span{text-decoration:none}.rx2-pt .rx-ficha:hover td:first-child b{text-decoration:underline}
+/* resumo sem espaços em branco: corpo do painel ocupa a altura; seções distribuídas; Pessoas em 4 colunas */
+.rx2-corpo{flex:1;display:flex;flex-direction:column;min-height:0}
+.rx2-sec{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+.rx2-sec>div>.rx-h3:first-child{margin-top:0}
+.rx2-pes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:6px}
+.rx2-full .rx2-mini4{margin-bottom:8px}
+@media (max-width:900px){.rx2-pes{grid-template-columns:1fr}}
+.rx2-dest{display:flex;flex-wrap:wrap}.rx2-dest>.rx2-d{flex:1 1 280px}

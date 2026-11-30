@@ -144,9 +144,9 @@ function montar() {
   /* pessoas */
   const pt = (v, r, s = '') => `<div><b>${v}</b><span>${r}</span>${s ? `<small>${s}</small>` : ''}</div>`;
   const pesHtml = `<div class="rx2-mini rx2-mini4">${pt(fmt(Q.ativos.length, 0), 'ativos')}${pt(Q.admitidos.length, 'admissões')}${pt(Q.desl.length, 'desligamentos')}${pt(Q.ativos.length ? fp(pct(Q.desl.length, Q.ativos.length + Q.desl.length)) : '—', 'turnover')}</div>
-    <div class="rx2-duas"><div><h3 class="rx-h3">Distribuição</h3><ul class="rx-lista">${Object.entries(Q.porOp).sort().map(([o, n]) => `<li><span>${esc(o)}</span><b>${n}</b></li>`).join('')}${Object.entries(Q.porIes).sort().map(([o, n]) => `<li><span>${esc(o)}</span><small>IES</small><b>${n}</b></li>`).join('')}<li><span>Supervisores</span><b>${Q.sups.length}</b></li><li><span>Monitores</span><b>${Q.mons.length}</b></li></ul></div>
-    <div><h3 class="rx-h3">Ocorrências do mês</h3><ul class="rx-lista"><li><span>Faltas</span><b>${OC.faltas}</b></li><li><span>Atestados</span><small>${OC.diasAtest} dia(s)</small><b>${OC.atest}</b></li><li><span>Atrasos</span><b>${OC.atrasos}</b></li><li><span>Advertências</span><b>${OC.advert}</b></li><li><span>Suspensões</span><b>${OC.susp}</b></li></ul>
-    ${Q.cob.length ? `<h3 class="rx-h3">Coberturas de equipe</h3><ul class="rx-lista rx-cob">${Q.cob.map(c_ => `<li><span>${esc(tit(c_.sup))}</span><small>${c_.substituido ? 'cobre ' + esc(tit(c_.substituido)) : esc(c_.sufixo || '')}${c_.motivo ? ' · ' + esc(c_.motivo) : ''}</small><b>${(c_.cons || []).length}</b></li>`).join('')}</ul>` : ''}</div></div>`;
+    <div class="rx2-pes"><div><h3 class="rx-h3">Distribuição</h3><ul class="rx-lista">${Object.entries(Q.porOp).sort().map(([o, n]) => `<li><span>${esc(o)}</span><b>${n}</b></li>`).join('')}${Object.entries(Q.porIes).sort().map(([o, n]) => `<li><span>${esc(o)}</span><small>IES</small><b>${n}</b></li>`).join('')}<li><span>Supervisores</span><b>${Q.sups.length}</b></li><li><span>Monitores</span><b>${Q.mons.length}</b></li></ul></div>
+    <div><h3 class="rx-h3">Ocorrências do mês</h3><ul class="rx-lista"><li><span>Faltas</span><b>${OC.faltas}</b></li><li><span>Atestados</span><small>${OC.diasAtest} dia(s)</small><b>${OC.atest}</b></li><li><span>Atrasos</span><b>${OC.atrasos}</b></li><li><span>Advertências</span><b>${OC.advert}</b></li><li><span>Suspensões</span><b>${OC.susp}</b></li></ul></div>
+    <div>${Q.cob.length ? `<h3 class="rx-h3">Coberturas de equipe</h3><ul class="rx-lista rx-cob">${Q.cob.map(c_ => `<li><span>${esc(tit(c_.sup))}</span><small>${c_.substituido ? 'cobre ' + esc(tit(c_.substituido)) : esc(c_.sufixo || '')}${c_.motivo ? ' · ' + esc(c_.motivo) : ''}</small><b>${(c_.cons || []).length}</b></li>`).join('')}</ul>` : `<h3 class="rx-h3">Coberturas de equipe</h3><p class="rx-vazio">Nenhuma equipe coberta por outro supervisor neste mês.</p>`}</div></div>`;
   // pendências: cada uma abre com o detalhe (quem, de qual equipe, o quê) e o atalho para resolver
   const nomeSup = t => tit(String(t || 'Sem supervisor').replace(/\s+-\s+.*$/, ''));
   const contar = (xs, f) => { const o = {}; xs.forEach(x => [].concat(f(x)).filter(Boolean).forEach(k => { o[k] = (o[k] || 0) + 1; })); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
@@ -168,7 +168,7 @@ function montar() {
   const pendHtml = pend.length ? `<div class="rx2-pend">${pend.map((p, i) => `<details class="rx2-pi n-${p.nivel}"${i === 0 ? ' open' : ''}><summary><span class="rx-niv">${p.nivel === 'media' ? 'média' : p.nivel}</span><div><b>${esc(p.titulo)}</b><small>${esc(descCurta(p))}</small></div><em>${p.itens.length}</em></summary>
       <div class="rx2-pc">${corpoPend(p)}${podeVer(p.aba) ? `<button type="button" class="btn btn-sec btn-mini rx2-ir" data-aba="${esc(p.aba)}">${G.ic('arrow-right')}Resolver em ${esc(ABA_TXT[p.aba] || p.aba)}</button>` : ''}</div></details>`).join('')}</div>` : '<p class="rx-vazio">Nenhuma pendência. Tudo em dia.</p>';
 
-  const painel = (ic, t, sub, corpo, cls = '') => `<section class="rx2-p ${cls}"><header><span class="icb">${G.ic(ic)}</span><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div></header>${corpo}</section>`;
+  const painel = (ic, t, sub, corpo, cls = '') => `<section class="rx2-p ${cls}"><header><span class="icb">${G.ic(ic)}</span><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div></header><div class="rx2-corpo">${corpo}</div></section>`;
   raiz.innerHTML = `
   <section class="rx2-hero">
     <div class="rx2-hero-top"><div><small>Resumo executivo · Inovação Casa</small><h1>${mesTxt(mes).replace(/^./, x => x.toUpperCase())}</h1><p>Quadro, desempenho, qualidade, feedbacks e pendências num só lugar</p></div>
@@ -180,12 +180,10 @@ function montar() {
   ${painel('trophy', 'Desempenho por operação', `Indicadores de ${mesTxt(mes)} · comparação com o mês anterior e meta`, `<div class="rx2-ops">${desHtml}</div>`, 'rx2-full')}
   <div class="rx2-grid">
     ${painel('headset', 'Metas e nota de qualidade', 'Atingimento da meta de monitorias (aba META) e nota por operação', qualHtml)}
-    ${painel('alert', 'Ofensores e feedback', 'PECs sinalizados, devolutivas e quem precisa de atenção', ofHtml || '<p class="rx-vazio">—</p>')}
+    ${painel('alert', 'Ofensores e feedback', 'PECs sinalizados, devolutivas e quem precisa de atenção', ofHtml ? `<div class="rx2-sec"><div>${ofHtml.trim().replace(/^<h3 class="rx-h3">/, '\u0000').replace(/<h3 class="rx-h3">/g, '</div><div><h3 class="rx-h3">').replace('\u0000', '<h3 class="rx-h3">')}</div></div>` : '<p class="rx-vazio">—</p>', 'rx2-espalha')}
   </div>
-  <div class="rx2-grid">
-    ${painel('users', 'Pessoas', `BD da operação${Q.periodo ? ' de ' + mesTxt(Q.periodo) : ''}`, pesHtml)}
-    ${painel('flag', 'Pendências em aberto', 'Situação de hoje · abra cada uma para ver quem, de qual equipe e o quê', pendHtml)}
-  </div>`;
+  ${painel('flag', 'Pendências em aberto', 'Situação de hoje · abra cada uma para ver quem, de qual equipe e o quê', pendHtml, 'rx2-full')}
+  ${painel('users', 'Pessoas', `BD da operação${Q.periodo ? ' de ' + mesTxt(Q.periodo) : ''}`, pesHtml, 'rx2-full')}`;
   G.icones(raiz);
   const el = id => document.getElementById(id);
   const ir = m => { if (m) { est.mes = m; render(); } };
