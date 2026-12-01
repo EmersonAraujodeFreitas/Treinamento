@@ -1035,7 +1035,7 @@ function render() {
   lista = ler(KEY, []) || [];
   const tudo = todas();
   const porMes = {}; tudo.forEach(m => { const k = (m.data || '').slice(0, 7); (porMes[k] = porMes[k] || []).push(m); });
-  const meses = [...new Set(Object.keys(porMes).concat(hoje().slice(0, 7)))].filter(Boolean).sort().reverse();
+  const meses = [...new Set(Object.keys(porMes).concat(hoje().slice(0, 7), auditoriasIA().map(x => x.mes)))].filter(Boolean).sort().reverse(); // meses só com auditoria da IA também aparecem
   if (!meses.includes(est.mes)) est.mes = meses[0];
   const doMes = porMes[est.mes] || [];
   const sups = [...new Set(doMes.map(m => m.supervisor).filter(supValido))].sort(cmpTxt);
@@ -1056,7 +1056,7 @@ function render() {
   const vis = filtro.slice(0, POR_PAG * est.pag);
   raiz.innerHTML = `
   <div class="cab-pagina"><div><h1>Monitorias de qualidade</h1><p class="sub">Dashboard da qualidade · monitorias do site e da planilha importada</p></div>
-    <div class="cab-acoes"><button type="button" class="btn btn-sec" id="monMetas" data-perm="importarDesempenho">${G.ic('target')}Metas de monitoria</button><button type="button" class="btn btn-sec" id="monImp" data-perm="monitorar">${G.ic('upload')}Importar monitorias</button><button type="button" class="btn btn-pri" id="monNova" data-perm="monitorar">${G.ic('plus')}Lançar monitoria</button><button type="button" class="btn btn-sec" id="monFb" data-perm="monitorar">${G.ic('clipboard')}Lançar feedback</button><button type="button" class="btn btn-sec" id="monHist">${G.ic('layers')}Histórico</button></div></div>
+    <div class="cab-acoes"><button type="button" class="btn btn-sec" id="monMetas" data-perm="importarDesempenho">${G.ic('target')}Metas de monitoria</button><button type="button" class="btn btn-sec btn-ia" id="monImpIA" data-perm="monitorar" title="Arquivo gerado pela IA de auditoria automática (colunas Agente, Score, PECs, Justificativa, Modelo IA)">${G.ic('sparkles')}Importar auditoria IA</button><input type="file" id="monImpIAArq" accept=".xlsx,.xlsm,.xls,.csv" hidden><button type="button" class="btn btn-sec" id="monImp" data-perm="monitorar">${G.ic('upload')}Importar monitorias</button><button type="button" class="btn btn-pri" id="monNova" data-perm="monitorar">${G.ic('plus')}Lançar monitoria</button><button type="button" class="btn btn-sec" id="monFb" data-perm="monitorar">${G.ic('clipboard')}Lançar feedback</button><button type="button" class="btn btn-sec" id="monHist">${G.ic('layers')}Histórico</button></div></div>
   <div id="monFormWrap"></div>
   <div class="des-filtros cartao">
     <label class="mini">Mês <select id="monMes">${meses.map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}${porMes[m] ? ` (${porMes[m].length})` : ''}</option>`).join('')}</select></label>
@@ -1091,6 +1091,18 @@ function render() {
   if (b('monFb')) b('monFb').onclick = () => formFeedback();
   if (b('monHist')) b('monHist').onclick = () => { const f = document.getElementById('hiFechar'); if (f) f.click(); else abrirHistorico(); };
   b('monImp').onclick = abrirImportMon;
+  // importação direta da base da IA: escolhe o arquivo e guarda à parte das monitorias humanas
+  if (b('monImpIA')) { b('monImpIA').onclick = () => { const i = b('monImpIAArq'); i.value = ''; i.click(); };
+    b('monImpIAArq').onchange = async e => {
+      const file = e.target.files && e.target.files[0]; if (!file) return;
+      toast('Lendo a auditoria da IA…');
+      try {
+        const abas = /\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), {});
+        const aba = abas.find(a => ehArquivoIA(a.linhas || []));
+        if (!aba) { toast('Esse arquivo não parece a base da IA (faltam as colunas Agente, Score e PECs).', 'erro'); return; }
+        abrirImportMon(); filaImp = []; filaRes = []; importarIA(aba, file.name);
+      } catch (er) { toast('Não consegui ler o arquivo: ' + er.message, 'erro'); }
+    }; }
   b('monMetas').onclick = () => abrirMetasMon(est._M);
   raiz.querySelectorAll('.mon-ir-mes').forEach(x => x.onclick = () => { est.mes = x.dataset.mes; est.pag = 1; render(); });
   if (b('monMais')) b('monMais').onclick = () => { est.pag++; render(); };

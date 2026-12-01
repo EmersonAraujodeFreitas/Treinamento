@@ -2081,3 +2081,5 @@ body.so-consultor .btn-recolher{display:none}
 .ia-lig{max-height:520px;overflow:auto;padding-right:4px}
 .ia-tab td:first-child{white-space:normal}
 .rx5-mini .ia-gap{font-size:20px;padding:2px 12px}
+.btn-ia{border-color:color-mix(in srgb,#6250d6 45%,var(--borda))!important;color:#6250d6!important}.btn-ia:hover{background:color-mix(in srgb,#6250d6 10%,var(--superficie))!important}
+.ia-g2 .tabela-wrap{overflow-x:hidden}.ia-g2 .ia-tab th,.ia-g2 .ia-tab td{padding:5px 7px}.ia-g2 .ia-tab{table-layout:auto;width:100%}
