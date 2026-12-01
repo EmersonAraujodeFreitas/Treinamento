@@ -312,6 +312,8 @@ async function rotaEstado(env, u) {
           const d = JSON.parse(r.dados);
           // pacote de monitorias importadas: entrega só as linhas da equipe (colunas 1 = nome, 2 = matrícula, 3 = supervisor, 6 = ID da ligação)
           if (ds === 'monitorias' && d.tipo === 'lote') { const dz = v => d.v === 2 && typeof v === 'number' ? (d.dic || [])[v] : v; d.linhas = (d.linhas || []).filter(l => esc.daEquipe({ nome: dz(l[1]), mat: dz(l[2]), supervisor: dz(l[3]) })); d.linhas.forEach(l => { const k = soDig(dz(l[6])); if (k) idsVistos.add(k); }); if (esc.consultor) { delete d.arquivo; } return d.linhas.length ? { dados: JSON.stringify(d) } : null; }
+          // auditoria automática da IA: só as ligações da equipe / da própria pessoa (3 = agente, 2 = matrícula, 4 = supervisor)
+          if (ds === 'monitorias' && d.tipo === 'loteia') { d.linhas = (d.linhas || []).filter(l => esc.daEquipe({ nome: l[3], mat: l[2], supervisor: l[4] })); return d.linhas.length ? { dados: JSON.stringify(d) } : null; }
           // feedbacks (importados e lançados): decididos depois, pelo ID das monitorias que a pessoa pode ver
           if (ds === 'monitorias' && (d.tipo === 'lotefb' || d.tipo === 'feedback')) { fbs.push(d); return null; }
           if (!esc.daEquipe(d)) return null;
@@ -459,7 +461,7 @@ async function rotaAdmin(env, u, req, partes) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-11-30-v15', banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-01-v16', banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {

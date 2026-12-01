@@ -853,6 +853,64 @@ window.MON_SERIE = (mesFim, nMeses = 6) => {
       porIes: Object.fromEntries(Object.entries(ies).map(([k, x]) => [k, { n: x.n, nota: media_(x.notas), fb: x.n ? x.fb / x.n : null }])) };
   } catch (e) { console.error(e); return null; }
 };
+/* ---------- auditoria automática (IA): base separada das monitorias humanas ----------
+   linhas: [ID, arquivo, matrícula, agente, supervisor, IES, frente, score, erro crítico, data, duração(s), PECs, justificativa, modelo] */
+const COLS_IA = { id: ['id'], arquivo: ['arquivo'], mat: ['matricula'], nome: ['agente', 'consultor', 'colaborador'], sup: ['supervisor'], ies: ['ies'], frente: ['frente', 'operacao'], score: ['score', 'nota'], critico: ['erro critico'], data: ['data da chamada', 'data'], dur: ['duracao (s)', 'duracao'], pecs: ['pecs'], just: ['justificativa'], modelo: ['modelo ia', 'modelo'] };
+const ehArquivoIA = linhas => { const i = cabDe(linhas), c = (linhas[i] || []).map(x => norm(String(x ?? '')).trim()); return c.includes('modelo ia') || (c.includes('score') && c.includes('pecs') && (c.includes('agente') || c.includes('justificativa'))); };
+function parseIA(linhas) {
+  const i0 = cabDe(linhas), cab = (linhas[i0] || []).map(x => norm(String(x ?? '')).trim()), col = {};
+  Object.entries(COLS_IA).forEach(([k, ns]) => { col[k] = ns.map(n => cab.indexOf(n)).find(x => x >= 0); });
+  const g = (l, k) => col[k] === undefined ? '' : l[col[k]];
+  return linhas.slice(i0 + 1).filter(l => l && (g(l, 'nome') || g(l, 'score') !== '')).map(l => {
+    const sc = parseFloat(String(g(l, 'score') ?? '').replace(',', '.'));
+    return [String(g(l, 'id') ?? '').trim(), String(g(l, 'arquivo') ?? '').trim(), String(g(l, 'mat') ?? '').replace(/\.0+$/, '').trim(), String(g(l, 'nome') ?? '').trim(), String(g(l, 'sup') ?? '').trim(), String(g(l, 'ies') ?? '').trim(), String(g(l, 'frente') ?? '').trim(),
+      isFinite(sc) ? sc : null, /^s/i.test(String(g(l, 'critico') ?? '').trim()) ? 1 : 0, dataISO(g(l, 'data')), +g(l, 'dur') || null, String(g(l, 'pecs') ?? '').trim(), String(g(l, 'just') ?? '').trim().slice(0, 900), String(g(l, 'modelo') ?? '').trim()];
+  }).filter(l => l[3] && l[9]);
+}
+const PEC_POR_NOME = n => PECS.find(p => norm(p.nome) === norm(n)) || null;
+// "1.3 PEC Qualidade; 4.5 PEC Negócio Crítico" → [{ pec, item }] (o número depois do ponto é a posição do item no PEC)
+const pecsDaIA = t => String(t || '').split(/[;\n]+/).map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^(\d+)\.(\d+)\s*(?:PEC\s*)?(.+)$/i); if (!m) return { pec: 'Outros', item: x }; const pc = PEC_POR_NOME(m[3].replace(/^PEC\s*/i, '').trim()); const it = pc && pc.itens[+m[2] - 1]; return { pec: pc ? pc.nome : m[3].trim(), item: it ? it[0] : `Item ${m[1]}.${m[2]}` }; });
+let cacheIA = { t: null, v: [] };
+function auditoriasIA() {
+  const t = textoKEY(); if (t === cacheIA.t) return cacheIA.v;
+  const visto = new Map();
+  (ler(KEY, []) || []).filter(r => r.tipo === 'loteia').sort((a, b) => String(a.importadoEm || '').localeCompare(String(b.importadoEm || ''))).forEach(r => (r.linhas || []).forEach(l => visto.set(l[0] || (l[1] + '|' + l[3] + '|' + l[9]), l)));
+  const opDe = f => /admiss|capta/i.test(f) ? 'Admissão' : /servi|perman/i.test(f) ? 'Serviços' : (f || '');
+  const v = [...visto.values()].map(l => ({ id: l[0], arquivo: l[1], mat: l[2], nome: l[3], sup: l[4], ies: /uva/i.test(l[5]) ? 'UVA' : /uj|jorge/i.test(l[5]) ? 'UJ' : l[5], op: opDe(l[6]), nota: l[7], critico: !!l[8], data: l[9], mes: String(l[9] || '').slice(0, 7), dur: l[10], pecs: pecsDaIA(l[11]), just: l[12], modelo: l[13] }));
+  cacheIA = { t, v }; return v;
+}
+// resumo da IA × monitoria humana no mês (filtro de supervisor/consultor opcional), usado na guia e no Resumo executivo
+window.IA_RESUMO = (mes, filtro) => {
+  try {
+    const ia = auditoriasIA(); if (!ia.length) return { meses: [], mes, ia: [] };
+    const meses = [...new Set(ia.map(x => x.mes))].filter(Boolean).sort().reverse();
+    let xs = ia.filter(x => x.mes === mes);
+    if (filtro && filtro.sup) xs = xs.filter(x => mesmoNome(baseSup(x.sup), baseSup(filtro.sup)) || norm(baseSup(x.sup)) === norm(baseSup(filtro.sup)));
+    if (filtro && filtro.alvo) xs = xs.filter(x => norm(x.nome) === norm(filtro.alvo.nome) || (filtro.alvo.mat && x.mat && String(x.mat) === String(filtro.alvo.mat)) || mesmoNome(x.nome, filtro.alvo.nome));
+    const hum = todas().filter(m => (m.data || '').slice(0, 7) === mes);
+    const P = perfilBase(todas());
+    const humDe = nome => hum.filter(m => norm(m.nome) === norm(nome) || mesmoNome(m.nome, nome));
+    const opIesM = m => { const o = norm(P.opDe(m) || ''); return { op: /admiss|capta/.test(o) ? 'Admissão' : /servi|perman/.test(o) ? 'Serviços' : '', ies: /uva/.test(o) ? 'UVA' : /\buj\b|unijorge|jorge/.test(o) ? 'UJ' : '' }; };
+    // por consultor
+    const porCons = {}; xs.forEach(x => { const k = norm(x.nome); const c = porCons[k] = porCons[k] || { nome: x.nome, sup: x.sup, op: x.op, ies: x.ies, notas: [], n: 0, crit: 0 }; c.n++; if (x.nota !== null) c.notas.push(x.nota); if (x.critico) c.crit++; });
+    const cons = Object.values(porCons).map(c => { const h = humDe(c.nome); return { ...c, nota: media_(c.notas), nh: h.length, notaH: media_(h.map(m => m.nota)) }; }).map(c => ({ ...c, gap: c.nota !== null && c.notaH !== null ? c.nota - c.notaH : null }));
+    // humanas dos mesmos consultores (comparação justa) e itens apontados
+    const humMesmos = cons.flatMap(c => humDe(c.nome));
+    const itensIA = {}; xs.forEach(x => new Set(x.pecs.map(p => p.pec + '|' + p.item)).forEach(k => { itensIA[k] = (itensIA[k] || 0) + 1; }));
+    const itensH = {}; humMesmos.forEach(m => { const f = Object.assign({}, m.campos || {}, m.crit || {}); new Set(Object.keys(f).filter(k => { const v = f[k]; return (v === 1 || v === 'Sim' || (typeof v === 'number' && v >= .5 && v <= 1)) && pecDoItem(k); }).map(k => pecDoItem(k) + '|' + k)).forEach(k => { itensH[k] = (itensH[k] || 0) + 1; }); });
+    const chI = k => norm(k.split('|')[1]).replace(/[^a-z0-9]/g, '').slice(0, 18);
+    const itens = Object.entries(itensIA).map(([k, n]) => { const hk = Object.keys(itensH).find(h => chI(h) === chI(k)); return { pec: k.split('|')[0], item: k.split('|')[1], ia: n / (xs.length || 1), hum: humMesmos.length && hk ? itensH[hk] / humMesmos.length : (humMesmos.length ? 0 : null) }; }).sort((a, b) => b.ia - a.ia);
+    const pecs = {}; xs.forEach(x => new Set(x.pecs.map(p => p.pec)).forEach(pc => { pecs[pc] = (pecs[pc] || 0) + 1; }));
+    // por supervisor e por segmento (operação × IES)
+    const agrupa = chave => { const o = {}; xs.forEach(x => { const k = chave(x); if (!k) return; const g = o[k] = o[k] || { k, xs: [] }; g.xs.push(x); }); return Object.values(o).map(g => { const nomes = new Set(g.xs.map(x => norm(x.nome))); const h = humMesmos.filter(m => nomes.has(norm(m.nome))); return { k: g.k, n: g.xs.length, cons: nomes.size, nota: media_(g.xs.map(x => x.nota)), notaH: media_(h.map(m => m.nota)), nh: h.length, baixo: g.xs.filter(x => x.nota !== null && x.nota < 70).length }; }); };
+    const sups = agrupa(x => x.sup ? tituloNome(baseSup(x.sup)) : '').sort((a, b) => (a.nota ?? 999) - (b.nota ?? 999));
+    const segs = agrupa(x => x.op && x.ies ? x.op + '|' + x.ies : '');
+    const notaIA = media_(xs.map(x => x.nota)), notaH = media_(humMesmos.map(m => m.nota));
+    const faixas = [[95, 101], [85, 95], [70, 85], [0, 70]].map(([a, b]) => xs.filter(x => x.nota !== null && x.nota >= a && x.nota < b).length);
+    const durs = xs.map(x => x.dur).filter(Boolean);
+    return { meses, mes, ia: xs, n: xs.length, cons: cons.sort((a, b) => (a.nota ?? 999) - (b.nota ?? 999)), notaIA, notaH, nh: humMesmos.length, gap: notaIA !== null && notaH !== null ? notaIA - notaH : null, baixo: xs.filter(x => x.nota !== null && x.nota < 70).length, critico: xs.filter(x => x.critico).length, dur: durs.length ? durs.reduce((a, b) => a + b, 0) / durs.length : null, itens, pecs: Object.entries(pecs).sort((a, b) => b[1] - a[1]), sups, segs, faixas, modelos: [...new Set(xs.map(x => x.modelo).filter(Boolean))], semNota: xs.filter(x => x.nota === null).length };
+  } catch (e) { console.error(e); return { meses: [], mes, ia: [] }; }
+};
 // meses com monitoria (leve: sem montar o painel)
 window.MON_MESES = () => [...new Set(todas().map(m => (m.data || '').slice(0, 7)).filter(Boolean))].sort().reverse();
 // resumo do mês (todas as equipes) para a aba Resumo executivo
@@ -1017,6 +1075,7 @@ function render() {
     const mesD = pd.ops.map(o => o.mes).filter(Boolean).sort().pop();
     return `<details class="cartao q-q4"><summary class="cab-card"><span class="icb">${G.ic('trophy')}</span><div><h2>Consultores com Q4 em 2 ou mais indicadores (${al.length})</h2><p>Relatório de desempenho de ${mesTxt(mesD)}${est.sup ? ' · equipe filtrada' : ''} · prioridade para monitoria e feedback · clique para abrir ou fechar</p></div></summary><div class="q-q4-corpo">${RX_DETALHE_Q4(al)}</div></details>`;
   })()}
+  ${secaoIA()}
   <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('clipboard')}</span><div><h2>Monitorias do mês</h2><p>${filtro.length.toLocaleString('pt-BR')} registro(s)${filtro.length > vis.length ? ` · mostrando ${vis.length}` : ''}</p></div></header>
     <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Data</th><th>Consultor</th><th>Supervisor</th><th>Canal</th><th>Atendimento</th><th class="dir">Nota</th><th>Avaliador</th><th></th></tr></thead><tbody>
     ${vis.map(m => `<tr><td>${dataBR(m.data)}</td><td><b>${esc(m.nome)}</b></td><td>${esc(m.supervisor)}</td><td>${esc(m.canal)}</td><td>${esc(m.atendimento || '—')}</td><td class="dir">${tagNota(m.nota)}${(m.criticas || []).length ? ' <span class="tag ruim" title="' + esc(m.criticas.join(', ')) + '">crítica</span>' : ''}</td><td>${esc(m.avaliador)}${m.origem === 'importada' ? ' <small class="tag neutro" title="' + esc(m.arquivo || '') + '">planilha</small>' : ''}</td>
@@ -1026,6 +1085,7 @@ function render() {
   G.icones(raiz);
   if (dash) dash.depois();
   raiz.querySelectorAll('.q-q4 .rx-ficha[data-nome]').forEach(x => x.onclick = () => A.abrirFicha && A.abrirFicha(x.dataset.nome));
+  raiz.querySelectorAll('.ia-ficha[data-nome]').forEach(x => x.onclick = () => A.abrirFicha && A.abrirFicha(x.dataset.nome));
   const b = id => document.getElementById(id);
   b('monNova').onclick = () => { est.editando = null; est.form = true; formulario(); };
   if (b('monFb')) b('monFb').onclick = () => formFeedback();
@@ -1418,6 +1478,8 @@ async function lerArquivoImp(file) {
   const prog = XLSXLeitor.barra(msg);
   const abas = (/\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), { progresso: prog, escolher: previas => { const boas = previas.filter(a => a.linhas.filter(Boolean).length > 1 && !/^bd\b|bd geral/.test(norm(a.nome)) && !/^feedbacks?$/.test(norm(a.nome).trim())).sort((a, b) => pont(b) - pont(a)); const metas = previas.filter(a => /meta/.test(norm(a.nome)) || /^feedbacks?$/.test(norm(a.nome).trim())).map(a => a.nome); return boas.length ? [...new Set([boas[0].nome, ...metas])] : previas.map(a => a.nome); } })).filter(a => a.linhas && a.linhas.filter(Boolean).length > 1);
   if (!abas.length) throw new Error('O arquivo não tem linhas.');
+  const abaIA = abas.find(a => ehArquivoIA(a.linhas || []));
+  if (abaIA) { importarIA(abaIA, file.name); return; }
   const secund = a => /^feedbacks?$|^meta$/.test(norm(a.nome).trim()) ? 1 : 0; // abas de apoio (Feedback, META) nunca são a base principal
   abas.sort((a, b) => secund(a) - secund(b) || pont(b) - pont(a) || (/^bd geral/.test(norm(a.nome)) ? 1 : 0) - (/^bd geral/.test(norm(b.nome)) ? 1 : 0));
   const mesArq = mesDoNomeArq(file.name, []);
@@ -1426,10 +1488,59 @@ async function lerArquivoImp(file) {
   const ehFonte = ['colaborador', 'nome', 'monitoria'].every(h => cab0.includes(h)) && cab0.some(h => h.startsWith('data lancamento'));
   mapear({ nome: file.name, abas, mes: filaMes || hoje().slice(0, 7), soMes: filaModo === 'mes', mesArq, auto: filaAuto && (!!mesArq || ehFonte), fila: filaTot > 1 ? `Arquivo ${filaTot - filaImp.length} de ${filaTot}` : '' }, 0);
 }
+/* ---------- seção da auditoria automática (IA) na guia Monitorias: separada das monitorias humanas ---------- */
+const durTxt = s_ => { if (!s_) return '—'; const m = Math.floor(s_ / 60), x = Math.round(s_ % 60); return `${m}:${String(x).padStart(2, '0')}`; };
+const corN = n => n === null || n === undefined ? '#8a96a8' : n >= 95 ? '#1b8a5a' : n >= 85 ? '#2a78d6' : n >= 70 ? '#b26b00' : '#c0362f';
+const fpN = (v, d = 1) => v === null || v === undefined || !isFinite(v) ? '—' : fmt(v, d) + '%';
+const gapTag = g => g === null || g === undefined || !isFinite(g) ? '<span class="dica">—</span>' : `<span class="ia-gap ${Math.abs(g) <= 5 ? 'ok' : g < 0 ? 'neg' : 'pos'}">${g > 0 ? '+' : ''}${fmt(g, 1)} p.p.</span>`;
+function secaoIA() {
+  const alvo = est.q && A.identificarConsultor ? A.identificarConsultor(est.q.trim()) : null;
+  const R = window.IA_RESUMO(est.mes, { sup: est.sup, alvo });
+  if (!R.meses.length) return '';
+  if (!R.n) return `<details class="cartao ia-sec"><summary class="cab-card"><span class="icb ia-ic">${G.ic('sparkles')}</span><div><h2>Auditoria automática (IA)</h2><p>Nenhuma ligação auditada pela IA em ${mesTxt(est.mes)}${est.sup || est.q ? ' com este filtro' : ''} · meses com auditoria: ${R.meses.map(mesTxt).join(', ')}</p></div></summary></details>`;
+  const t = R.n, fx = R.faixas, mxI = Math.max(...R.itens.map(i => Math.max(i.ia, i.hum || 0)), .01);
+  const kpi = (r, v, sub, cor) => `<div class="ia-k" style="--c:${cor}"><span>${r}</span><b>${v}</b><small>${sub}</small></div>`;
+  return `<details class="cartao ia-sec" open><summary class="cab-card"><span class="icb ia-ic">${G.ic('sparkles')}</span><div><h2>Auditoria automática (IA) · ${mesTxt(est.mes)}</h2><p>${t} ligação(ões) auditada(s) pela IA${R.modelos.length ? ' · modelo ' + esc(R.modelos.join(', ')) : ''} · comparada com as monitorias humanas dos mesmos consultores no mês · clique para fechar</p></div></summary>
+    <div class="ia-corpo">
+      <div class="ia-ks">${kpi('Ligações auditadas', fmt(t, 0), `${R.cons.length} consultor(es)`, '#6250d6')}${kpi('Nota média IA', fpN(R.notaIA), 'score da auditoria', corN(R.notaIA))}${kpi('Nota média humana', fpN(R.notaH), `${R.nh} monitoria(s) dos mesmos consultores`, corN(R.notaH))}${kpi('Diferença IA − humana', R.gap === null ? '—' : `${R.gap > 0 ? '+' : ''}${fmt(R.gap, 1)} p.p.`, R.gap === null ? 'sem monitoria humana para comparar' : Math.abs(R.gap) <= 5 ? 'IA e humana alinhadas' : R.gap < 0 ? 'IA mais rigorosa' : 'IA mais branda', R.gap === null ? '#8a96a8' : Math.abs(R.gap) <= 5 ? '#1b8a5a' : '#b26b00')}${kpi('Abaixo de 70', `${R.baixo}`, fpN(R.baixo / t * 100, 0) + ' das ligações', R.baixo ? '#c0362f' : '#1b8a5a')}${kpi('Erro crítico', `${R.critico}`, 'apontado pela IA', R.critico ? '#c0362f' : '#1b8a5a')}${kpi('Duração média', durTxt(R.dur), 'das ligações auditadas', '#2a78d6')}</div>
+      <div class="ia-faixas"><span>Faixas de nota da IA</span><div class="ia-fbar">${[['≥ 95', '#1b8a5a'], ['85–95', '#2a78d6'], ['70–85', '#e0a100'], ['< 70', '#c0362f']].map(([r, c], i) => fx[i] ? `<i style="flex:${fx[i]};background:${c}" title="${r}: ${fx[i]}">${r} · ${fx[i]}</i>` : '').join('')}</div></div>
+      <div class="ia-g2">
+        <div><h3 class="db-h3">Itens mais apontados · IA × humana</h3><p class="dica">% das ligações (IA) e das monitorias humanas dos mesmos consultores em que o item foi apontado</p>
+          <div class="ia-itens">${R.itens.slice(0, 10).map(i => `<div><span title="${esc(i.pec)}"><i style="background:${COR_PEC[i.pec] || '#8a96a8'}"></i>${esc(i.item)}</span><div class="ia-bb"><i class="a" style="width:${i.ia / mxI * 100}%"></i><i class="h" style="width:${(i.hum || 0) / mxI * 100}%"></i></div><b>${fpN(i.ia * 100, 0)}<small>${i.hum === null ? '—' : fpN(i.hum * 100, 0)}</small></b></div>`).join('')}</div>
+          <div class="ia-leg"><span><i class="a"></i>IA</span><span><i class="h"></i>Humana</span></div></div>
+        <div><h3 class="db-h3">Por supervisor</h3><div class="tabela-wrap"><table class="tabela ia-tab"><thead><tr><th>Equipe</th><th class="dir">Ligações IA</th><th class="dir">Nota IA</th><th class="dir">Nota humana</th><th class="dir">Diferença</th></tr></thead><tbody>
+          ${R.sups.map(g => `<tr><td><b>${esc(g.k)}</b><small>${g.cons} consultor(es)</small></td><td class="dir">${g.n}</td><td class="dir" style="color:${corN(g.nota)};font-weight:800">${fpN(g.nota)}</td><td class="dir">${fpN(g.notaH)}</td><td class="dir">${gapTag(g.nota !== null && g.notaH !== null ? g.nota - g.notaH : null)}</td></tr>`).join('')}</tbody></table></div>
+          <h3 class="db-h3">PECs apontados pela IA</h3><div class="ia-pecs">${R.pecs.map(([pc, n]) => `<span style="--c:${COR_PEC[pc] || '#8a96a8'}"><b>${n}</b> ${esc(pc)}<small>${fpN(n / t * 100, 0)}</small></span>`).join('')}</div></div>
+      </div>
+      <h3 class="db-h3">Comparativo por consultor</h3>
+      <div class="tabela-wrap ia-cons"><table class="tabela ia-tab"><thead><tr><th>Consultor</th><th>Supervisor</th><th class="dir">Ligações IA</th><th class="dir">Nota IA</th><th class="dir">Monitorias humanas</th><th class="dir">Nota humana</th><th class="dir">Diferença</th></tr></thead><tbody>
+        ${R.cons.map(c => `<tr class="ia-ficha" data-nome="${esc(c.nome)}"><td><b>${esc(tituloNome(c.nome))}</b>${c.crit ? ' <span class="tag ruim">erro crítico</span>' : ''}</td><td>${esc(tituloNome(baseSup(c.sup || '')))}</td><td class="dir">${c.n}</td><td class="dir" style="color:${corN(c.nota)};font-weight:800">${fpN(c.nota)}</td><td class="dir">${c.nh || '—'}</td><td class="dir">${fpN(c.notaH)}</td><td class="dir">${gapTag(c.gap)}</td></tr>`).join('')}</tbody></table></div>
+      <h3 class="db-h3">Ligações auditadas · menores notas primeiro (${t}) · clique para ver a justificativa da IA</h3>
+      <div class="ia-lig">${R.ia.slice().sort((a, b) => (a.nota ?? 999) - (b.nota ?? 999)).map(x => `<details class="ia-l"><summary><span class="ia-n" style="--c:${corN(x.nota)}">${x.nota === null ? '—' : fmt(x.nota, 1)}</span><div><b>${esc(tituloNome(x.nome))}</b><small>${dataBR(x.data)} · ${durTxt(x.dur)} · ${esc(tituloNome(baseSup(x.sup || '')))}${x.critico ? ' · <b class="ruim">erro crítico</b>' : ''}</small></div><span class="ia-tags">${x.pecs.slice(0, 4).map(p => `<i style="--c:${COR_PEC[p.pec] || '#8a96a8'}" title="${esc(p.pec)}">${esc(p.item)}</i>`).join('')}${x.pecs.length > 4 ? `<i class="mais">+${x.pecs.length - 4}</i>` : ''}</span></summary>
+        <div class="ia-just"><p><b>Justificativa da IA:</b> ${esc(x.just || '—')}</p><p class="dica">Arquivo ${esc(x.arquivo || '—')}${x.id ? ' · ID ' + esc(x.id) : ''}${x.modelo ? ' · ' + esc(x.modelo) : ''}</p></div></details>`).join('')}</div>
+    </div></details>`;
+}
+// arquivo da auditoria automática: guarda à parte (não mistura com as monitorias humanas); a mesma ligação (ID) importada de novo é atualizada
+function importarIA(aba, nomeArq) {
+  const novas = parseIA(aba.linhas || []), msg = document.getElementById('miMsg');
+  if (!novas.length) { if (msg) { msg.textContent = `${nomeArq}: não encontrei ligações auditadas (colunas Agente, Score e Data da chamada).`; msg.className = 'msg erro'; } if (filaImp.length) proximoDaFila(); return; }
+  lista = ler(KEY, []) || [];
+  const mapa = new Map(); lista.filter(r => r.tipo === 'loteia').forEach(r => (r.linhas || []).forEach(l => mapa.set(l[0] || (l[1] + '|' + l[3] + '|' + l[9]), l)));
+  novas.forEach(l => mapa.set(l[0] || (l[1] + '|' + l[3] + '|' + l[9]), l));
+  const todasIA = [...mapa.values()]; lista = lista.filter(r => r.tipo !== 'loteia');
+  let i = 0; while (i < todasIA.length) { let j = i, tam = 0; while (j < todasIA.length && tam < 150000) { tam += JSON.stringify(todasIA[j]).length; j++; } lista.push({ id: uid(), tipo: 'loteia', arquivo: nomeArq, importadoEm: new Date().toISOString(), linhas: todasIA.slice(i, j) }); i = j; }
+  salvar();
+  const meses = [...new Set(novas.map(l => String(l[9]).slice(0, 7)))].sort();
+  est.mes = meses[meses.length - 1] || est.mes;
+  filaRes.push({ arquivo: nomeArq, mesArq: '', meses, n: novas.length, nMes: `${novas.length} auditoria(s) da IA`, ia: true, sup: 0, mon: 0, mesMeta: '' });
+  toast(`${novas.length} auditoria(s) automática(s) importada(s)`);
+  if (window.NUVEM && NUVEM.ativo && NUVEM.ativo()) NUVEM.publicarAgora();
+  if (filaImp.length) { render(); proximoDaFila(); } else { render(); resumoImport(); }
+}
 function resumoImport() {
   const f = document.getElementById('monImpForm');
   f.innerHTML = `<header class="cab-card"><span class="icb">${G.ic('check')}</span><div><h2>Importação concluída</h2><p>${filaRes.length} arquivo(s) · cada um atualizou o mês do nome do arquivo</p></div></header>
-    <table class="tabela"><thead><tr><th>Arquivo</th><th>Mês do arquivo</th><th class="dir">Monitorias do mês</th><th>Outros meses preenchidos</th><th>Metas (aba META)</th></tr></thead><tbody>${filaRes.map(x => `<tr><td>${esc(x.arquivo)}</td><td><b>${x.mesArq ? mesTxt(x.mesArq) : '—'}</b></td><td class="dir">${x.nMes ?? x.n}</td><td>${x.meses.filter(k => k !== x.mesArq).map(mesTxt).join(', ') || '—'}</td><td>${x.mesMeta ? `${mesTxt(x.mesMeta)}: ${x.sup} supervisor(es), ${x.mon} monitor(es)` : '<span class="dica">sem aba META</span>'}</td></tr>`).join('')}</tbody></table>
+    <table class="tabela"><thead><tr><th>Arquivo</th><th>Mês do arquivo</th><th class="dir">Monitorias do mês</th><th>Outros meses preenchidos</th><th>Metas (aba META)</th></tr></thead><tbody>${filaRes.map(x => `<tr><td>${esc(x.arquivo)}</td><td><b>${x.mesArq ? mesTxt(x.mesArq) : '—'}</b></td><td class="dir">${x.nMes ?? x.n}</td><td>${x.meses.filter(k => k !== x.mesArq).map(mesTxt).join(', ') || '—'}</td><td>${x.ia ? '<span class="tag ia">Auditoria automática (IA) · guardada à parte</span>' : x.mesMeta ? `${mesTxt(x.mesMeta)}: ${x.sup} supervisor(es), ${x.mon} monitor(es)` : '<span class="dica">sem aba META</span>'}</td></tr>`).join('')}</tbody></table>
     <div class="dlg-rod"><small class="msg"></small><span><button class="btn btn-pri" value="ok">${G.ic('check')}OK</button></span></div>`;
   G.icones(f);
 }
@@ -1641,7 +1752,7 @@ function todas() {
   raw.sort((a, b) => String(b.importadoEm || '').localeCompare(String(a.importadoEm || '')));
   const visto = new Map(), idsFonte = new Set();
   raw.forEach(r => {
-    if (r.tipo === 'feedback' || r.tipo === 'lotefb') return;
+    if (r.tipo === 'feedback' || r.tipo === 'lotefb' || r.tipo === 'loteia') return; // feedbacks e auditoria da IA têm visão própria
     // lançada na plataforma: se a mesma ligação (ID Ligação) já veio na Fonte importada, vale a da Fonte (sem duplicar)
     if (r.tipo !== 'lote') { if (r && r.data && !(r.atendimento && idsFonte.has(idKey(r.atendimento)))) out.push(r); return; }
     const nc = (r.crit || []).length, nn = (r.num || []).length;

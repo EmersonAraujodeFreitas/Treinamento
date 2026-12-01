@@ -342,6 +342,25 @@ window.RX_DETALHE_Q4 = xs => {
       ${LIN.map(l => { const cab = l.g !== gAnt ? `<tr class="rx4-g"><td colspan="4">${l.g}</td></tr>` : ''; gAnt = l.g; return cab + `<tr><td class="rx4-t">${esc(l.t)}</td>${COLS_IES.map((_, j) => celSeg(l, j)).join('')}</tr>`; }).join('')}</tbody></table></div>`; };
   const segCap = tabOp('Admissão', 'Captação', 'cap'), segPer = tabOp('Serviços', 'Permanência', 'per');
 
+  /* ===== auditoria automática (IA) × monitoria humana: leitura macro e rápida ===== */
+  if (!('ia' in c)) c.ia = window.IA_RESUMO ? IA_RESUMO(mes) : null;
+  const IA = c.ia;
+  const segNome = k_ => { const [o_, i_] = k_.split('|'); return `${o_ === 'Admissão' ? 'Captação' : o_ === 'Serviços' ? 'Permanência' : o_} ${i_ === 'UJ' ? 'Unijorge' : i_}`; };
+  const gapH = g => g === null || g === undefined || !isFinite(g) ? '—' : `<span class="ia-gap ${Math.abs(g) <= 5 ? 'ok' : g < 0 ? 'neg' : 'pos'}">${g > 0 ? '+' : ''}${fmt(g, 1)} p.p.</span>`;
+  const iaHtml = !IA || !IA.meses || !IA.meses.length ? '' : !IA.n ? `<p class="rx-vazio">Nenhuma ligação auditada pela IA em ${mesTxt(mes)}. Meses com auditoria: ${IA.meses.map(mesTxt).join(', ')}.</p>` : `
+    <div class="rx2-mini rx5-mini">
+      <div><b>${fmt(IA.n, 0)}</b><span>ligações auditadas</span><small>${IA.cons.length} consultor(es)</small></div>
+      <div><b style="color:${corNota(IA.notaIA)}">${fp1(IA.notaIA)}</b><span>nota média IA</span></div>
+      <div><b style="color:${corNota(IA.notaH)}">${fp1(IA.notaH)}</b><span>nota humana</span><small>mesmos consultores</small></div>
+      <div><b>${gapH(IA.gap)}</b><span>${IA.gap === null ? 'diferença' : Math.abs(IA.gap) <= 5 ? 'alinhadas' : IA.gap < 0 ? 'IA mais rigorosa' : 'IA mais branda'}</span></div>
+      <div><b style="color:${IA.baixo ? '#c0362f' : '#1b8a5a'}">${fpc(IA.baixo / IA.n * 100)}</b><span>abaixo de 70</span><small>${IA.baixo} ligação(ões)</small></div>
+    </div>
+    <div class="rx5-g">
+      <div><h3 class="rx-h3">Por operação</h3><table class="tabela rx5-tab"><thead><tr><th></th><th class="dir">Ligações IA</th><th class="dir">Nota IA</th><th class="dir">Nota humana</th><th class="dir">Diferença</th></tr></thead><tbody>
+        ${IA.segs.map(g => `<tr><td><b>${esc(segNome(g.k))}</b></td><td class="dir">${g.n}</td><td class="dir" style="color:${corNota(g.nota)};font-weight:800">${fp1(g.nota)}</td><td class="dir">${fp1(g.notaH)}</td><td class="dir">${gapH(g.nota !== null && g.notaH !== null ? g.nota - g.notaH : null)}</td></tr>`).join('') || '<tr><td colspan="5" class="rx-vazio">—</td></tr>'}</tbody></table></div>
+      <div><h3 class="rx-h3">O que a IA mais aponta</h3><ul class="rx-lista">${IA.itens.slice(0, 4).map(i => `<li><span>${esc(i.item)}</span><small>humana ${i.hum === null ? '—' : fpc(i.hum * 100)}</small><b>${fpc(i.ia * 100)}</b></li>`).join('') || '<li><small>Sem itens apontados</small></li>'}</ul></div>
+    </div>`;
+
   const painel = (ic, t, sub, corpo, cls = '') => `<section class="rx2-p ${cls}"><header><span class="icb">${G.ic(ic)}</span><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div></header><div class="rx2-corpo">${corpo}</div></section>`;
   raiz.innerHTML = `
   <section class="rx2-hero">
@@ -357,6 +376,7 @@ window.RX_DETALHE_Q4 = xs => {
     ${painel('award', 'Permanência', `Serviços · ${mesTxt(mes)} · UVA × Unijorge · desempenho e monitorias`, segPer, 'rx4-p per')}
   </div>
   <p class="rx3-nota rx4-leg">Verde = instituição com o melhor resultado no indicador; vermelho = a outra. Seta: variação sobre o mês anterior. ABS e % no Q4: quanto menor, melhor.</p>
+  ${iaHtml ? painel('sparkles', 'Auditoria automática (IA) × monitoria humana', `${mesTxt(mes)} · nota da IA comparada com as monitorias dos mesmos consultores · detalhes na guia Monitorias`, iaHtml, 'rx2-full rx5') : ''}
   ${painel('target', 'Funil e conversão', 'Do volume de chamadas ao resultado, por operação', `<div class="rx3-funs">${funHtml}</div>`, 'rx2-full')}
   ${painel('layers', 'Mapa das equipes', `${mesTxt(mes)} · cada supervisor nos principais indicadores, do melhor índice para o pior`, mapaHtml, 'rx2-full')}
   <div class="rx2-grid">
