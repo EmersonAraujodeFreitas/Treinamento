@@ -1293,7 +1293,7 @@ function renderCompart() {
   const nv = window.NUVEM, ativo = nv && nv.ativo(), st = nv ? nv.status() : {};
   el.innerHTML = ativo
     ? `<span class="tag bom">${G.ic('check', '')}Compartilhado com todos</span><span>${st.estado === 'ok' ? 'sincronizado' : st.estado === 'erro' ? 'erro ao sincronizar: ' + esc(st.msg) : 'enviando…'} · criptografado · aparece para todos os usuários</span>`
-    : `<span class="tag alerta">${G.ic('alert', '')}Só neste navegador</span><span>O administrador precisa ativar o compartilhamento em Administrativo → Publicação.</span>${nv && nv.ehAdmin() ? `<button type="button" class="btn btn-pri btn-mini" id="atPublicar">${G.ic('upload', '')}Abrir Administrativo</button>` : ''}`;
+    : `<span class="tag alerta">${G.ic('alert', '')}Só neste navegador</span><span>O administrador precisa ativar o compartilhamento em Configuração › Administração → Publicação.</span>${nv && nv.ehAdmin() ? `<button type="button" class="btn btn-pri btn-mini" id="atPublicar">${G.ic('upload', '')}Abrir Administrativo</button>` : ''}`;
   const b = F('atPublicar'); if (b) b.onclick = () => NUVEM.abrirAdmin();
   el.innerHTML = aviso + el.innerHTML;
 }

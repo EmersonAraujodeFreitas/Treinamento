@@ -866,7 +866,7 @@ function render() {
       <button type="button" class="btn btn-sec" id="desMetas" data-perm="importarDesempenho"${est.fonte ? '' : ' hidden'}>${G.ic('target')}Metas</button>
       <button type="button" class="btn btn-pri" id="desImportar" data-perm="importarDesempenho">${G.ic('upload')}Importar relatório</button>
     </div></div>
-  ${!fontes.length ? `<div class="vazio"><b>Nenhum relatório importado ainda.</b><p>Clique em <b>Importar relatório</b> e escolha a planilha de indicadores (uma linha por consultor, com MATRÍCULA, ID, CONSULTOR, SUPERVISOR e os blocos de Chamadas, TMA, Pós-chamada, Carga horária, Ponto, C-SAT, Qualidade, Aceite, Matrícula, Pausa, HubSpot, Medicina, Aderência e Reingresso). O site reconhece as colunas sozinho; o mês vem do nome do arquivo.</p></div>` : `
+  ${!fontes.length ? `<div class="vazio"><b>Nenhum relatório importado ainda.</b><p>Em <b>Configuração</b>, clique em <b>Importar relatório</b> e escolha a planilha de indicadores (uma linha por consultor, com MATRÍCULA, ID, CONSULTOR, SUPERVISOR e os blocos de Chamadas, TMA, Pós-chamada, Carga horária, Ponto, C-SAT, Qualidade, Aceite, Matrícula, Pausa, HubSpot, Medicina, Aderência e Reingresso). O site reconhece as colunas sozinho; o mês vem do nome do arquivo.</p></div>` : `
   <div class="des-filtros cartao">
     ${fontes.length > 1 ? `<label class="mini">Relatório <select id="desFonte">${fontes.map(f => `<option${f === est.fonte ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select></label>` : ''}
     <label class="mini">Mês <select id="desMes">${meses.map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></label>
@@ -874,7 +874,7 @@ function render() {
     <label class="mini">Supervisor <select id="desSup"><option value="">Todos</option>${sups.map(s => `<option${s === est.sup ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
     <label class="mini mon-busca-l">Consultor <div class="auto mon-auto" id="desAuto">${G.ic('search', '')}<input id="desBusca" placeholder="Digite o nome, matrícula ou supervisor…" autocomplete="off" spellcheck="false" value="${esc(est.busca)}"><ul class="auto-lista" hidden></ul></div></label>
   </div>
-  ${(() => { if (!cons) return ''; const antigos = [...new Set(D.dados.filter(d => d.fonte === est.fonte && !d.op && opDaLinha(d) === est.opF).map(d => d.mes))].sort(); return antigos.length ? `<div class="aviso-fluxo db-aviso">${G.ic('alert', '')}<span><b>${antigos.length} mês(es) de ${esc(est.opF)} ainda com a importação antiga</b> (${antigos.map(mesTxt).join(', ')}): colunas e quartis podem aparecer errados. Clique em <b>Importar relatório</b>, escolha <b>${esc(est.opF)}</b> e envie esses arquivos de novo (pode selecionar todos de uma vez).</span></div>` : ''; })()}
+  ${(() => { if (!cons) return ''; const antigos = [...new Set(D.dados.filter(d => d.fonte === est.fonte && !d.op && opDaLinha(d) === est.opF).map(d => d.mes))].sort(); return antigos.length ? `<div class="aviso-fluxo db-aviso">${G.ic('alert', '')}<span><b>${antigos.length} mês(es) de ${esc(est.opF)} ainda com a importação antiga</b> (${antigos.map(mesTxt).join(', ')}): colunas e quartis podem aparecer errados. Em <b>Configuração</b>, clique em <b>Importar relatório</b>, escolha <b>${esc(est.opF)}</b> e envie esses arquivos de novo (pode selecionar todos de uma vez).</span></div>` : ''; })()}
   ${(() => { try { const pd = JSON.parse(localStorage.getItem('inovacao_pendentes_v2') || '{}'); return pd.valores && pd.valores.desempenho && window.NUVEM && NUVEM.ativo && NUVEM.ativo() ? `<p class="aviso-fluxo">${G.ic('alert', '')} Os relatórios importados ainda <b>não foram salvos no servidor</b> (estão só neste navegador). Aguarde o aviso <b>Sincronizado</b> no topo antes de fechar ou sair. Se não sincronizar, confira se o Worker publicado é o v13.</p>` : ''; } catch (e) { return ''; } })()}
   ${dash ? '' : `<div class="kpis pn-kpis">${kpis}</div>`}
   ${!dash && cons && est.opF ? `<div class="db-ops">${[['Admissão', 'Admissão'], ['Serviços', 'Serviços']].map(([k, t]) => `<button type="button" data-opf="${k}" class="${k === est.opF ? 'on' : ''}">${t}</button>`).join('')}</div><div class="vazio"><b>${est.mes ? `Sem relatório de ${esc(est.opF)} em ${mesTxt(est.mes)}` : `Nenhum relatório de ${esc(est.opF)} importado`}</b><p>Importe o relatório de ${esc(est.opF)} em <b>Importar relatório</b> e escolha a operação <b>${esc(est.opF)}</b>. Cada operação tem o seu painel; importar uma não apaga a outra.</p></div>` : ''}
@@ -1258,6 +1258,10 @@ window.DES_RESUMO = mesPed => {
     }).filter(Boolean);
     return { meses, mes, ops, fonte };
   } catch (e) { console.error(e); return { meses: [], ops: [] }; }
+};
+A.desConfig = {
+  importar: () => abrirImportacao(),
+  metas: () => { if (!est.fonte) render(); if (!est.fonte) { A.toast('Importe um relatório de desempenho antes de definir as metas.', 'erro'); return; } abrirMetas(); }
 };
 if (document.getElementById('aba-desempenho').classList.contains('ativo')) render();
 })();

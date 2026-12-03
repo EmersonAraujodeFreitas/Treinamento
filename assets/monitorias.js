@@ -1092,17 +1092,7 @@ function render() {
   if (b('monHist')) b('monHist').onclick = () => { const f = document.getElementById('hiFechar'); if (f) f.click(); else abrirHistorico(); };
   b('monImp').onclick = abrirImportMon;
   // importação direta da base da IA: escolhe o arquivo e guarda à parte das monitorias humanas
-  if (b('monImpIA')) { b('monImpIA').onclick = () => { const i = b('monImpIAArq'); i.value = ''; i.click(); };
-    b('monImpIAArq').onchange = async e => {
-      const file = e.target.files && e.target.files[0]; if (!file) return;
-      toast('Lendo a auditoria da IA…');
-      try {
-        const abas = /\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), {});
-        const aba = abas.find(a => ehArquivoIA(a.linhas || []));
-        if (!aba) { toast('Esse arquivo não parece a base da IA (faltam as colunas Agente, Score e PECs).', 'erro'); return; }
-        abrirImportMon(); filaImp = []; filaRes = []; importarIA(aba, file.name);
-      } catch (er) { toast('Não consegui ler o arquivo: ' + er.message, 'erro'); }
-    }; }
+  if (b('monImpIA')) { b('monImpIA').onclick = () => { const i = b('monImpIAArq'); i.value = ''; i.click(); }; b('monImpIAArq').onchange = e => importarArquivoIA(e.target.files && e.target.files[0]); }
   b('monMetas').onclick = () => abrirMetasMon(est._M);
   raiz.querySelectorAll('.mon-ir-mes').forEach(x => x.onclick = () => { est.mes = x.dataset.mes; est.pag = 1; render(); });
   if (b('monMais')) b('monMais').onclick = () => { est.pag++; render(); };
@@ -1561,6 +1551,17 @@ async function proximoDaFila() {
   try { await lerArquivoImp(file); } catch (e) { const msg = document.getElementById('miMsg'); if (msg) { msg.textContent = `Não consegui ler ${file.name}: ${e.message}`; msg.className = 'msg erro'; } }
   return true;
 }
+// importação direta da base da IA: escolhe o arquivo e guarda à parte das monitorias humanas
+async function importarArquivoIA(file) {
+  if (!file) return;
+  toast('Lendo a auditoria da IA…');
+  try {
+    const abas = /\.csv$|\.txt$/i.test(file.name) ? [{ nome: file.name, linhas: A.parseCSV(await file.text()) }] : await XLSXLeitor.lerPlanilha(await file.arrayBuffer(), {});
+    const aba = abas.find(a => ehArquivoIA(a.linhas || []));
+    if (!aba) { toast('Esse arquivo não parece a base da IA (faltam as colunas Agente, Score e PECs).', 'erro'); return; }
+    abrirImportMon(); filaImp = []; filaRes = []; importarIA(aba, file.name);
+  } catch (er) { toast('Não consegui ler o arquivo: ' + er.message, 'erro'); }
+}
 function abrirImportMon() {
   if (!dlgImp) { document.body.insertAdjacentHTML('beforeend', `<dialog class="dlg dlg-grande" id="dlgMonImp"><form method="dialog" class="dlg-in" id="monImpForm" novalidate></form></dialog>`); dlgImp = document.getElementById('dlgMonImp'); }
   const f = document.getElementById('monImpForm');
@@ -1826,5 +1827,6 @@ A.mediaMonitoria = (p, desdeISO) => { const xs = todas().filter(m => (!desdeISO 
 
 document.addEventListener('aba-aberta', e => { if (e.detail === 'monitorias') render(); });
 window.addEventListener('dados-atualizados', () => { if (document.getElementById('aba-monitorias').classList.contains('ativo') && !est.form) render(); });
+A.monConfig = { importar: () => abrirImportMon(), importarIA: importarArquivoIA, metas: () => { if (!est._M) render(); abrirMetasMon(est._M); } };
 if (document.getElementById('aba-monitorias').classList.contains('ativo')) render();
 })();

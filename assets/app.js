@@ -136,7 +136,7 @@ const ROT_ABA = {
   resumo: ['Resumo executivo', 'sparkles'], plano: ['Plano de ação', 'target'], painel: ['Minha área', 'home'], desempenho: ['Desempenho', 'trophy'], monitorias: ['Monitorias', 'headset'], buscar: ['Buscar consultor', 'search'],
   agenda: ['Planejamento', 'calendar'], cadastro: ['Cadastro de formação', 'clipboard'], 'analise-trein': ['Análise treinamento', 'exam'], 'analise-sup': ['Análise supervisão', 'headset'], dashboard: ['Dashboard da formação', 'chart'], base: ['Base da formação', 'database'], admissao: ['Checklist de admissão', 'check'],
   'at-cadastro': ['Registrar treinamento', 'plus'], 'at-registros': ['Registros', 'clipboard'], 'at-dashboard': ['Dashboard dos ativos', 'chart'], 'at-base': ['Base de dados (BD)', 'database'], 'at-gestao': ['Quadro de gestão', 'award'],
-  meu: ['Meu resultado', 'trophy'], meusdados: ['Meus dados', 'user'], ajustes: ['Pedidos de ajuste', 'edit']
+  meu: ['Meu resultado', 'trophy'], meusdados: ['Meus dados', 'user'], ajustes: ['Pedidos de ajuste', 'edit'], config: ['Configuração', 'settings']
 };
 const porId = id => document.getElementById(id);
 const ESPELHO = { painel: 'contPend', base: 'contBase', 'at-registros': 'atContBase' };
@@ -147,20 +147,23 @@ const SECOES = [
   { id: 'treinamento', nome: 'Treinamento', ic: 'users', sub: 'Formação inicial e reciclagem dos colaboradores ativos', abas: ['agenda', 'cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao'] },
   { id: 'qualidade', nome: 'Qualidade', ic: 'headset', sub: 'Monitorias, feedbacks e auditoria automática', abas: ['monitorias', 'desempenho'] },
   { id: 'supervisao', nome: 'Supervisão', ic: 'flag', sub: 'A sua equipe · pendências, análises, treinamentos, qualidade e ajustes', abas: ['painel', 'analise-sup', 'analise-trein', 'at-cadastro', 'at-registros', 'monitorias', 'desempenho', 'ajustes'] },
-  { id: 'consultor', nome: 'Consultor', ic: 'user', sub: 'O seu resultado e o seu cadastro', abas: ['meu', 'meusdados'] }
+  { id: 'consultor', nome: 'Consultor', ic: 'user', sub: 'O seu resultado e o seu cadastro', abas: ['meu', 'meusdados'] },
+  { id: 'config', nome: 'Configuração', ic: 'settings', sub: 'Importações, metas, backups e administração do site', abas: ['config'] }
 ];
 // quem vê cada seção (hierarquia): a gerência vê tudo abaixo dela; a coordenação vê coordenador, treinamento, qualidade e supervisão
 const SECOES_DO_PERFIL = {
-  'Administrador': ['buscar', 'gerente', 'coordenador', 'treinamento', 'qualidade', 'supervisao'],
-  'Gerência': ['buscar', 'gerente', 'coordenador', 'treinamento', 'qualidade', 'supervisao'],
-  'Coordenação': ['buscar', 'coordenador', 'treinamento', 'qualidade', 'supervisao'],
+  'Administrador': ['buscar', 'gerente', 'coordenador', 'treinamento', 'qualidade', 'supervisao', 'config'],
+  'Gerência': ['buscar', 'gerente', 'coordenador', 'treinamento', 'qualidade', 'supervisao', 'config'],
+  'Coordenação': ['buscar', 'coordenador', 'treinamento', 'qualidade', 'supervisao', 'config'],
   'Consulta': ['buscar', 'coordenador'],
-  'Treinamento': ['buscar', 'treinamento'], 'Qualidade': ['buscar', 'qualidade'], 'Supervisão': ['buscar', 'supervisao'], 'Consultor': ['consultor']
+  'Treinamento': ['buscar', 'treinamento', 'config'], 'Qualidade': ['buscar', 'qualidade', 'config'], 'Supervisão': ['buscar', 'supervisao', 'config'], 'Consultor': ['consultor']
 };
-const podeAba = a => !window.NUVEM || !NUVEM.ativo || !NUVEM.ativo() || !NUVEM.pode || NUVEM.pode(a);
+// Configuração: aparece para quem tem ao menos uma importação, meta, backup ou é administrador
+const BOTOES_CONFIG = ['importarBD', 'importarDesempenho', 'monitorar', 'backup', 'apagar', 'exemplo'];
+const podeAba = a => !window.NUVEM || !NUVEM.ativo || !NUVEM.ativo() || !NUVEM.pode || (a === 'config' ? (NUVEM.ehAdmin() || BOTOES_CONFIG.some(b => NUVEM.pode(b))) : NUVEM.pode(a));
 function secoesVisiveis() {
   const u = window.NUVEM && NUVEM.ativo && NUVEM.ativo() && NUVEM.usuario ? NUVEM.usuario() : null;
-  const ids = u ? (SECOES_DO_PERFIL[u.perfil] || ['buscar']) : SECOES.filter(x => x.id !== 'consultor').map(x => x.id);
+  const ids = u ? (SECOES_DO_PERFIL[u.perfil] || ['buscar', 'config']) : SECOES.filter(x => x.id !== 'consultor').map(x => x.id);
   return SECOES.filter(x => ids.includes(x.id)).map(x => ({ ...x, abas: x.abas.filter(podeAba) })).filter(x => x.abas.length);
 }
 const ULTIMA = {};
@@ -208,7 +211,7 @@ function abrirAba(nome, secao) {
   $$('#menuSecoes .sec').forEach(b => b.classList.toggle('ativa', b.dataset.secao === secaoAtual));
   $$('.aba').forEach(b => b.classList.toggle('ativa', b.dataset.aba === nome));
   $$('.painel').forEach(p => p.classList.toggle('ativo', p.id === 'aba-' + nome));
-  porId('marcaSub').textContent = sec ? `${sec.nome} · ${(ROT_ABA[nome] || [nome])[0]}` : 'Painel de Controle';
+  porId('marcaSub').textContent = sec ? (sec.abas.length > 1 ? `${sec.nome} · ${(ROT_ABA[nome] || [nome])[0]}` : sec.nome) : 'Painel de Controle';
   document.body.dataset.secao = secaoAtual;
   montarTopo();
   if (nome === 'dashboard') renderDashboard();

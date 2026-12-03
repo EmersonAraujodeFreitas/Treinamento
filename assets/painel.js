@@ -275,7 +275,7 @@ const ATALHOS = [
   { t: 'Buscar consultor', d: 'Perfil e ocorrências', ic: 'search', aba: 'buscar', perfis: ['Gerência'] },
   { t: 'Dashboard formação', d: 'Indicadores das turmas', ic: 'chart', aba: 'dashboard', perfis: ['Gerência', 'Consulta'] },
   { t: 'Dashboard ativos', d: 'Reciclagens e alinhamentos', ic: 'chart', aba: 'at-dashboard', perfis: ['Gerência', 'Consulta', 'Supervisão'] },
-  { t: 'Importar BD', d: 'Atualizar o quadro do mês', ic: 'database', aba: 'at-base', perfis: ['Administrador'] }
+  { t: 'Importar BD', d: 'Atualizar o quadro do mês', ic: 'database', aba: 'config', perfis: ['Administrador'] }
 ];
 function contador(n) { const c = document.getElementById('contPend'); if (c) { c.textContent = n; c.hidden = !n; c.title = n + ' pendência(s) urgentes ou de atenção'; } }
 window.PAINEL_RESUMO = () => { try { const d = dados(); return { pend: pendencias(d), ativos: d.ativosBD, quadro: d.quadro, oc: d.oc || [], regs: d.regs || [] }; } catch (e) { console.error(e); return null; } };

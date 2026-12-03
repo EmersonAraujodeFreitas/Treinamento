@@ -293,7 +293,7 @@ function aplicarPermissoes() {
   if (window.APP && window.APP.montarMenu) window.APP.montarMenu();
   const aberta = document.querySelector('.painel.ativo');
   const nome = aberta ? aberta.id.replace(/^aba-/, '') : '';
-  if (window.APP && (!nome || !p.abas.includes(nome)) && p.abas.length) window.APP.abrirAba(p.abas[0]);
+  if (window.APP && (!nome || (!p.abas.includes(nome) && nome !== 'config')) && p.abas.length) window.APP.abrirAba(p.abas[0]);
   if (!p.abas.length && window.APP) document.querySelector('main').innerHTML = '<div class="vazio"><b>Seu perfil ainda não tem nenhuma guia liberada.</b><p>Fale com o administrador do site.</p></div>';
 }
 
@@ -367,7 +367,7 @@ function encerrar(msg) {
 }
 
 /* ---------------- carregar o site ---------------- */
-const SCRIPTS = ['assets/graficos.js', 'assets/app.js', 'assets/xlsx-leitor.js', 'assets/ativos.js', 'assets/analises.js', 'assets/buscar.js', 'assets/painel.js', 'assets/dash.js', 'assets/desempenho.js', 'assets/monitorias.js', 'assets/resumo.js', 'assets/meu.js', 'assets/ajustes.js', 'assets/plano.js', 'assets/agenda.js', 'assets/relatorio.js'];
+const SCRIPTS = ['assets/graficos.js', 'assets/app.js', 'assets/xlsx-leitor.js', 'assets/ativos.js', 'assets/analises.js', 'assets/buscar.js', 'assets/painel.js', 'assets/dash.js', 'assets/desempenho.js', 'assets/monitorias.js', 'assets/resumo.js', 'assets/meu.js', 'assets/ajustes.js', 'assets/plano.js', 'assets/configuracao.js', 'assets/agenda.js', 'assets/relatorio.js'];
 function carregarApp() {
   return new Promise(res => {
     let i = 0;
@@ -517,9 +517,9 @@ function ligarTrocaSenha() {
 /* =========================================================
    PAINEL ADMINISTRATIVO
    ========================================================= */
-function abrirAdmin() {
+function abrirAdmin(aba) {
   if (!ehAdmin()) return;
-  renderAdmin(modoLocal() ? 'servidor' : 'usuarios');
+  renderAdmin(modoLocal() ? 'servidor' : (typeof aba === 'string' && aba) || 'usuarios');
   document.getElementById('dlgAdmin').showModal();
 }
 async function renderAdmin(aba) {

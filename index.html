@@ -10,9 +10,9 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="apple-touch-icon" href="assets/favicon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
-<script src="assets/tema.js?v=20261203-0110"></script>
-<link rel="stylesheet" href="assets/style.css?v=20261203-0110">
-<script src="assets/dados-bahia.js?v=20261203-0110"></script>
+<script src="assets/tema.js?v=20261203-0130"></script>
+<link rel="stylesheet" href="assets/style.css?v=20261203-0130">
+<script src="assets/dados-bahia.js?v=20261203-0130"></script>
 </head>
 <body class="bloqueado carregando">
 
@@ -211,6 +211,47 @@
   <section id="aba-meu" class="painel"><div id="meuRaiz"></div></section>
   <section id="aba-meusdados" class="painel"><div id="meusDadosRaiz"></div></section>
   <section id="aba-ajustes" class="painel"><div id="ajustesRaiz"></div></section>
+  <section id="aba-config" class="painel">
+  <div class="cab-pagina"><div><h1>Configuração</h1><p class="sub">Todas as importações, metas, backups e a administração do site num só lugar. Você vê só o que o seu perfil pode fazer.</p></div></div>
+  <div class="cfg-grade">
+    <article class="cartao cfg-card"><header class="cab-card"><span class="icb"><i data-ic="database"></i></span><div><h2>Base da operação (BD)</h2><p>BD geral de consultores e quadro de gestão · ao importar, o BD vale para toda a equipe</p></div></header>
+      <div class="cfg-bts">
+        <label class="btn btn-pri" data-perm="importarBD"><i data-ic="upload"></i>Importar BD(s) da operação<input type="file" id="atImpBD" accept=".xlsx,.xlsm" multiple hidden></label>
+      </div></article>
+    <article class="cartao cfg-card"><header class="cab-card"><span class="icb"><i data-ic="trophy"></i></span><div><h2>Desempenho</h2><p>Relatório consolidado de indicadores (Olos, HubSpot e ponto) e metas mensais</p></div></header>
+      <div class="cfg-bts">
+        <button type="button" class="btn btn-pri" data-cfg="des-importar" data-perm="importarDesempenho"><i data-ic="upload"></i>Importar relatório</button>
+        <button type="button" class="btn btn-sec" data-cfg="des-metas" data-perm="importarDesempenho"><i data-ic="target"></i>Metas de desempenho</button>
+      </div></article>
+    <article class="cartao cfg-card"><header class="cab-card"><span class="icb"><i data-ic="headset"></i></span><div><h2>Qualidade · monitorias</h2><p>Planilha da qualidade, base da auditoria automática da IA e metas de monitoria</p></div></header>
+      <div class="cfg-bts">
+        <button type="button" class="btn btn-pri" data-cfg="mon-importar" data-perm="monitorar"><i data-ic="upload"></i>Importar monitorias</button>
+        <button type="button" class="btn btn-sec btn-ia" data-cfg="mon-ia" data-perm="monitorar"><i data-ic="sparkles"></i>Importar auditoria IA</button><input type="file" id="cfgIAArq" accept=".xlsx,.xlsm,.xls,.csv" hidden>
+        <button type="button" class="btn btn-sec" data-cfg="mon-metas" data-perm="importarDesempenho"><i data-ic="target"></i>Metas de monitoria</button>
+      </div></article>
+    <article class="cartao cfg-card"><header class="cab-card"><span class="icb"><i data-ic="users"></i></span><div><h2>Formação inicial</h2><p>Backup e importação dos cadastros das turmas</p></div></header>
+      <div class="cfg-bts">
+        <button class="btn btn-sec" id="expJson" data-perm="backup" type="button"><i data-ic="database"></i>Baixar backup</button>
+        <label class="btn btn-sec" data-perm="backup"><i data-ic="upload"></i>Importar backup / CSV<input type="file" id="impArquivo" accept=".json,.csv" hidden></label>
+        <button class="btn btn-sec" id="btnExemplo" data-perm="exemplo" type="button">Dados de exemplo</button>
+        <button class="btn btn-perigo" id="btnApagarTudo" data-perm="apagar" type="button">Apagar tudo</button>
+      </div></article>
+    <article class="cartao cfg-card"><header class="cab-card"><span class="icb"><i data-ic="clipboard"></i></span><div><h2>Treinamentos dos colaboradores ativos</h2><p>Backup e importação dos registros de reciclagem</p></div></header>
+      <div class="cfg-bts">
+        <button class="btn btn-sec" id="atExpJson" data-perm="backup" type="button"><i data-ic="database"></i>Baixar backup</button>
+        <label class="btn btn-sec" data-perm="backup"><i data-ic="upload"></i>Importar backup / CSV<input type="file" id="atImpArquivo" accept=".json,.csv" hidden></label>
+        <button class="btn btn-sec" id="atBtnExemplo" data-perm="exemplo" type="button">Dados de exemplo</button>
+        <button class="btn btn-perigo" id="atBtnApagarTudo" data-perm="apagar" type="button">Apagar tudo</button>
+      </div></article>
+    <article class="cartao cfg-card cfg-admin"><header class="cab-card"><span class="icb"><i data-ic="award"></i></span><div><h2>Administração</h2><p>Usuários e senhas, permissões por perfil, servidor e registro de acessos</p></div></header>
+      <div class="cfg-bts">
+        <button type="button" class="btn btn-pri" data-adm="usuarios"><i data-ic="users"></i>Usuários e acessos</button>
+        <button type="button" class="btn btn-sec" data-adm="permissoes"><i data-ic="flag"></i>Permissões por perfil</button>
+        <button type="button" class="btn btn-sec" data-adm="servidor"><i data-ic="database"></i>Servidor e publicação</button>
+        <button type="button" class="btn btn-sec" data-adm="log"><i data-ic="clock"></i>Registro de acessos</button>
+      </div></article>
+  </div>
+  </section>
   <section id="aba-plano" class="painel"><div id="planoRaiz"></div></section>
 <section id="aba-agenda" class="painel"><div id="agRaiz"></div></section>
 <section id="aba-admissao" class="painel"><div id="admRaiz"></div></section>
@@ -357,10 +398,6 @@
     </div>
     <div class="cab-acoes wrap">
       <button class="btn btn-sec" id="expCsv" data-perm="exportar" type="button"><i data-ic="download"></i>Exportar planilha (CSV)</button>
-      <button class="btn btn-sec" id="expJson" data-perm="backup" type="button"><i data-ic="database"></i>Baixar backup</button>
-      <label class="btn btn-sec" data-perm="backup"><i data-ic="upload"></i>Importar backup / CSV<input type="file" id="impArquivo" accept=".json,.csv" hidden></label>
-      <button class="btn btn-sec" id="btnExemplo" data-perm="exemplo" type="button">Dados de exemplo</button>
-      <button class="btn btn-perigo" id="btnApagarTudo" data-perm="apagar" type="button">Apagar tudo</button>
     </div>
   </div>
   <div class="barra-busca"><input type="search" id="buscaBase" placeholder="Buscar por nome, e-mail, turma, cidade ou bairro"></div>
@@ -607,10 +644,6 @@
     </div>
     <div class="cab-acoes wrap">
       <button class="btn btn-sec" id="atExpCsv" data-perm="exportar" type="button"><i data-ic="download"></i>Exportar planilha (CSV)</button>
-      <button class="btn btn-sec" id="atExpJson" data-perm="backup" type="button"><i data-ic="database"></i>Baixar backup</button>
-      <label class="btn btn-sec" data-perm="backup"><i data-ic="upload"></i>Importar backup / CSV<input type="file" id="atImpArquivo" accept=".json,.csv" hidden></label>
-      <button class="btn btn-sec" id="atBtnExemplo" data-perm="exemplo" type="button">Dados de exemplo</button>
-      <button class="btn btn-perigo" id="atBtnApagarTudo" data-perm="apagar" type="button">Apagar tudo</button>
     </div>
   </div>
   <div class="barra-busca"><input type="search" id="atBuscaBase" placeholder="Buscar por colaborador, tema, supervisor ou instrutor"></div>
@@ -622,9 +655,6 @@
     <div>
       <h1>Base de dados · quadro da operação</h1>
       <p class="sub">Consultores da operação importados do BD GERAL. Ao importar, o BD é compartilhado com toda a equipe.</p>
-    </div>
-    <div class="cab-acoes wrap">
-      <label class="btn btn-pri" data-perm="importarBD"><i data-ic="upload"></i>Importar BD(s) da operação<input type="file" id="atImpBD" accept=".xlsx,.xlsm" multiple hidden></label>
     </div>
   </div>
   <article class="cartao quadro" id="atQuadroCard">
@@ -700,8 +730,8 @@
 <div id="toast" class="toast" role="status" hidden></div>
 <div id="tip" class="tip" hidden></div>
 
-<script src="assets/armazem.js?v=20261203-0110"></script>
-<script src="assets/config.js?v=20261203-0110"></script>
-<script src="assets/nuvem.js?v=20261203-0110"></script>
+<script src="assets/armazem.js?v=20261203-0130"></script>
+<script src="assets/config.js?v=20261203-0130"></script>
+<script src="assets/nuvem.js?v=20261203-0130"></script>
 </body>
 </html>

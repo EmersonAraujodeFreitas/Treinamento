@@ -2134,3 +2134,15 @@ body[data-perfil="treinamento"] .analise[data-tipo="supervisao"] .an-form,body[d
 body[data-perfil="treinamento"] .analise[data-tipo="supervisao"]::before,body[data-perfil="supervisao"] .analise[data-tipo="treinamento"]::before{display:block;margin-bottom:12px;padding:10px 14px;border-radius:10px;background:var(--marca-clara);color:var(--marca-escura);font-size:13px;font-weight:600}
 body[data-perfil="treinamento"] .analise[data-tipo="supervisao"]::before{content:"Somente consulta: as avaliações feitas pela supervisão não aparecem para o Treinamento."}
 body[data-perfil="supervisao"] .analise[data-tipo="treinamento"]::before{content:"Somente consulta: as avaliações feitas pelo treinamento não aparecem para a Supervisão."}
+
+/* ---------- Configuração ---------- */
+.cfg-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;align-items:start}
+.cfg-card{margin:0}
+.cfg-card[hidden]{display:none}
+.cfg-bts{display:flex;flex-wrap:wrap;gap:8px;padding:4px 18px 18px}
+.cfg-bts .btn{flex:0 0 auto}
+.menu-secoes .sec[data-secao="config"]{margin-top:10px;position:relative}
+.menu-secoes .sec[data-secao="config"]::before{content:"";position:absolute;left:8px;right:8px;top:-6px;border-top:1px solid var(--borda)}
+/* importações e metas ficam só na Configuração */
+#desImportar,#desMetas,#monImp,#monImpIA,#monMetas,#btnAdmin{display:none!important}
+@media (max-width:600px){.cfg-grade{grid-template-columns:1fr}}
