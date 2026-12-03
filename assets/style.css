@@ -2083,3 +2083,54 @@ body.so-consultor .btn-recolher{display:none}
 .rx5-mini .ia-gap{font-size:20px;padding:2px 12px}
 .btn-ia{border-color:color-mix(in srgb,#6250d6 45%,var(--borda))!important;color:#6250d6!important}.btn-ia:hover{background:color-mix(in srgb,#6250d6 10%,var(--superficie))!important}
 .ia-g2 .tabela-wrap{overflow-x:hidden}.ia-g2 .ia-tab th,.ia-g2 .ia-tab td{padding:5px 7px}.ia-g2 .ia-tab{table-layout:auto;width:100%}
+
+/* ---------- menu por perfil (lateral) e funções da seção (topo) ---------- */
+.menu-secoes{display:flex;flex-direction:column;gap:3px}
+.menu-secoes .sec{display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;border:0;border-radius:10px;background:none;color:var(--lat-tinta);font-weight:700;font-size:14.5px;cursor:pointer;text-align:left;position:relative;white-space:nowrap}
+.menu-secoes .sec .ic{width:20px;height:20px;flex:0 0 auto;opacity:.85}
+.menu-secoes .sec span:not(.contador){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.menu-secoes .sec:hover{background:var(--sup-3);color:var(--tinta)}
+.menu-secoes .sec.ativa{background:var(--lat-ativo);color:var(--lat-ativo-tinta)}
+.menu-secoes .sec.ativa::before{content:'';position:absolute;left:-10px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:var(--marca-acento)}
+.menu-secoes .sec.ativa .ic{opacity:1}
+.menu-secoes .sec[data-secao="buscar"]{margin-bottom:8px;border:1px solid var(--borda)}
+html.menu-recolhido .menu-secoes .sec span:not(.contador){display:none}
+html.menu-recolhido .menu-secoes .sec{justify-content:center;padding:11px 0}
+.topo-abas{position:sticky;top:var(--topo-h);z-index:30;margin:-6px 0 16px;background:var(--fundo);padding:6px 0 8px}
+.topo-abas-in{display:flex;gap:6px;flex-wrap:wrap;padding:5px;background:var(--superficie);border:1px solid var(--borda);border-radius:12px;box-shadow:var(--sombra);scrollbar-width:thin}
+.topo-abas .ta{display:inline-flex;align-items:center;gap:7px;border:0;background:none;color:var(--tinta-2);padding:8px 13px;border-radius:9px;cursor:pointer;font-weight:600;font-size:13.5px;white-space:nowrap}
+.topo-abas .ta .ic{width:16px;height:16px;opacity:.8}
+.topo-abas .ta:hover{background:var(--sup-3);color:var(--tinta)}
+.topo-abas .ta.ativa{background:var(--marca-escura);color:#fff}
+.topo-abas .ta.ativa .ic{opacity:1}
+.topo-abas .ta .contador{margin-left:2px}
+[data-tema="escuro"] .topo-abas .ta.ativa{background:var(--marca);color:#fff}
+@media print{.topo-abas{display:none!important}}
+
+/* ---------- meus dados / pedidos de ajuste ---------- */
+.aj-g{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;margin-bottom:16px}.aj-g>.cartao{margin:0}
+.aj-dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin:0}
+.aj-dl div{border-bottom:1px dashed var(--borda);padding:6px 0}.aj-dl dt{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;color:var(--tinta-3)}.aj-dl dd{margin:2px 0 0;font-weight:600}
+.aj-dl .aj-ok dd{color:#1b8a5a}.aj-dl dd small{font-size:11px;background:#e3f4ea;color:#1b8a5a;border-radius:6px;padding:1px 6px;margin-left:4px}
+.aj-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.aj-form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--tinta-2)}.aj-form .larga{grid-column:1/-1}
+.aj-acoes{grid-column:1/-1;display:flex;align-items:center;gap:12px}
+.aj-tab td small{display:block;font-size:11.5px;color:var(--tinta-3)}
+.aj-dec{display:flex;gap:6px;justify-content:flex-end;align-items:center}.aj-dec input{width:180px}
+@media (max-width:900px){.aj-g,.aj-form,.aj-dl{grid-template-columns:1fr}}
+/* ---------- plano de ação ---------- */
+.pl-ks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.pl-ks div{background:var(--superficie);border:1px solid var(--borda);border-top:3px solid var(--c);border-radius:12px;padding:12px 14px;box-shadow:var(--sombra)}.pl-ks b{display:block;font-size:26px;color:var(--c)}.pl-ks span{font-size:12.5px;color:var(--tinta-3);font-weight:600}
+.pl-sug{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
+.pl-s{border:1px solid var(--borda);border-left:4px solid #e0a100;border-radius:12px;padding:12px 14px;background:var(--sup-2);display:flex;flex-direction:column;gap:6px}
+.pl-s.alta{border-left-color:var(--ruim)}
+.pl-s-cab{display:flex;justify-content:space-between;gap:8px}.pl-prio{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--alerta)}.pl-s.alta .pl-prio{color:var(--ruim)}.pl-tema{font-size:11px;color:var(--tinta-3);font-weight:700}
+.pl-s>b{color:var(--marca-escura);font-size:14.5px}.pl-porque{margin:0;font-size:13px;color:var(--tinta-2)}.pl-acao{margin:0;font-size:13px}.pl-acao span{font-weight:700;color:var(--marca)}
+.pl-s-pe{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto}.pl-s-pe small{color:var(--tinta-3);font-size:11.5px}
+.pl-tab td{vertical-align:top}.pl-tab td small{display:block;font-size:11.5px;color:var(--tinta-3);margin-top:2px}.pl-tab td small.pl-orig{font-style:italic}.pl-tab td small.ruim{color:var(--ruim);font-weight:700}
+.pl-tab input,.pl-tab select{width:100%;min-width:110px}.pl-tab tr.pl-atr td:first-child{box-shadow:inset 3px 0 0 var(--ruim)}.pl-tab tr.pl-ok td{opacity:.7}
+@media (max-width:760px){.pl-ks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* análises: cada área vê a guia da outra só para consulta, sem as avaliações dela (o servidor nem envia) */
+body[data-perfil="treinamento"] .analise[data-tipo="supervisao"] .an-form,body[data-perfil="supervisao"] .analise[data-tipo="treinamento"] .an-form{display:none!important}
+body[data-perfil="treinamento"] .analise[data-tipo="supervisao"]::before,body[data-perfil="supervisao"] .analise[data-tipo="treinamento"]::before{display:block;margin-bottom:12px;padding:10px 14px;border-radius:10px;background:var(--marca-clara);color:var(--marca-escura);font-size:13px;font-weight:600}
+body[data-perfil="treinamento"] .analise[data-tipo="supervisao"]::before{content:"Somente consulta: as avaliações feitas pela supervisão não aparecem para o Treinamento."}
+body[data-perfil="supervisao"] .analise[data-tipo="treinamento"]::before{content:"Somente consulta: as avaliações feitas pelo treinamento não aparecem para a Supervisão."}

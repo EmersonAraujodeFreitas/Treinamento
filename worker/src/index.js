@@ -11,7 +11,7 @@
    Banco D1 ligado com o nome DB
    ========================================================= */
 
-const DATASETS_LISTA = ['formacao', 'ativos', 'analises', 'ocorrencias', 'monitorias', 'agenda', 'admissao'];
+const DATASETS_LISTA = ['formacao', 'ativos', 'analises', 'ocorrencias', 'monitorias', 'agenda', 'admissao', 'acoes', 'ajustes'];
 /* Desempenho: junta duas cópias sem perder relatórios. Cada grupo (relatório · mês · operação) fica
    com a cópia importada por último (D.grupos guarda a hora de cada um; grupo sem linhas = apagado de propósito).
    "a" ganha nos empates e nos outros campos (metas etc.). */
@@ -35,25 +35,27 @@ function mesclarDes(a, b) {
   return { ...b, ...a, modelos, dados, grupos, importacoes };
 }
 const VALORES = ['quadro', 'gestao', 'supervisores', 'bairros', 'meta', 'desempenho', 'motivos'];
-const PERFIS = ['Treinamento', 'Supervisão', 'Qualidade', 'Gerência', 'Consulta', 'Consultor', 'Administrador'];
-const TODAS_ABAS = ['cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'buscar', 'painel', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao', 'resumo', 'meu'];
+const PERFIS = ['Treinamento', 'Supervisão', 'Qualidade', 'Coordenação', 'Gerência', 'Consulta', 'Consultor', 'Administrador'];
+const TODAS_ABAS = ['cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'buscar', 'painel', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao', 'resumo', 'meu', 'plano', 'meusdados', 'ajustes'];
 const TODOS_BOTOES = ['editar', 'excluir', 'exportar', 'imprimir', 'backup', 'importarBD', 'supervisores', 'exemplo', 'apagar', 'ocorrencias', 'monitorar', 'importarDesempenho'];
 const ITENS_NOVOS = ['buscar', 'ocorrencias', 'painel', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao', 'monitorar', 'importarDesempenho', 'resumo']; // perfis salvos antes destes itens recebem o padrão
 // perfis prontos: o administrador só escolhe o perfil ao criar o usuário
-const PERFIS_VERSAO = 2; // perfis salvos em versão anterior voltam para este padrão
+const PERFIS_VERSAO = 3; // perfis salvos em versão anterior voltam para este padrão
 const PERM_PADRAO = {
-  // treinamento: formação inicial inteira, reciclagens dos ativos e ocorrências
-  'Treinamento': { abas: ['resumo', 'painel', 'cadastro', 'analise-trein', 'dashboard', 'base', 'agenda', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'buscar', 'monitorias', 'desempenho'], botoes: ['editar', 'excluir', 'exportar', 'imprimir', 'supervisores', 'ocorrencias', 'monitorar'] },
-  // supervisão: só a própria equipe (vínculo automático pelo nome no BD ADM)
-  'Supervisão': { abas: ['resumo', 'painel', 'buscar', 'desempenho', 'monitorias', 'analise-sup', 'at-cadastro', 'at-registros', 'at-dashboard'], botoes: ['editar', 'exportar', 'imprimir', 'ocorrencias', 'monitorar'] },
-  // gerência: vê tudo, sem alterar
-  // qualidade (monitores): lança monitorias e feedbacks de todas as equipes
-  'Qualidade': { abas: ['resumo', 'monitorias', 'desempenho', 'buscar'], botoes: ['exportar', 'imprimir', 'monitorar'] },
-  'Gerência': { abas: ['resumo', 'painel', 'buscar', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao'], botoes: ['exportar', 'imprimir'] },
-  // consulta: só indicadores, sem dados sensíveis
-  'Consulta': { abas: ['resumo', 'painel', 'dashboard', 'at-dashboard'], botoes: ['imprimir'] },
-  // consultor: só o próprio resultado (desempenho, monitorias e feedbacks), sem editar nem filtrar
-  'Consultor': { abas: ['meu'], botoes: [] }
+  // treinamento: formação inicial, reciclagens dos ativos e as duas análises (sem ver as avaliações da supervisão)
+  'Treinamento': { abas: ['buscar', 'agenda', 'cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao'], botoes: ['editar', 'excluir', 'exportar', 'imprimir', 'supervisores', 'ocorrencias', 'importarBD'] },
+  // supervisão: só a própria equipe; vê a análise do treinamento sem as avaliações do treinamento; aprova os ajustes cadastrais
+  'Supervisão': { abas: ['buscar', 'painel', 'analise-sup', 'analise-trein', 'at-cadastro', 'at-registros', 'monitorias', 'desempenho', 'ajustes'], botoes: ['editar', 'exportar', 'imprimir', 'ocorrencias', 'monitorar'] },
+  // qualidade (monitores): lança monitorias, feedbacks e auditoria da IA de todas as equipes
+  'Qualidade': { abas: ['buscar', 'monitorias', 'desempenho'], botoes: ['exportar', 'imprimir', 'monitorar'] },
+  // coordenação: visão consolidada (qualidade, oportunidade e desempenho) e as guias das áreas abaixo, sem alterar
+  'Coordenação': { abas: ['buscar', 'resumo', 'painel', 'desempenho', 'monitorias', 'agenda', 'cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'admissao', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao', 'ajustes'], botoes: ['exportar', 'imprimir'] },
+  // gerência: tudo da coordenação + plano de ação
+  'Gerência': { abas: ['buscar', 'resumo', 'plano', 'painel', 'desempenho', 'monitorias', 'agenda', 'cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'admissao', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao', 'ajustes'], botoes: ['exportar', 'imprimir'] },
+  // consulta: só indicadores consolidados
+  'Consulta': { abas: ['buscar', 'resumo', 'painel', 'desempenho'], botoes: ['imprimir'] },
+  // consultor: só o próprio resultado e o próprio cadastro (pede ajuste; a supervisão aprova)
+  'Consultor': { abas: ['meu', 'meusdados'], botoes: [] }
 };
 const ADMIN_INICIAL = { usuario: 'EMERSON', nome: 'Emerson', senha: '12345678' };
 const ITERACOES = 10000; // a PIMENTA (segredo do servidor) protege as senhas mesmo se o banco vazar
@@ -145,8 +147,8 @@ async function garantirAdmin(env) {
 
 /* ---------------- permissões ---------------- */
 async function permissoesDe(env, perfil) {
-  if (perfil === 'Administrador') return { abas: TODAS_ABAS.filter(a => a !== 'meu'), botoes: TODOS_BOTOES };
-  if (perfil === 'Consultor') return { abas: ['meu'], botoes: [] }; // fixo: não pode ganhar outras guias
+  if (perfil === 'Administrador') return { abas: TODAS_ABAS.filter(a => a !== 'meu' && a !== 'meusdados'), botoes: TODOS_BOTOES };
+  if (perfil === 'Consultor') return { abas: ['meu', 'meusdados'], botoes: [] }; // fixo: não pode ganhar outras guias
   let perfis = await lerValor(env, 'perfis', {});
   if ((perfis._versao || 0) < PERFIS_VERSAO) perfis = {};
   let p = perfis[perfil] || PERM_PADRAO[perfil] || { abas: [], botoes: [] };
@@ -160,25 +162,31 @@ async function permissoesDe(env, perfil) {
 function acessoDe(perfil, perm) {
   const tem = a => perm.abas.includes(a), bt = b => perm.botoes.includes(b);
   if (perfil === 'Administrador') {
-    return { ler: { formacao: true, ativos: true, quadro: true, gestao: true, supervisores: true, bairros: true, meta: true, analises: ['treinamento', 'supervisao'], ocorrencias: true, monitorias: true, agenda: true, admissao: true, desempenho: true, motivos: true },
-      escrever: { formacao: true, ativos: true, quadro: true, gestao: true, supervisores: true, bairros: true, meta: true, analises: ['treinamento', 'supervisao'], ocorrencias: true, monitorias: true, agenda: true, admissao: true, desempenho: true, motivos: true }, editar: true, excluir: true };
+    return { ler: { formacao: true, ativos: true, quadro: true, gestao: true, supervisores: true, bairros: true, meta: true, analises: ['treinamento', 'supervisao'], ocorrencias: true, monitorias: true, agenda: true, admissao: true, desempenho: true, motivos: true, acoes: true, ajustes: true },
+      escrever: { formacao: true, ativos: true, quadro: true, gestao: true, supervisores: true, bairros: true, meta: true, analises: ['treinamento', 'supervisao'], ocorrencias: true, monitorias: true, agenda: true, admissao: true, desempenho: true, motivos: true, acoes: true, ajustes: true }, editar: true, excluir: true };
   }
   if (perfil === 'Consultor') {
-    const nada = { formacao: false, ativos: false, quadro: false, gestao: false, supervisores: false, bairros: false, meta: false, analises: [], ocorrencias: false, monitorias: false, agenda: false, admissao: false, desempenho: false, motivos: false };
-    return { ler: { ...nada, quadro: true, monitorias: true, desempenho: true }, escrever: nada, editar: false, excluir: false };
+    const nada = { formacao: false, ativos: false, quadro: false, gestao: false, supervisores: false, bairros: false, meta: false, analises: [], ocorrencias: false, monitorias: false, agenda: false, admissao: false, desempenho: false, motivos: false, acoes: false, ajustes: false };
+    // consultor só cria o próprio pedido de ajuste (conferido em rotaSincronizar)
+    return { ler: { ...nada, quadro: true, monitorias: true, desempenho: true, ajustes: true }, escrever: { ...nada, ajustes: true }, editar: true, excluir: false };
   }
   const anLer = [], anEsc = [];
   if (tem('dashboard')) anLer.push('treinamento', 'supervisao');
   if (tem('analise-trein')) { anLer.push('treinamento'); anEsc.push('treinamento'); }
   if (tem('analise-sup')) { anLer.push('supervisao'); anEsc.push('supervisao'); }
+  // cada área não vê nem grava a avaliação da outra: treinamento sem as da supervisão, supervisão sem as do treinamento
+  const tira = (arr, t) => { for (let i = arr.length - 1; i >= 0; i--) if (arr[i] === t) arr.splice(i, 1); };
+  if (perfil === 'Treinamento') { tira(anLer, 'supervisao'); tira(anEsc, 'supervisao'); }
+  if (perfil === 'Supervisão') { tira(anLer, 'treinamento'); tira(anEsc, 'treinamento'); }
   const ativos = ['at-cadastro', 'at-registros', 'at-dashboard', 'at-base'].some(tem);
-  return {
+  const r = {
     ler: {
       formacao: ['cadastro', 'dashboard', 'base', 'analise-trein', 'analise-sup'].some(tem),
       ativos, quadro: tem('at-cadastro') || tem('at-base') || tem('buscar') || tem('resumo'), gestao: tem('at-gestao'), supervisores: ativos, bairros: true, meta: true, analises: [...new Set(anLer)],
       ocorrencias: tem('buscar') || tem('resumo'),
       monitorias: tem('monitorias') || tem('buscar') || tem('resumo'), agenda: tem('agenda') || tem('cadastro') || tem('at-cadastro'), admissao: tem('admissao') || tem('painel'),
-      desempenho: tem('desempenho') || tem('buscar') || tem('resumo'), motivos: tem('at-base') || tem('painel') || tem('buscar')
+      desempenho: tem('desempenho') || tem('buscar') || tem('resumo') || tem('plano'), motivos: tem('at-base') || tem('painel') || tem('buscar'),
+      acoes: tem('plano'), ajustes: tem('ajustes') || tem('buscar')
     },
     escrever: {
       formacao: tem('cadastro') || (tem('base') && (bt('editar') || bt('excluir') || bt('apagar') || bt('exemplo') || bt('backup'))),
@@ -187,10 +195,14 @@ function acessoDe(perfil, perm) {
       analises: [...new Set(anEsc)],
       ocorrencias: tem('buscar') && bt('ocorrencias'),
       monitorias: tem('monitorias') && bt('monitorar'), agenda: tem('agenda'), admissao: tem('admissao'),
-      desempenho: tem('desempenho') && bt('importarDesempenho'), motivos: tem('at-base')
+      desempenho: tem('desempenho') && bt('importarDesempenho'), motivos: tem('at-base'),
+      acoes: tem('plano'), ajustes: tem('ajustes') && perfil === 'Supervisão'
     },
     editar: bt('editar'), excluir: bt('excluir') || bt('apagar')
   };
+  // gerência, coordenação e consulta só olham (a gerência mantém o próprio plano de ação)
+  if (['Gerência', 'Coordenação', 'Consulta'].includes(perfil)) { Object.keys(r.escrever).forEach(k => { r.escrever[k] = k === 'analises' ? [] : k === 'acoes' ? r.escrever.acoes : false; }); r.editar = false; r.excluir = false; }
+  return r;
 }
 
 /* ---------------- equipe do supervisor (vínculo automático pelo nome) ---------------- */
@@ -227,7 +239,7 @@ async function escopoDe(env, u, quadro) {
 }
 function quadroDaEquipe(q, esc) {
   if (!q) return q;
-  if (esc.consultor) { const p = esc.pessoa; const so = p ? [{ mat: p.mat || '', nome: p.nome, supervisor: p.supervisor || '', operacao: p.operacao || '', grupo: p.grupo || '', ies: p.ies || '', turno: p.turno || '', admissao: p.admissao || '', status: p.status || '' }] : []; return { itens: so, saidas: [], gestao: [], bds: {}, periodo: q.periodo || '', equipeDe: '' }; }
+  if (esc.consultor) { const p = esc.pessoa; const so = p ? [{ mat: p.mat || '', nome: p.nome, supervisor: p.supervisor || '', gerente: p.gerente || '', operacao: p.operacao || '', grupo: p.grupo || '', ies: p.ies || '', turno: p.turno || '', escala: p.escala || '', admissao: p.admissao || '', status: p.status || '', login: p.login || '', idOlos: p.idOlos || '', nascimento: p.nascimento || '', bairro: p.bairro || '', cidade: p.cidade || '' }] : []; return { itens: so, saidas: [], gestao: [], bds: {}, periodo: q.periodo || '', importadoEm: q.importadoEm || '', equipeDe: '' }; }
   const daSup = c => esc.supervisor && normN(c.supervisor) === normN(esc.supervisor);
   return { ...q, itens: (q.itens || []).filter(daSup), saidas: (q.saidas || []).filter(daSup), gestao: (q.gestao || []).map(g => ({ nome: g.nome, cargo: g.cargo, status: g.status })), bds: {}, comparacao: null, importacoes: [], equipeDe: esc.supervisor || '' };
 }
@@ -304,7 +316,7 @@ async function rotaEstado(env, u) {
     if (ds === 'analises') linhas = ac.ler.analises.length ? await todos(env, `SELECT dados FROM registros WHERE dataset = 'analises' AND apagado = 0 AND tipo IN (${ac.ler.analises.map(() => '?').join(',')})`, ...ac.ler.analises) : [];
     else if (ac.ler[ds]) linhas = await todos(env, 'SELECT dados FROM registros WHERE dataset = ? AND apagado = 0', ds);
     // supervisor: ocorrências e treinamentos só da própria equipe; consultor: só os dele
-    if (esc && linhas && (ds === 'ocorrencias' || ds === 'ativos' || ds === 'monitorias')) {
+    if (esc && linhas && (ds === 'ocorrencias' || ds === 'ativos' || ds === 'monitorias' || ds === 'ajustes')) {
       const idsVistos = new Set(), soDig = v => String(v ?? '').replace(/\.0+$/, '').replace(/\D/g, '').replace(/^0+/, '');
       const fbs = [];
       linhas = linhas.map(r => {
@@ -356,9 +368,18 @@ async function rotaSincronizar(env, u, req) {
       const tipo = ds === 'analises' ? (rec.tipo === 'supervisao' ? 'supervisao' : 'treinamento') : null;
       const podeEsc = ds === 'analises' ? ac.escrever.analises.includes(tipo) : ac.escrever[ds];
       if (!podeEsc) { recusados.push({ ds, id: rec.id, motivo: 'sem permissão' }); continue; }
-      if (esc && (ds === 'ocorrencias' || ds === 'ativos' || ds === 'monitorias') && !esc.daEquipe(rec)) { recusados.push({ ds, id: rec.id, motivo: 'fora da sua equipe' }); continue; }
+      if (esc && (ds === 'ocorrencias' || ds === 'ativos' || ds === 'monitorias' || ds === 'ajustes') && !esc.daEquipe(rec)) { recusados.push({ ds, id: rec.id, motivo: 'fora da sua equipe' }); continue; }
       const atual = existentes.get(rec.id);
-      if (atual && !atual.apagado && !ac.editar) { recusados.push({ ds, id: rec.id, motivo: 'sem permissão para editar' }); continue; }
+      // pedido de ajuste: o consultor só cria/altera o próprio pedido enquanto pendente; a supervisão decide
+      if (ds === 'ajustes') {
+        if (u.perfil === 'Consultor') {
+          if (rec.status !== 'pendente' || rec.decididoPor || rec.decididoEm) { recusados.push({ ds, id: rec.id, motivo: 'o consultor só envia pedidos pendentes' }); continue; }
+          if (atual && !atual.apagado) { const ant = await um(env, 'SELECT dados FROM registros WHERE dataset = ? AND id = ?', ds, rec.id); try { if (JSON.parse(ant.dados).status !== 'pendente') { recusados.push({ ds, id: rec.id, motivo: 'pedido já decidido' }); continue; } } catch (e) { continue; } }
+          rec.pedidoPor = u.usuario;
+        } else if (!['pendente', 'aprovado', 'recusado'].includes(rec.status)) { recusados.push({ ds, id: rec.id, motivo: 'situação inválida' }); continue; }
+        else if (rec.status !== 'pendente') { rec.decididoPor = u.usuario; }
+      }
+      if (atual && !atual.apagado && !ac.editar && !(ds === 'acoes' && ac.escrever.acoes)) { recusados.push({ ds, id: rec.id, motivo: 'sem permissão para editar' }); continue; }
       if (atual && ds === 'analises' && atual.tipo && atual.tipo !== tipo) { recusados.push({ ds, id: rec.id, motivo: 'tipo diferente' }); continue; }
       const quando = String(rec.atualizadoEm || rec.criadoEm || agora());
       if (atual && atual.atualizado_em > quando) continue; // o servidor já tem versão mais nova
@@ -449,7 +470,7 @@ async function rotaAdmin(env, u, req, partes) {
     if (m === 'GET') { const pf = await lerValor(env, 'perfis', {}); return { perfis: (pf._versao || 0) < PERFIS_VERSAO ? {} : pf, padrao: PERM_PADRAO }; }
     if (m === 'PUT') {
       const { perfis } = await req.json(); const limpo = { _versao: PERFIS_VERSAO };
-      for (const p of ['Treinamento', 'Supervisão', 'Qualidade', 'Gerência', 'Consulta']) if (perfis && perfis[p]) limpo[p] = { abas: (perfis[p].abas || []).filter(a => TODAS_ABAS.includes(a)), botoes: (perfis[p].botoes || []).filter(b => TODOS_BOTOES.includes(b)), itens: [...TODAS_ABAS, ...TODOS_BOTOES] };
+      for (const p of ['Treinamento', 'Supervisão', 'Qualidade', 'Coordenação', 'Gerência', 'Consulta']) if (perfis && perfis[p]) limpo[p] = { abas: (perfis[p].abas || []).filter(a => TODAS_ABAS.includes(a)), botoes: (perfis[p].botoes || []).filter(b => TODOS_BOTOES.includes(b)), itens: [...TODAS_ABAS, ...TODOS_BOTOES] };
       await gravarValor(env, 'perfis', limpo, u.usuario); await subirVersao(env);
       await registrar(env, u.usuario, 'alterou-permissoes', '');
       return { ok: true };
@@ -461,7 +482,7 @@ async function rotaAdmin(env, u, req, partes) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-01-v16', banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-01-v17', banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {

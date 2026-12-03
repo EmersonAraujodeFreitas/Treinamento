@@ -12,25 +12,26 @@
 const API = String(window.TREINAMENTO_API || localStorage.getItem('inovacao_api_url') || '').replace(/\/+$/, '');
 const VERSAO_APP = document.currentScript ? (document.currentScript.src.split('?v=')[1] || '') : '';
 const DS = {
-  formacao: 'inovacao_treinamento_registros_v1', ativos: 'inovacao_treinamento_ativos_v1', analises: 'inovacao_treinamento_analises_v1', ocorrencias: 'inovacao_treinamento_ocorrencias_v1', monitorias: 'inovacao_treinamento_monitorias_v1', agenda: 'inovacao_treinamento_agenda_v1', admissao: 'inovacao_treinamento_admissao_v1', desempenho: 'inovacao_treinamento_desempenho_v1', motivos: 'inovacao_treinamento_motivos_v1',
+  formacao: 'inovacao_treinamento_registros_v1', ativos: 'inovacao_treinamento_ativos_v1', analises: 'inovacao_treinamento_analises_v1', ocorrencias: 'inovacao_treinamento_ocorrencias_v1', monitorias: 'inovacao_treinamento_monitorias_v1', agenda: 'inovacao_treinamento_agenda_v1', admissao: 'inovacao_treinamento_admissao_v1', desempenho: 'inovacao_treinamento_desempenho_v1', acoes: 'inovacao_treinamento_acoes_v1', ajustes: 'inovacao_treinamento_ajustes_v1', motivos: 'inovacao_treinamento_motivos_v1',
   quadro: 'inovacao_treinamento_quadro_v1', gestao: 'inovacao_treinamento_gestao_v1', supervisores: 'inovacao_treinamento_supervisores_v1', bairros: 'inovacao_treinamento_bairros_v1', meta: 'inovacao_treinamento_meta_v1'
 };
-const LISTAS = ['formacao', 'ativos', 'analises', 'ocorrencias', 'monitorias', 'agenda', 'admissao'], VALORES = ['quadro', 'gestao', 'supervisores', 'bairros', 'meta', 'desempenho', 'motivos'];
+const LISTAS = ['formacao', 'ativos', 'analises', 'ocorrencias', 'monitorias', 'agenda', 'admissao', 'acoes', 'ajustes'], VALORES = ['quadro', 'gestao', 'supervisores', 'bairros', 'meta', 'desempenho', 'motivos'];
 const CHAVE_DS = Object.fromEntries(Object.entries(DS).map(([k, v]) => [v, k]));
 const K_SESSAO = 'inovacao_sessao_v2', K_PEND = 'inovacao_pendentes_v2', K_MIGRADO = 'inovacao_migrado_v2';
-const PERFIS = ['Treinamento', 'Supervisão', 'Qualidade', 'Gerência', 'Consulta', 'Consultor', 'Administrador'];
+const PERFIS = ['Treinamento', 'Supervisão', 'Qualidade', 'Coordenação', 'Gerência', 'Consulta', 'Consultor', 'Administrador'];
 const PERFIL_DESC = {
   'Treinamento': 'Formação inicial completa (cadastro, análise do treinamento, base), reciclagens dos ativos e ocorrências.',
   'Supervisão': 'Só a própria equipe: painel, ficha dos consultores, ocorrências, análise da experiência e treinamentos da equipe. A equipe é ligada sozinha pelo nome completo no BD ADM.',
   'Qualidade': 'Monitores: lançam monitorias e feedbacks de todas as equipes, veem desempenho e o resumo executivo.',
   'Consultor': 'Só o próprio resultado: indicadores do mês, quartil, monitorias e feedbacks. Não edita nem filtra nada e não vê dados de outras pessoas.',
+  'Coordenação': 'Coordenadores: visão consolidada da qualidade, oportunidades e desempenho, e as guias de Treinamento, Qualidade e Supervisão para consulta.',
   'Gerência': 'Gerentes e coordenadores: veem tudo (todas as equipes, indicadores e o quadro de gestão do BD ADM), sem alterar dados.',
   'Consulta': 'Só indicadores: painel e dashboards, sem dados sensíveis.',
   'Administrador': 'Tudo, inclusive usuários, importação do BD e publicação.'
 };
 const ITENS = {
   abas: [['cadastro', 'Formação · Cadastro de formação'], ['analise-trein', 'Formação · Análise treinamento'], ['analise-sup', 'Formação · Análise supervisão'], ['dashboard', 'Formação · Dashboard'], ['base', 'Formação · Base de dados'],
-    ['at-cadastro', 'Ativos · Registrar treinamento'], ['at-registros', 'Ativos · Registros'], ['at-dashboard', 'Ativos · Dashboard'], ['at-base', 'Ativos · Base de dados (BD da operação)'], ['at-gestao', 'Ativos · Quadro de gestão (BD ADM)'], ['painel', 'Gestão · Painel da operação (pendências e indicadores)'], ['buscar', 'Gestão · Buscar consultor (atestados, faltas, medidas)'], ['desempenho', 'Gestão · Desempenho (Olos, HubSpot e metas)'], ['monitorias', 'Gestão · Monitorias de qualidade'], ['resumo', 'Gestão · Resumo executivo (consolidado de todas as bases)'], ['meu', 'Meu resultado (perfil Consultor)'], ['agenda', 'Formação · Planejamento de turmas e reciclagens'], ['admissao', 'Formação · Checklist de admissão']],
+    ['at-cadastro', 'Ativos · Registrar treinamento'], ['at-registros', 'Ativos · Registros'], ['at-dashboard', 'Ativos · Dashboard'], ['at-base', 'Ativos · Base de dados (BD da operação)'], ['at-gestao', 'Ativos · Quadro de gestão (BD ADM)'], ['painel', 'Gestão · Painel da operação (pendências e indicadores)'], ['buscar', 'Gestão · Buscar consultor (atestados, faltas, medidas)'], ['desempenho', 'Gestão · Desempenho (Olos, HubSpot e metas)'], ['monitorias', 'Gestão · Monitorias de qualidade'], ['resumo', 'Gestão · Resumo executivo (consolidado de todas as bases)'], ['meu', 'Meu resultado (perfil Consultor)'], ['meusdados', 'Meus dados (perfil Consultor)'], ['plano', 'Gerente · Plano de ação'], ['ajustes', 'Supervisão · Pedidos de ajuste cadastral'], ['agenda', 'Formação · Planejamento de turmas e reciclagens'], ['admissao', 'Formação · Checklist de admissão']],
   botoes: [['editar', 'Editar registros e análises'], ['excluir', 'Excluir registros'], ['exportar', 'Exportar planilhas (CSV)'], ['imprimir', 'Imprimir / PDF'], ['backup', 'Baixar e importar backup'],
     ['importarBD', 'Importar BD da operação'], ['supervisores', 'Gerenciar supervisores'], ['exemplo', 'Dados de exemplo'], ['apagar', 'Apagar tudo'], ['ocorrencias', 'Lançar ocorrências (atestado, falta, atraso, feedback, medida disciplinar)'], ['monitorar', 'Lançar monitorias de qualidade'], ['importarDesempenho', 'Importar relatórios de desempenho']]
 };
@@ -271,7 +272,7 @@ function setStatus(e, msg) {
 const ehAdmin = () => !!sessao && sessao.usuario.perfil === 'Administrador';
 function permissoes() {
   if (!sessao) return { abas: [], botoes: [] };
-  if (ehAdmin()) return { abas: TODAS_ABAS.filter(a => a !== 'meu'), botoes: TODOS_BOTOES };
+  if (ehAdmin()) return { abas: TODAS_ABAS.filter(a => a !== 'meu' && a !== 'meusdados'), botoes: TODOS_BOTOES };
   return sessao.permissoes || { abas: [], botoes: [] };
 }
 const pode = item => { const p = permissoes(); return p.abas.includes(item) || p.botoes.includes(item); };
@@ -282,16 +283,14 @@ function aplicarPermissoes() {
   TODAS_ABAS.filter(a => !p.abas.includes(a)).forEach(a => { css += `.aba[data-aba="${a}"],#aba-${a}{display:none!important}`; });
   TODOS_BOTOES.filter(b => !p.botoes.includes(b)).forEach(b => { css += `[data-perm~="${b}"]{display:none!important}`; });
   if (!p.botoes.includes('excluir')) css += '[data-del]{display:none!important}';
-  if (!['painel', 'buscar', 'desempenho', 'monitorias', 'resumo'].some(a => p.abas.includes(a))) css += '.grupo[data-area="gestao"],.area[data-area="gestao"]{display:none!important}';
-  if (!p.abas.includes('meu')) css += '.grupo[data-area="meu"],.area[data-area="meu"]{display:none!important}';
-  document.body.classList.toggle('so-consultor', p.abas.length === 1 && p.abas[0] === 'meu');
+  document.body.classList.toggle('so-consultor', sessao.usuario.perfil === 'Consultor');
+  document.body.dataset.perfil = String(sessao.usuario.perfil || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   if (!p.botoes.includes('editar')) css += '.btn-icone[data-edit],.btn-icone[data-ids],#buscaEdit,#atBuscaEdit,.regs-lista [data-edit],[data-treinar]{display:none!important}td.lk{pointer-events:none;color:inherit!important;font-weight:600}';
-  if (!['cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'agenda', 'admissao'].some(a => p.abas.includes(a))) css += '.grupo[data-area="formacao"],.area[data-area="formacao"]{display:none!important}';
-  if (!['at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao'].some(a => p.abas.includes(a))) css += '.grupo[data-area="ativos"],.area[data-area="ativos"]{display:none!important}';
   let st = document.getElementById('estiloPermissoes');
   if (!st) { st = document.createElement('style'); st.id = 'estiloPermissoes'; document.head.appendChild(st); }
   st.textContent = css;
   document.body.classList.toggle('eh-admin', ehAdmin());
+  if (window.APP && window.APP.montarMenu) window.APP.montarMenu();
   const aberta = document.querySelector('.painel.ativo');
   const nome = aberta ? aberta.id.replace(/^aba-/, '') : '';
   if (window.APP && (!nome || !p.abas.includes(nome)) && p.abas.length) window.APP.abrirAba(p.abas[0]);
@@ -368,7 +367,7 @@ function encerrar(msg) {
 }
 
 /* ---------------- carregar o site ---------------- */
-const SCRIPTS = ['assets/graficos.js', 'assets/app.js', 'assets/xlsx-leitor.js', 'assets/ativos.js', 'assets/analises.js', 'assets/buscar.js', 'assets/painel.js', 'assets/dash.js', 'assets/desempenho.js', 'assets/monitorias.js', 'assets/resumo.js', 'assets/meu.js', 'assets/agenda.js', 'assets/relatorio.js'];
+const SCRIPTS = ['assets/graficos.js', 'assets/app.js', 'assets/xlsx-leitor.js', 'assets/ativos.js', 'assets/analises.js', 'assets/buscar.js', 'assets/painel.js', 'assets/dash.js', 'assets/desempenho.js', 'assets/monitorias.js', 'assets/resumo.js', 'assets/meu.js', 'assets/ajustes.js', 'assets/plano.js', 'assets/agenda.js', 'assets/relatorio.js'];
 function carregarApp() {
   return new Promise(res => {
     let i = 0;
@@ -390,7 +389,7 @@ async function iniciar() {
   window.dispatchEvent(new Event('load-app'));
   aplicarPermissoes();
   // início de cada perfil: consultor no próprio resultado; gestão no resumo executivo
-  if (window.APP) { const ini = ['meu', 'resumo', 'painel'].find(a => pode(a)); const h = (location.hash || '').slice(1); if (ini && (!h || !pode(h) || pode('meu'))) window.APP.abrirAba(ini); }
+  if (window.APP) { const h = (location.hash || '').slice(1); if (!h || !pode(h) || sessao.usuario.perfil === 'Consultor') window.APP.abrirInicio(); }
   setStatus(modoLocal() ? 'local' : contarPendentes() ? 'pendente' : 'ok');
   if (!modoLocal()) { iniciarAtualizacaoAoVivo(); if (contarPendentes()) enviar(); }
   vigiarInatividade();
@@ -580,7 +579,7 @@ async function renderAdmin(aba) {
         <p class="dica">No primeiro acesso a pessoa é obrigada a criar a própria senha. Os perfis já vêm prontos: é só escolher.</p>
         <div class="adm-acoes"><button type="button" class="btn btn-pri" id="nuCriar">Criar usuário</button><span class="msg" id="nuMsg"></span></div></div>
       <div class="adm-bloco"><h3>Usuários (${lista.length})</h3>
-        <table class="tabela adm-tab"><thead><tr><th>Usuário</th><th>Nome</th><th>Perfil</th><th>Equipe</th><th>Situação</th><th></th></tr></thead><tbody>
+        <table class="tabela adm-tab"><thead><tr><th>Usuário</th><th>Nome</th><th>Perfil</th><th>Equipe</th><th>Situação</th><th></th></tr></thead><tbody id="usLista">
         ${lista.map(u => { const eu = normU(u.usuario) === normU(sessao.usuario.usuario); return `<tr data-u="${esc(u.usuario)}"><td><b>${esc(u.usuario)}</b></td><td>${esc(u.nome)} <button type="button" class="btn-link-mini" data-acao="nome" title="Corrigir o nome completo">editar</button></td>
           <td><select data-acao="perfil"${eu ? ' disabled' : ''}>${PERFIS.map(p => `<option${p === u.perfil ? ' selected' : ''}>${p}</option>`).join('')}</select></td>
           <td>${u.perfil === 'Supervisão' ? (u.equipe ? `<span class="tag bom" title="Ligado automaticamente pelo nome">${esc(u.equipe)}</span>` : '<span class="tag alerta" title="O nome não bate com nenhum supervisor do BD ADM. Edite o nome completo.">nome não encontrado no BD</span>') : u.perfil === 'Administrador' || u.perfil === 'Gerência' ? '<span class="dica">todas</span>' : '<span class="dica">—</span>'}</td>
@@ -597,7 +596,7 @@ async function renderAdmin(aba) {
         toastN('Usuário criado'); renderAdmin('usuarios');
       } catch (e) { m.textContent = e.message; m.className = 'msg erro'; }
     };
-    corpo.querySelector('tbody').addEventListener('click', async e => {
+    document.getElementById('usLista').addEventListener('click', async e => {
       const b = e.target.closest('button[data-acao]'); if (!b) return;
       const usuario = b.closest('tr').dataset.u, m = document.getElementById('usMsg'), url = '/admin/usuarios/' + encodeURIComponent(usuario);
       try {
@@ -607,7 +606,7 @@ async function renderAdmin(aba) {
         if (b.dataset.acao === 'excluir') { if (!confirm(`Excluir o usuário ${usuario}?`)) return; await api('DELETE', url); renderAdmin('usuarios'); }
       } catch (err) { m.textContent = err.message; m.className = 'msg erro'; }
     });
-    corpo.querySelector('tbody').addEventListener('change', async e => {
+    document.getElementById('usLista').addEventListener('change', async e => {
       const s = e.target.closest('select[data-acao="perfil"]'); if (!s) return;
       try { await api('PATCH', '/admin/usuarios/' + encodeURIComponent(s.closest('tr').dataset.u), { perfil: s.value }); toastN('Perfil alterado'); } catch (err) { alert(err.message); }
     });
@@ -615,13 +614,13 @@ async function renderAdmin(aba) {
   }
   if (aba === 'permissoes') {
     let dados; try { dados = await api('GET', '/admin/permissoes'); } catch (e) { corpo.innerHTML = `<p class="msg erro">${esc(e.message)}</p>`; return; }
-    const perfis = ['Treinamento', 'Supervisão', 'Qualidade', 'Gerência', 'Consulta'];
+    const perfis = ['Treinamento', 'Supervisão', 'Qualidade', 'Coordenação', 'Gerência', 'Consulta'];
     const atual = p => (dados.perfis || {})[p] || dados.padrao[p];
     const linha = (tipo, [k, t]) => `<tr><td>${t}</td>${perfis.map(p => `<td class="cel-ck"><input type="checkbox" data-p="${p}" data-tipo="${tipo}" data-k="${k}"${atual(p)[tipo].includes(k) ? ' checked' : ''}></td>`).join('')}</tr>`;
     corpo.innerHTML = `<div class="adm-bloco"><h3>Perfis prontos</h3>
       <div class="perfis-cards">${PERFIS.map(p => `<div><b>${p}</b><span>${esc(PERFIL_DESC[p])}</span></div>`).join('')}</div>
       <p class="dica">Os perfis já vêm configurados e valem no servidor: quem não tem a guia não recebe aqueles dados, e quem não tem o botão não consegue gravar. Só mude abaixo se precisar de uma exceção.</p>
-      <table class="tabela adm-tab perm-tab"><thead><tr><th>Guias</th>${perfis.map(p => `<th class="cel-ck">${p}</th>`).join('')}</tr></thead><tbody>${ITENS.abas.filter(i => i[0] !== 'meu').map(i => linha('abas', i)).join('')}</tbody>
+      <table class="tabela adm-tab perm-tab"><thead><tr><th>Guias</th>${perfis.map(p => `<th class="cel-ck">${p}</th>`).join('')}</tr></thead><tbody>${ITENS.abas.filter(i => i[0] !== 'meu' && i[0] !== 'meusdados').map(i => linha('abas', i)).join('')}</tbody>
       <thead><tr><th>Botões e ações</th>${perfis.map(p => `<th class="cel-ck">${p}</th>`).join('')}</tr></thead><tbody>${ITENS.botoes.map(i => linha('botoes', i)).join('')}</tbody></table>
       <div class="adm-acoes"><button type="button" class="btn btn-pri" id="permSalvar">Salvar permissões</button><button type="button" class="btn btn-sec" id="permPadrao">Voltar ao padrão</button><span class="msg" id="permMsg"></span></div></div>`;
     document.getElementById('permPadrao').onclick = async () => {

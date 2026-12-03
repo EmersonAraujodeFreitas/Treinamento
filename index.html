@@ -10,9 +10,9 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="apple-touch-icon" href="assets/favicon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
-<script src="assets/tema.js?v=20261201-1720"></script>
-<link rel="stylesheet" href="assets/style.css?v=20261201-1720">
-<script src="assets/dados-bahia.js?v=20261201-1720"></script>
+<script src="assets/tema.js?v=20261203-0110"></script>
+<link rel="stylesheet" href="assets/style.css?v=20261203-0110">
+<script src="assets/dados-bahia.js?v=20261203-0110"></script>
 </head>
 <body class="bloqueado carregando">
 
@@ -63,6 +63,8 @@
 </header>
 
 <aside class="lateral" id="lateral" aria-label="Menu">
+  <nav class="menu-secoes" id="menuSecoes" aria-label="Seções"></nav>
+  <div id="menuLegado" hidden>
   <div class="grupo" data-area="meu">
     <button class="area" data-area="meu"><i data-ic="user"></i><span><b>Meu resultado</b></span></button>
     <nav class="abas" data-area="meu">
@@ -101,11 +103,13 @@
       <button class="aba" data-aba="at-gestao"><i data-ic="award"></i><span class="aba-txt">Quadro de gestão</span></button>
     </nav>
   </div>
+  </div>
   <button type="button" class="btn-recolher" id="btnRecolher" title="Recolher ou abrir o menu"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg><span>Recolher menu</span></button>
 </aside>
 <div class="lateral-fundo" id="lateralFundo"></div>
 
 <main>
+<nav class="topo-abas" id="topoAbas" aria-label="Funções da seção" hidden></nav>
 
 <!-- ===================== CADASTRO ===================== -->
 <section id="aba-cadastro" class="painel ativo">
@@ -205,6 +209,9 @@
 <section id="aba-monitorias" class="painel"><div id="monRaiz"></div></section>
   <section id="aba-resumo" class="painel"><div id="resRaiz"></div></section>
   <section id="aba-meu" class="painel"><div id="meuRaiz"></div></section>
+  <section id="aba-meusdados" class="painel"><div id="meusDadosRaiz"></div></section>
+  <section id="aba-ajustes" class="painel"><div id="ajustesRaiz"></div></section>
+  <section id="aba-plano" class="painel"><div id="planoRaiz"></div></section>
 <section id="aba-agenda" class="painel"><div id="agRaiz"></div></section>
 <section id="aba-admissao" class="painel"><div id="admRaiz"></div></section>
 <section id="aba-at-gestao" class="painel"><div id="atGestaoRaiz"></div></section>
@@ -693,8 +700,8 @@
 <div id="toast" class="toast" role="status" hidden></div>
 <div id="tip" class="tip" hidden></div>
 
-<script src="assets/armazem.js?v=20261201-1720"></script>
-<script src="assets/config.js?v=20261201-1720"></script>
-<script src="assets/nuvem.js?v=20261201-1720"></script>
+<script src="assets/armazem.js?v=20261203-0110"></script>
+<script src="assets/config.js?v=20261203-0110"></script>
+<script src="assets/nuvem.js?v=20261203-0110"></script>
 </body>
 </html>

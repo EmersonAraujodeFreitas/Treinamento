@@ -131,17 +131,86 @@ function diasUteis(a, b) {
   return n;
 }
 
-/* ---------------- abas ---------------- */
-const ULTIMA = { formacao: 'cadastro', ativos: 'at-cadastro', gestao: 'resumo', meu: 'meu' };
-const AREA_DE = n => n === 'meu' ? 'meu' : ['painel', 'buscar', 'desempenho', 'monitorias', 'resumo'].includes(n) ? 'gestao' : n.startsWith('at-') ? 'ativos' : 'formacao';
-function abrirAba(nome) {
-  const area = AREA_DE(nome), buscar = nome === 'buscar';
-  ULTIMA[area] = nome;
-  $$('.area').forEach(b => b.classList.toggle('ativa', b.dataset.area === area));
-  $$('.subbarra .abas').forEach(n => n.hidden = n.dataset.area !== area);
+/* ---------------- menu por perfil: seções na lateral, funções em guias no topo ---------------- */
+const ROT_ABA = {
+  resumo: ['Resumo executivo', 'sparkles'], plano: ['Plano de ação', 'target'], painel: ['Minha área', 'home'], desempenho: ['Desempenho', 'trophy'], monitorias: ['Monitorias', 'headset'], buscar: ['Buscar consultor', 'search'],
+  agenda: ['Planejamento', 'calendar'], cadastro: ['Cadastro de formação', 'clipboard'], 'analise-trein': ['Análise treinamento', 'exam'], 'analise-sup': ['Análise supervisão', 'headset'], dashboard: ['Dashboard da formação', 'chart'], base: ['Base da formação', 'database'], admissao: ['Checklist de admissão', 'check'],
+  'at-cadastro': ['Registrar treinamento', 'plus'], 'at-registros': ['Registros', 'clipboard'], 'at-dashboard': ['Dashboard dos ativos', 'chart'], 'at-base': ['Base de dados (BD)', 'database'], 'at-gestao': ['Quadro de gestão', 'award'],
+  meu: ['Meu resultado', 'trophy'], meusdados: ['Meus dados', 'user'], ajustes: ['Pedidos de ajuste', 'edit']
+};
+const porId = id => document.getElementById(id);
+const ESPELHO = { painel: 'contPend', base: 'contBase', 'at-registros': 'atContBase' };
+const SECOES = [
+  { id: 'buscar', nome: 'Buscar consultor', ic: 'search', sub: 'Ficha do consultor · ocorrências, perfil e resultados', abas: ['buscar'] },
+  { id: 'gerente', nome: 'Gerente', ic: 'award', sub: 'Visão consolidada · qualidade, oportunidades, desempenho e plano de ação', abas: ['resumo', 'plano', 'desempenho', 'monitorias', 'painel'] },
+  { id: 'coordenador', nome: 'Coordenador', ic: 'target', sub: 'Visão consolidada · qualidade, oportunidades e desempenho', abas: ['resumo', 'desempenho', 'monitorias', 'painel'] },
+  { id: 'treinamento', nome: 'Treinamento', ic: 'users', sub: 'Formação inicial e reciclagem dos colaboradores ativos', abas: ['agenda', 'cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao'] },
+  { id: 'qualidade', nome: 'Qualidade', ic: 'headset', sub: 'Monitorias, feedbacks e auditoria automática', abas: ['monitorias', 'desempenho'] },
+  { id: 'supervisao', nome: 'Supervisão', ic: 'flag', sub: 'A sua equipe · pendências, análises, treinamentos, qualidade e ajustes', abas: ['painel', 'analise-sup', 'analise-trein', 'at-cadastro', 'at-registros', 'monitorias', 'desempenho', 'ajustes'] },
+  { id: 'consultor', nome: 'Consultor', ic: 'user', sub: 'O seu resultado e o seu cadastro', abas: ['meu', 'meusdados'] }
+];
+// quem vê cada seção (hierarquia): a gerência vê tudo abaixo dela; a coordenação vê coordenador, treinamento, qualidade e supervisão
+const SECOES_DO_PERFIL = {
+  'Administrador': ['buscar', 'gerente', 'coordenador', 'treinamento', 'qualidade', 'supervisao'],
+  'Gerência': ['buscar', 'gerente', 'coordenador', 'treinamento', 'qualidade', 'supervisao'],
+  'Coordenação': ['buscar', 'coordenador', 'treinamento', 'qualidade', 'supervisao'],
+  'Consulta': ['buscar', 'coordenador'],
+  'Treinamento': ['buscar', 'treinamento'], 'Qualidade': ['buscar', 'qualidade'], 'Supervisão': ['buscar', 'supervisao'], 'Consultor': ['consultor']
+};
+const podeAba = a => !window.NUVEM || !NUVEM.ativo || !NUVEM.ativo() || !NUVEM.pode || NUVEM.pode(a);
+function secoesVisiveis() {
+  const u = window.NUVEM && NUVEM.ativo && NUVEM.ativo() && NUVEM.usuario ? NUVEM.usuario() : null;
+  const ids = u ? (SECOES_DO_PERFIL[u.perfil] || ['buscar']) : SECOES.filter(x => x.id !== 'consultor').map(x => x.id);
+  return SECOES.filter(x => ids.includes(x.id)).map(x => ({ ...x, abas: x.abas.filter(podeAba) })).filter(x => x.abas.length);
+}
+const ULTIMA = {};
+let secaoAtual = '';
+function montarMenu() {
+  const nav = porId('menuSecoes'); if (!nav) return;
+  const vis = secoesVisiveis();
+  nav.innerHTML = vis.map(x => `<button type="button" class="sec${x.id === secaoAtual ? ' ativa' : ''}" data-secao="${x.id}" title="${esc(x.sub)}"><i data-ic="${x.ic}"></i><span>${esc(x.nome)}</span>${x.abas.includes('painel') ? '<span class="contador contador-alerta" data-espelho="contPend" hidden></span>' : ''}</button>`).join('');
+  $$('.sec', nav).forEach(b => b.addEventListener('click', () => abrirSecao(b.dataset.secao)));
+  if (window.G && G.icones) G.icones(nav);
+  espelhar();
+  if (secaoAtual && !vis.some(x => x.id === secaoAtual)) { secaoAtual = ''; abrirInicio(); } else if (secaoAtual) montarTopo();
+}
+function montarTopo() {
+  const t = porId('topoAbas'); if (!t) return;
+  const sec = secoesVisiveis().find(x => x.id === secaoAtual);
+  const ativa = (document.querySelector('.painel.ativo') || { id: '' }).id.replace(/^aba-/, '');
+  t.hidden = !sec || sec.abas.length < 2;
+  t.innerHTML = sec ? `<div class="topo-abas-in">${sec.abas.map(a => `<button type="button" class="ta${a === ativa ? ' ativa' : ''}" data-aba="${a}"><i data-ic="${(ROT_ABA[a] || [])[1] || 'dot'}"></i><span>${esc((ROT_ABA[a] || [a])[0])}</span>${ESPELHO[a] ? `<span class="contador${a === 'painel' ? ' contador-alerta' : ''}" data-espelho="${ESPELHO[a]}" hidden></span>` : ''}</button>`).join('')}</div>` : '';
+  $$('.ta', t).forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba, secaoAtual)));
+  if (window.G && G.icones) G.icones(t);
+  espelhar();
+}
+// os contadores (pendências, base, registros) continuam nos elementos de sempre e são copiados para o menu novo
+function espelhar() {
+  $$('[data-espelho]').forEach(e => { const o = porId(e.dataset.espelho); if (!o) return; e.textContent = o.textContent; e.hidden = o.hidden || !String(o.textContent).trim() || o.textContent === '0' && e.classList.contains('contador-alerta'); });
+}
+['contPend', 'contBase', 'atContBase'].forEach(id => { const o = porId(id); if (o) new MutationObserver(espelhar).observe(o, { childList: true, characterData: true, subtree: true, attributes: true }); });
+function abrirSecao(id) {
+  const sec = secoesVisiveis().find(x => x.id === id); if (!sec) return;
+  const alvo = ULTIMA[id] && sec.abas.includes(ULTIMA[id]) ? ULTIMA[id] : sec.abas[0];
+  abrirAba(alvo, id);
+}
+function abrirInicio() {
+  const vis = secoesVisiveis(); if (!vis.length) return;
+  const pri = vis.find(x => x.id !== 'buscar') || vis[0];
+  abrirAba(pri.abas[0], pri.id);
+}
+function abrirAba(nome, secao) {
+  const vis = secoesVisiveis();
+  // fica na seção atual se ela tiver a guia; senão vai para a primeira seção que tiver
+  let sec = vis.find(x => x.id === (secao || secaoAtual) && x.abas.includes(nome)) || vis.find(x => x.abas.includes(nome));
+  if (!sec && vis.length && !porId('aba-' + nome)) sec = vis[0];
+  if (sec) { secaoAtual = sec.id; ULTIMA[sec.id] = nome; }
+  $$('#menuSecoes .sec').forEach(b => b.classList.toggle('ativa', b.dataset.secao === secaoAtual));
   $$('.aba').forEach(b => b.classList.toggle('ativa', b.dataset.aba === nome));
   $$('.painel').forEach(p => p.classList.toggle('ativo', p.id === 'aba-' + nome));
-  F('marcaSub').textContent = buscar ? 'Ficha do consultor · ocorrências e perfil' : area === 'meu' ? 'Meu resultado · indicadores, monitorias e feedbacks' : area === 'gestao' ? 'Gestão da operação · pendências e indicadores' : area === 'ativos' ? 'Colaboradores ativos · reciclagem e alinhamento' : 'Formação inicial · call center';
+  porId('marcaSub').textContent = sec ? `${sec.nome} · ${(ROT_ABA[nome] || [nome])[0]}` : 'Painel de Controle';
+  document.body.dataset.secao = secaoAtual;
+  montarTopo();
   if (nome === 'dashboard') renderDashboard();
   if (nome === 'base') renderBase();
   document.dispatchEvent(new CustomEvent('aba-aberta', { detail: nome }));
@@ -149,7 +218,7 @@ function abrirAba(nome) {
   window.scrollTo({ top: 0 });
 }
 $$('.aba').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
-$$('.area').forEach(b => b.addEventListener('click', () => abrirAba(ULTIMA[b.dataset.area])));
+montarMenu();
 
 /* =========================================================
    AUTOCOMPLETE
@@ -838,10 +907,10 @@ document.addEventListener('click', () => setTimeout(obs, 0));
 ['form', 'atForm'].forEach(id => { const f = document.getElementById(id); if (f) f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }); });
 
 /* utilitários compartilhados com a área de colaboradores ativos */
-window.APP = { $, $$, norm, num, media, fmt, pct, esc, uid, hoje, dataBR, cmpTxt, toast, baixar, ler, gravar, autocomplete, abrirAba, signoDe,
+window.APP = { $, $$, norm, num, media, fmt, pct, esc, uid, hoje, dataBR, cmpTxt, toast, baixar, ler, gravar, autocomplete, abrirAba, abrirInicio, abrirSecao, montarMenu, signoDe,
   MUN, MUN_NORM, regiaoDe, bairrosDaCidade, aprenderBairro, acharBairro, nomeProprio, csvCel, parseCSV, dataISO, formacao: () => registros, formacaoFiltrada: () => aplicaFiltros(vista().map(enriquecer)), salvarFormacao: r => { const i = registros.findIndex(x => x.id === r.id); if (i >= 0) registros[i] = r; salvarRegistros(); }, notaCalculada, efetivo, mapaSup, vista, COMPORT, idadeDe, diasUteis, meta: () => meta(), regiaoDe };
 const inicial = (location.hash || '').slice(1);
-window.addEventListener('load-app', () => { if (['cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao', 'buscar', 'painel', 'desempenho', 'monitorias', 'resumo', 'meu', 'agenda', 'admissao'].includes(inicial)) abrirAba(inicial); });
+window.addEventListener('load-app', () => { if (inicial && F('aba-' + inicial) && podeAba(inicial)) abrirAba(inicial); else abrirInicio(); });
 /* atualização vinda de outro usuário (sincronização) */
 window.addEventListener('dados-atualizados', () => {
   registros = ler(KEY, []); bairrosAprendidos = ler(KEY_B, {}); F('meta').value = ler(KEY_META, 7);
