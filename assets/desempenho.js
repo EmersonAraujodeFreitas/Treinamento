@@ -303,10 +303,13 @@ function processarConsolidado(aba, iCab, info, mes) {
     total++;
     const c = (mat && identificar(mat, idx)) || (id && idx.get('o:' + id)) || (nome && identificar(nome, idx)) || null;
     const reg = { mat: (c && c.mat) || mat, nome: c ? c.nome : nome.toUpperCase(), supervisor: String(cel(l, 'supervisor') ?? '').trim().toUpperCase() || (c && c.supervisor) || '', ies: String(cel(l, 'ies') ?? '').trim(), status: String(cel(l, 'status') ?? '').trim(), mes, op: info.op || (c ? opNorm(c.operacao || c.grupo) : ''), v: {} };
-    if (!c) { reg.foraBD = true; fora.push(reg.nome); }
-    const k = reg.mat || norm(reg.nome); if (vistos.has(k)) continue; vistos.add(k);
-    info.mets.forEach(mt => { let v = converter(mt.tipo, l[mt.coluna]); if (typeof v === 'number' && isFinite(v)) v = +v.toPrecision(7); /* menos dígitos: o histórico ocupa menos espaço */ if (v !== null) reg.v[mt.rotulo] = v; });
-    dados.push(reg);
+    if (!c) reg.foraBD = true;
+    const k = reg.mat || norm(reg.nome);
+    // o mesmo consultor pode aparecer em mais de uma linha (ex.: Serviços traz a retenção num bloco à parte): junta os valores
+    const alvo = vistos.has(k) ? dados.find(x => (x.mat || norm(x.nome)) === k) : reg;
+    if (!vistos.has(k)) { vistos.add(k); if (!c) fora.push(reg.nome); }
+    info.mets.forEach(mt => { let v = converter(mt.tipo, l[mt.coluna]); if (typeof v === 'number' && isFinite(v)) v = +v.toPrecision(7); /* menos dígitos: o histórico ocupa menos espaço */ if (v !== null && (alvo.v[mt.rotulo] === undefined || alvo.v[mt.rotulo] === null)) alvo.v[mt.rotulo] = v; });
+    if (alvo === reg) dados.push(reg);
   }
   return { dados, total, fora };
 }
@@ -1124,19 +1127,27 @@ A.indicadorMes = (mes, grupo, sub) => {
 };
 A.relatorioDesempenho = mes => {
   const DD = ler(KEY, {}) || {}; let html = '';
-  const rot = m => rotCurto(m); // "ABS" em vez de "Ponto · ABS", "C-SAT final" em vez de "C-SAT · C-SAT final"
+  const rot = m => /reingresso/i.test(m.grupo) ? m.grupo : m.grupo === 'Retenção' ? m.sub : rotCurto(m); // "ABS" em vez de "Ponto · ABS", "C-SAT final" em vez de "C-SAT · C-SAT final"
   for (const [f, md] of Object.entries(DD.modelos || {})) {
     const dd = (DD.dados || []).filter(d => d.fonte === f && d.mes === mes); if (!dd.length) continue;
     comIndice(md);
     if (md.consolidado) {
-      const res = resumoDe(md.metricas).filter(m => m.tipo !== 'quartil');
+      // Admissão e Serviços são analisados separados: indicadores diferentes
       const qg = md.metricas.find(m => m.tipo === 'quartil' && m.grupo === 'Geral');
-      const sups = {}; dd.forEach(d => (sups[d.supervisor || '—'] = sups[d.supervisor || '—'] || []).push(d));
-      const col = res.filter(m => ['Chamadas', 'Ponto', 'C-SAT', 'Aceite', 'Matrícula', 'Aderência'].includes(m.grupo) && !/efetividade/.test(norm(m.sub)));
-      html += `<h3>${esc(f)} · ${dd.length} consultor(es)</h3>
-        <div class="rel-2"><div><table class="tabela">${res.map(m => `<tr><td>${esc(rot(m))}</td><td class="dir"><b>${valorTxt(m, agregar(m, dd, md.metricas))}</b></td></tr>`).join('')}</table></div>
-        <div>${qg ? `<table class="tabela"><thead><tr><th>Quartil geral</th><th class="dir">Consultores</th></tr></thead><tbody>${[1, 2, 3, 4].map(n => `<tr><td>Q${n}</td><td class="dir">${dd.filter(d => String(V(d, qg) || '').includes(String(n))).length}</td></tr>`).join('')}</tbody></table>` : ''}</div></div>
-        <table class="tabela"><thead><tr><th>Supervisor</th><th class="dir">Consultores</th>${col.map(m => `<th class="dir">${esc(rot(m))}</th>`).join('')}</tr></thead><tbody>${Object.entries(sups).sort((a, b) => cmpTxt(a[0], b[0])).map(([s, xs]) => `<tr><td>${esc(s)}</td><td class="dir">${xs.length}</td>${col.map(m => `<td class="dir">${valorTxt(m, agregar(m, xs, md.metricas))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      for (const op of ['Admissão', 'Serviços']) {
+        const dOp = dd.filter(d => opDaLinha(d) === op); if (!dOp.length) continue;
+        const temV = m => dOp.some(d => { const v = V(d, m); return v !== null && v !== undefined && v !== ''; });
+        const serv = op === 'Serviços';
+        const extra = serv ? md.metricas.filter(m => m.tipo !== 'quartil' && (m.grupo === 'Retenção' || (/reingresso/i.test(m.grupo) && /total/.test(norm(m.sub))))) : [];
+        const res = [...new Set([...resumoDe(md.metricas).filter(m => m.tipo !== 'quartil' && !(serv && ['Aceite', 'Matrícula'].includes(m.grupo))), ...extra])].filter(temV);
+        const GR = serv ? ['Chamadas', 'Ponto', 'C-SAT', 'Aceite reingresso', 'Matrícula reingresso', 'Retenção', 'Aderência'] : ['Chamadas', 'Ponto', 'C-SAT', 'Aceite', 'Matrícula', 'Aderência'];
+        const col = res.filter(m => GR.includes(m.grupo) && !/efetividade/.test(norm(m.sub)));
+        const sups = {}; dOp.forEach(d => (sups[d.supervisor || '—'] = sups[d.supervisor || '—'] || []).push(d));
+        html += `<h3>${serv ? 'Serviços · Permanência' : 'Admissão · Captação'} · ${dOp.length} consultor(es)</h3>
+        <div class="rel-2"><div><table class="tabela">${res.map(m => `<tr><td>${esc(rot(m))}</td><td class="dir"><b>${valorTxt(m, agregar(m, dOp, md.metricas))}</b></td></tr>`).join('')}</table></div>
+        <div>${qg ? `<table class="tabela"><thead><tr><th>Quartil geral</th><th class="dir">Consultores</th></tr></thead><tbody>${[1, 2, 3, 4].map(n => `<tr><td>Q${n}</td><td class="dir">${dOp.filter(d => String(V(d, qg) || '').includes(String(n))).length}</td></tr>`).join('')}</tbody></table>` : ''}</div></div>
+        <table class="tabela"><thead><tr><th>Supervisor</th><th class="dir">Consultores</th>${col.map(m => `<th class="dir">${esc(rot(m))}</th>`).join('')}</tr></thead><tbody>${Object.entries(sups).sort((x, y) => cmpTxt(x[0], y[0])).map(([sp, xs]) => `<tr><td>${esc(sp)}</td><td class="dir">${xs.length}</td>${col.map(m => `<td class="dir">${valorTxt(m, agregar(m, xs, md.metricas))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      }
     } else {
       const m0 = md.metricas[0]; if (!m0) continue;
       const top = [...dd].sort((a, b) => (V(b, m0) || 0) - (V(a, m0) || 0)).slice(0, 5);

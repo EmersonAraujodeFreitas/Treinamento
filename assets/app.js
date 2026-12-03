@@ -153,19 +153,23 @@ const SECOES = [
 ];
 // quem vê cada seção (hierarquia): a gerência vê tudo abaixo dela; a coordenação vê coordenador, treinamento, qualidade e supervisão
 const SECOES_DO_PERFIL = {
-  'Administrador': ['buscar', 'gerente', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'config'],
-  'Gerência': ['buscar', 'gerente', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'config'],
-  'Coordenação': ['buscar', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'config'],
+  'Administrador': ['buscar', 'gerente', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'consultor', 'config'],
+  'Gerência': ['buscar', 'gerente', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'consultor', 'config'],
+  'Coordenação': ['buscar', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'consultor', 'config'],
   'Consulta': ['buscar', 'coordenador'],
-  'Treinamento': ['buscar', 'treinamento', 'config'], 'Qualidade': ['buscar', 'qualidade', 'config'], 'Supervisão': ['buscar', 'supervisao', 'config'], 'Consultor': ['consultor']
+  'Treinamento': ['buscar', 'treinamento', 'config'], 'Qualidade': ['buscar', 'qualidade', 'config'], 'Supervisão': ['buscar', 'supervisao', 'consultor', 'config'], 'Consultor': ['consultor']
 };
 // Configuração: aparece para quem tem ao menos uma importação, meta, backup ou é administrador
 const BOTOES_CONFIG = ['importarBD', 'importarDesempenho', 'monitorar', 'backup', 'apagar', 'exemplo'];
-const podeAba = a => !window.NUVEM || !NUVEM.ativo || !NUVEM.ativo() || !NUVEM.pode || (a === 'config' ? (NUVEM.ehAdmin() || BOTOES_CONFIG.some(b => NUVEM.pode(b))) : NUVEM.pode(a));
+// a gestão também abre a visão do consultor (Meu resultado) para ver o que cada consultor enxerga
+const VE_CONSULTOR = ['Administrador', 'Gerência', 'Coordenação', 'Supervisão'];
+const perfilAtual = () => { const u = window.NUVEM && NUVEM.ativo && NUVEM.ativo() && NUVEM.usuario ? NUVEM.usuario() : null; return u ? u.perfil : 'Administrador'; };
+const podeAba = a => !window.NUVEM || !NUVEM.ativo || !NUVEM.ativo() || !NUVEM.pode || (a === 'config' ? (NUVEM.ehAdmin() || BOTOES_CONFIG.some(b => NUVEM.pode(b))) : a === 'meu' && VE_CONSULTOR.includes(perfilAtual()) ? true : NUVEM.pode(a));
 function secoesVisiveis() {
   const u = window.NUVEM && NUVEM.ativo && NUVEM.ativo() && NUVEM.usuario ? NUVEM.usuario() : null;
   const ids = u ? (SECOES_DO_PERFIL[u.perfil] || ['buscar', 'config']) : SECOES.filter(x => x.id !== 'consultor').map(x => x.id);
-  return SECOES.filter(x => ids.includes(x.id)).map(x => ({ ...x, abas: x.abas.filter(podeAba) })).filter(x => x.abas.length);
+  const consultor = (u ? u.perfil : '') === 'Consultor';
+  return SECOES.filter(x => ids.includes(x.id)).map(x => ({ ...x, abas: x.abas.filter(a => podeAba(a) && (x.id !== 'consultor' || consultor || a === 'meu')) })).filter(x => x.abas.length);
 }
 const ULTIMA = {};
 let secaoAtual = '';

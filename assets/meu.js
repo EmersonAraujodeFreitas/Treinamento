@@ -19,17 +19,31 @@ const corNota = n => n === null || n === undefined ? '#8a96a8' : n >= 95 ? '#1b8
 const corQ = q => ['#8a96a8', '#0f9d58', '#7cb342', '#f2a900', '#d32f2f'][q] || '#8a96a8';
 const media = xs => { const v = xs.filter(x => x !== null && x !== undefined && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
+// o próprio consultor vê só o dele; a gestão escolhe um consultor e vê exatamente a mesma tela
+const ehConsultor = () => { const us = window.NUVEM && NUVEM.ativo && NUVEM.ativo() && NUVEM.usuario ? NUVEM.usuario() : null; return !!us && us.perfil === 'Consultor'; };
+let alvo = '';
 function quem() {
   const q = ler('inovacao_treinamento_quadro_v1', {}) || {};
   const eq = window.NUVEM && NUVEM.equipe ? NUVEM.equipe() : null, us = window.NUVEM && NUVEM.usuario ? NUVEM.usuario() : null;
+  if (!ehConsultor()) { const p = alvo ? (q.itens || []).find(c => norm(c.nome) === norm(alvo) || String(c.mat) === alvo.trim()) : null; return { nome: p ? p.nome : '', mat: p ? p.mat : '', supervisor: p ? p.supervisor : '', operacao: p ? (p.operacao || p.grupo) : '', ies: p ? p.ies : '', turno: p ? p.turno : '' }; }
   const nome = (eq && eq.consultor) || (us && us.nome) || '';
-  const p = (q.itens || []).find(c => norm(c.nome) === norm(nome)) || (q.itens || [])[0] || null;
+  const p = (q.itens || []).find(c => norm(c.nome) === norm(nome)) || null;
   return { nome: p ? p.nome : nome, mat: p ? p.mat : '', supervisor: p ? p.supervisor : '', operacao: p ? (p.operacao || p.grupo) : '', ies: p ? p.ies : '', turno: p ? p.turno : '' };
 }
 
+function seletor() {
+  if (ehConsultor()) return '';
+  const q = ler('inovacao_treinamento_quadro_v1', {}) || {};
+  const nomes = [...new Set((q.itens || []).filter(c => c.status !== 'Desligado').map(c => c.nome))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return `<div class="cartao meu-sel"><label class="mini">Ver como o consultor <input id="meuAlvo" list="meuAlvoL" placeholder="Digite o nome ou a matrícula do consultor" autocomplete="off" value="${esc(alvo)}"><datalist id="meuAlvoL">${nomes.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label><small>Esta é exatamente a tela que o consultor enxerga: só o resultado individual dele.</small></div>`;
+}
+function ligarSeletor() {
+  const i = document.getElementById('meuAlvo'); if (!i) return;
+  i.onchange = () => { alvo = i.value.trim(); render(); };
+}
 function render() {
   const eu = quem();
-  if (!eu.nome) { raiz.innerHTML = '<div class="vazio"><b>Não encontrei o seu cadastro no BD da operação.</b><p>Fale com a sua supervisão para conferir o seu usuário.</p></div>'; return; }
+  if (!eu.nome) { raiz.innerHTML = seletor() + (ehConsultor() ? '<div class="vazio"><b>Não encontrei o seu cadastro no BD da operação.</b><p>Fale com a sua supervisão para conferir o seu usuário.</p></div>' : `<div class="vazio"><b>${alvo ? 'Consultor não encontrado no BD.' : 'Escolha um consultor.'}</b><p>Digite o nome ou a matrícula acima para ver o resultado individual como ele vê.</p></div>`); ligarSeletor(); return; }
   const des = window.DES_PESSOA ? DES_PESSOA(eu) : { meses: [] }, mons = window.MON_PESSOA ? MON_PESSOA(eu) : [];
   const atual = des.meses[0] || null, ant = des.meses[1] || null;
   const mesRef = atual ? atual.mes : (mons[0] ? String(mons[0].data).slice(0, 7) : '');
@@ -58,7 +72,7 @@ function render() {
     <footer>${m.feedbacks.length ? m.feedbacks.map(f => `<span class="tag bom">Feedback em ${dataBR(f.data)}${f.concorda ? ' · concordou: ' + esc(f.concorda) : ''}</span>`).join(' ') : '<span class="tag alerta">Feedback ainda não registrado</span>'}</footer></article>`;
 
   const primeiro = tit(eu.nome).split(' ')[0];
-  raiz.innerHTML = `
+  raiz.innerHTML = seletor() + `
   <section class="rx2-hero meu-hero">
     <div class="rx2-hero-top"><div><small>Meu resultado</small><h1>Olá, ${esc(primeiro)}!</h1><p>${esc(tit(eu.nome))}${eu.operacao ? ' · ' + esc(eu.operacao) : ''}${eu.supervisor ? ' · supervisão ' + esc(tit(eu.supervisor.replace(/\s+-\s+.*$/, ''))) : ''}</p></div>
       <div class="meu-ref">${mesRef ? `Resultado de <b>${mesTxt(mesRef)}</b>` : 'Sem resultado importado ainda'}</div></div>
@@ -74,7 +88,7 @@ function render() {
   ${evo ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('activity')}</span><div><h2>Minha evolução</h2><p>Últimos meses</p></div></header>${evo}</section>` : ''}
   <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('headset')}</span><div><h2>Minhas monitorias</h2><p>${mons.length} no total · as mais recentes primeiro</p></div></header>
     ${mons.length ? `<div class="meu-mons">${mons.slice(0, 30).map(cartaoMon).join('')}</div>` : '<p class="rx-vazio">Nenhuma monitoria registrada ainda.</p>'}</section>`;
-  G.icones(raiz);
+  G.icones(raiz); ligarSeletor();
 }
 
 document.addEventListener('aba-aberta', e => { if (e.detail === 'meu') render(); });

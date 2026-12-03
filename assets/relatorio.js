@@ -56,8 +56,13 @@ function montar(mes) {
       <div><h2>Treinamentos de ativos</h2><table class="tabela">${Object.entries(porTipo).map(([t, n]) => linha(esc(t), n)).join('') || linha('Nenhum', 0)}${linha('Presentes', atM.filter(r => r.presenca === 'Presente').length)}${linha('Pendentes / reagendados', atM.filter(r => r.status === 'Pendente' || r.status === 'Reagendado').length)}</table></div>
     </section>
     ${A.relatorioDesempenho ? A.relatorioDesempenho(mes) : ''}
-    <section><h2>Por supervisor</h2><table class="tabela"><thead><tr><th>Supervisor</th><th class="dir">Equipe</th><th class="dir">Desligados</th><th class="dir">Faltas</th><th class="dir">Atestado (dias)</th><th class="dir">Medidas</th><th class="dir">Monitoria</th></tr></thead><tbody>
-      ${Object.entries(supMap).sort((a, b) => cmpTxt(a[0], b[0])).map(([s, x]) => `<tr><td>${esc(s)}</td><td class="dir">${x.hc}</td><td class="dir">${x.desl}</td><td class="dir">${x.faltas}</td><td class="dir">${x.atest}</td><td class="dir">${x.medidas}</td><td class="dir">${x.notas.length ? fmt(media(x.notas), 1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></section>
+    ${(() => { // por supervisor, separado por operação (Admissão = Captação, Serviços = Permanência)
+      const opDe = {}; ativos.forEach(c => { const s = c.supervisor || '—', o = /perman|servi/i.test(c.operacao || c.grupo || '') ? 'Serviços' : 'Admissão'; opDe[s] = opDe[s] || {}; opDe[s][o] = (opDe[s][o] || 0) + 1; });
+      const opSup = s => { const x = opDe[s] || {}; return (x['Serviços'] || 0) > (x['Admissão'] || 0) ? 'Serviços' : 'Admissão'; };
+      return ['Admissão', 'Serviços'].map(op => { const ls = Object.entries(supMap).filter(([s]) => opSup(s) === op).sort((a, b) => cmpTxt(a[0], b[0])); if (!ls.length) return '';
+        return `<section><h2>Por supervisor · ${op === 'Admissão' ? 'Admissão (Captação)' : 'Serviços (Permanência)'}</h2><table class="tabela"><thead><tr><th>Supervisor</th><th class="dir">Equipe</th><th class="dir">Desligados</th><th class="dir">Faltas</th><th class="dir">Atestado (dias)</th><th class="dir">Medidas</th><th class="dir">Monitoria</th></tr></thead><tbody>
+      ${ls.map(([s, x]) => `<tr><td>${esc(s)}</td><td class="dir">${x.hc}</td><td class="dir">${x.desl}</td><td class="dir">${x.faltas}</td><td class="dir">${x.atest}</td><td class="dir">${x.medidas}</td><td class="dir">${x.notas.length ? fmt(media(x.notas), 1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></section>`; }).join('');
+    })()}
     <footer class="rel-rod">Documento interno · contém dados de colaboradores · não compartilhe fora da gestão</footer>
   </div>`;
 }

@@ -280,7 +280,8 @@ function aplicarPermissoes() {
   if (!sessao) return;
   const p = permissoes();
   let css = '';
-  TODAS_ABAS.filter(a => !p.abas.includes(a)).forEach(a => { css += `.aba[data-aba="${a}"],#aba-${a}{display:none!important}`; });
+  const veConsultor = ['Administrador', 'Gerência', 'Coordenação', 'Supervisão'].includes(sessao.usuario.perfil);
+  TODAS_ABAS.filter(a => !p.abas.includes(a) && !(a === 'meu' && veConsultor)).forEach(a => { css += `.aba[data-aba="${a}"],#aba-${a}{display:none!important}`; });
   TODOS_BOTOES.filter(b => !p.botoes.includes(b)).forEach(b => { css += `[data-perm~="${b}"]{display:none!important}`; });
   if (!p.botoes.includes('excluir')) css += '[data-del]{display:none!important}';
   document.body.classList.toggle('so-consultor', sessao.usuario.perfil === 'Consultor');
@@ -293,7 +294,7 @@ function aplicarPermissoes() {
   if (window.APP && window.APP.montarMenu) window.APP.montarMenu();
   const aberta = document.querySelector('.painel.ativo');
   const nome = aberta ? aberta.id.replace(/^aba-/, '') : '';
-  if (window.APP && (!nome || (!p.abas.includes(nome) && nome !== 'config')) && p.abas.length) window.APP.abrirAba(p.abas[0]);
+  if (window.APP && (!nome || (!p.abas.includes(nome) && nome !== 'config' && !(nome === 'meu' && veConsultor))) && p.abas.length) window.APP.abrirAba(p.abas[0]);
   if (!p.abas.length && window.APP) document.querySelector('main').innerHTML = '<div class="vazio"><b>Seu perfil ainda não tem nenhuma guia liberada.</b><p>Fale com o administrador do site.</p></div>';
 }
 
