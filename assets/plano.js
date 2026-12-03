@@ -103,7 +103,10 @@ function render() {
   raiz.querySelectorAll('[data-tira]').forEach(b => b.onclick = () => { const l = acoes(), r = l.find(x => x.id === b.dataset.tira); if (!r) return; r.status = 'Cancelada'; r.atualizadoEm = new Date().toISOString(); salvar(l, 'Ação cancelada.'); render(); });
 }
 
-document.addEventListener('aba-aberta', e => { if (e.detail === 'plano') render(); });
-window.addEventListener('dados-atualizados', () => { if (document.getElementById('aba-plano').classList.contains('ativo')) render(); });
-if (document.getElementById('aba-plano').classList.contains('ativo')) render();
+// o plano aparece no fim do Resultado gerencial, só na seção Gerente
+const noGerente = () => document.body.dataset.secao === 'gerente' && document.getElementById('aba-resumo').classList.contains('ativo') && (!window.NUVEM || !NUVEM.ativo || !NUVEM.ativo() || NUVEM.pode('plano'));
+const talvez = () => { const ok = noGerente(); document.getElementById('planoBloco').hidden = !ok; if (ok) render(); };
+document.addEventListener('aba-aberta', e => { if (e.detail === 'resumo' || e.detail === 'plano') talvez(); });
+window.addEventListener('dados-atualizados', () => { if (noGerente()) render(); });
+talvez();
 })();

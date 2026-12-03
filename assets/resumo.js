@@ -364,7 +364,7 @@ window.RX_DETALHE_Q4 = xs => {
   const painel = (ic, t, sub, corpo, cls = '') => `<section class="rx2-p ${cls}"><header><span class="icb">${G.ic(ic)}</span><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div></header><div class="rx2-corpo">${corpo}</div></section>`;
   raiz.innerHTML = `
   <section class="rx2-hero">
-    <div class="rx2-hero-top"><div><small>Resumo executivo · Inovação Casa</small><h1>${mesTxt(mes).replace(/^./, x => x.toUpperCase())}</h1><p>Quadro, desempenho, qualidade, feedbacks e pendências num só lugar</p></div>
+    <div class="rx2-hero-top"><div><small>Resultado gerencial · Inovação Casa</small><h1>${mesTxt(mes).replace(/^./, x => x.toUpperCase())}</h1><p>Quadro, desempenho, qualidade, feedbacks e pendências num só lugar</p></div>
       <div class="rx2-nav"><button type="button" class="rx2-seta" id="resAnt" title="Mês anterior"${iMes <= 0 ? ' disabled' : ''}>‹</button><select id="resMes" aria-label="Mês">${meses.map(m => `<option value="${m}"${m === mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select><button type="button" class="rx2-seta" id="resProx" title="Próximo mês"${iMes >= mesesAsc.length - 1 ? ' disabled' : ''}>›</button>
         <button type="button" class="rx2-bt" id="resCopiar">${G.ic('clipboard')}Copiar</button><button type="button" class="rx2-bt" id="resImprimir">${G.ic('print')}Imprimir</button></div></div>
     <div class="rx2-hks">${heroHtml}</div>

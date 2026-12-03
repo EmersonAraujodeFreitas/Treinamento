@@ -420,6 +420,9 @@ const celula = (mt, v) => mt.tipo === 'quartil' ? tagQ(v) : mt.tipo === 'texto' 
 const fmtTipo = (mt, v) => v === null || v === undefined ? '—' : valorTxt(mt, v);
 const curtoN = v => v >= 1e4 ? fmt(v / 1000, 0) + 'k' : v >= 1e3 ? fmt(v / 1000, 1) + 'k' : fmt(v, 0);
 const GUIAS = [['geral', 'Visão geral', 'chart'], ['consultores', 'Consultores', 'users'], ['quartis', 'Quartis · Pit Stop', 'trophy'], ['supervisores', 'Supervisores', 'award'], ['organizacao', 'Organização', 'layers'], ['tempos', 'Tempos e pausas', 'clock'], ['evolucao', 'Evolução', 'activity'], ['analise', 'Análise completa', 'search'], ['tabela', 'Tabela', 'clipboard']];
+// na seção Planejamento só ficam os painéis de gráficos (sem análise em texto e sem tabela)
+const soGraficos = () => document.body.dataset.secao === 'planejamento';
+const guiasVis = () => soGraficos() ? GUIAS.filter(g => !['analise', 'tabela'].includes(g[0])) : GUIAS;
 const mediaA = xs => { const v = xs.filter(x => x !== null && x !== undefined && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const cardA = (ic, tit, sub, corpo, acoes = '') => `<article class="cartao"><header class="cab-card"><span class="icb">${G.ic(ic)}</span><div><h2>${tit}</h2><p>${sub}</p></div>${acoes ? `<div class="cab-acoes">${acoes}</div>` : ''}</header>${corpo}</article>`;
 const tituloN = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase());
@@ -509,7 +512,7 @@ function dashboardDes(ctx) {
     return { d, c, o, nq, q4, q1, qgv, casa, turno: c.turno || '', ies: c.ies || d.ies || '', op: opDaLinha(d) || c.operacao || '', risco: Math.min(100, risco) };
   });
   const nivel = r => r >= 50 ? ['Alto', 'ruim'] : r >= 25 ? ['Médio', 'alerta'] : ['Baixo', 'bom'];
-  if (!est.guia || !GUIAS.some(g => g[0] === est.guia)) est.guia = 'geral';
+  if (!est.guia || !guiasVis().some(g => g[0] === est.guia)) est.guia = 'geral';
   const g = est.guia;
   let corpo = '', depois = () => {};
   const qDist = ls => [1, 2, 3, 4].map(n => qg ? ls.filter(d => qn(d, qg) === n).length : 0);
@@ -534,7 +537,7 @@ function dashboardDes(ctx) {
         <div class="db-qleg">${q_.map((n, i) => `<div><span class="qt q${i + 1}">Q${i + 1}</span><b>${n}</b><small>${qTot ? fmt(n / qTot * 100, 0) + '%' : ''}</small></div>`).join('')}<p>Quartil geral · ${riscoAlto} consultor(es) com risco alto</p></div></div>
       <div class="db-bigs">${cTot ? grande('Chamadas atendidas', cTot, 'headset', '#2a78d6') : ''}${M('Retenção', 'revertidos') ? grande('Revertidos', M('Retenção', 'revertidos'), 'check', '#0f9d58') : ''}${M('Retenção', 'cancelados') ? grande('Cancelados', M('Retenção', 'cancelados'), 'alert', '#d03b3b') : ''}${M('Retenção', 'revertidos') && M('Retenção', 'cancelados') ? grande('Taxa de reversão', null, 'target', '#1d4f91', { v: taxaRev(linhas), va: taxaRev(ant), sp: mesesAsc.map(m => taxaRev(base(m))), tipo: 'pct', txt: v => v === null ? '—' : fmt(v * 100, 1) + '%', em: 'revertidos ÷ (revertidos + cancelados)' }) : ''}${aTot ? grande(soServ ? 'Aceites reingresso' : 'Aceites', aTot, 'check', '#1baf7a') : ''}${mTot ? grande(soServ ? 'Matrículas reingresso' : 'Matrículas', mTot, 'award', '#8e44c9') : ''}${aTot && mTot ? grande('Conversão aceite → matrícula', null, 'target', '#eb6834', { v: conv(linhas), va: conv(ant), sp: mesesAsc.map(m => conv(base(m))), tipo: 'pct', txt: v => v === null ? '—' : fmt(v * 100, 1) + '%', em: 'matrículas ÷ aceites' }) : ''}</div>
     </div>
-    ${gauges ? cardA('activity', 'Indicadores de qualidade e eficiência', `Operação no mês · ▲▼ contra ${mesAnt ? mesTxt(mesAnt) : 'o mês anterior (não importado)'}${Object.keys(D.metas).length ? ' · traço = meta' : ' · defina metas no botão Metas para colorir pelo atingimento'}`, `<div class="db-gauges">${gauges}</div>`) : ''}
+    ${gauges ? cardA('activity', 'Indicadores de qualidade e eficiência', `Operação no mês · ▲▼ contra ${mesAnt ? mesTxt(mesAnt) : 'o mês anterior (não importado)'}${Object.keys(D.metas).length ? ' · traço = meta' : ' · defina metas em Configuração para colorir pelo atingimento'}`, `<div class="db-gauges">${gauges}</div>`) : ''}
     ${vari.length ? cardA('sparkles', 'O que mudou no mês', `Maiores melhoras e pioras contra ${mesTxt(mesAnt)}`, `<div class="db-ins"><div><h3 class="db-h3">Melhorou</h3><ul>${vari.filter(x => x.r > 0).slice(0, 6).map(x => insight(x, true)).join('') || '<li class="dica">—</li>'}</ul></div><div><h3 class="db-h3">Piorou</h3><ul>${vari.filter(x => x.r < 0).reverse().slice(0, 6).map(x => insight(x, false)).join('') || '<li class="dica">—</li>'}</ul></div></div>`) : ''}
     <div class="pn-grade">
       ${cardA('target', 'Funil de produção', 'Do volume de chamadas até a matrícula', DB.funil([[cTot, 'Chamadas atendidas'], [M('Chamadas', 'outbound finalizadas'), 'Outbound finalizadas'], [aTot, soServ ? 'Aceites reingresso' : 'Aceites'], [mTot, soServ ? 'Matrículas reingresso' : 'Matrículas']].filter(x => x[0]).map(([mt, r], i) => ({ rotulo: r, valor: ag(mt, linhas) || 0, cor: ['#1d4f91', '#2a78d6', '#1baf7a', '#8e44c9'][i] }))))}
@@ -772,7 +775,7 @@ function dashboardDes(ctx) {
     };
   }
 
-  const html = `<div class="db-ops">${[['Admissão', 'Admissão'], ['Serviços', 'Serviços']].map(([k, t]) => `<button type="button" data-opf="${k}" class="${k === (est.opF || '') ? 'on' : ''}">${t}${!(ctx.opsTodas || []).includes(k) ? ' <small>sem relatório</small>' : ''}</button>`).join('')}</div><div class="db-guias">${GUIAS.map(([k, t, ic]) => `<button type="button" data-guia="${k}" class="${k === g ? 'on' : ''}">${G.ic(ic, '')}${t}</button>`).join('')}</div>${corpo}`;
+  const html = `<div class="db-ops">${[['Admissão', 'Admissão'], ['Serviços', 'Serviços']].map(([k, t]) => `<button type="button" data-opf="${k}" class="${k === (est.opF || '') ? 'on' : ''}">${t}${!(ctx.opsTodas || []).includes(k) ? ' <small>sem relatório</small>' : ''}</button>`).join('')}</div><div class="db-guias">${guiasVis().map(([k, t, ic]) => `<button type="button" data-guia="${k}" class="${k === g ? 'on' : ''}">${G.ic(ic, '')}${t}</button>`).join('')}</div>${corpo}`;
   const dep = () => {
     raiz.querySelectorAll('[data-guia]').forEach(x => x.onclick = () => { est.guia = x.dataset.guia; render(); window.scrollTo({ top: raiz.querySelector('.db-guias').offsetTop - 80, behavior: 'smooth' }); });
     raiz.querySelectorAll('[data-opf]').forEach(x => x.onclick = () => { est.opF = x.dataset.opf; est.sup = ''; render(); });
@@ -861,7 +864,7 @@ function render() {
   const baseMes = m => D.dados.filter(d => d.fonte === est.fonte && d.mes === m && (!est.opF || opDaLinha(d) === est.opF) && (!est.sup || d.supervisor === est.sup) && (!est.busca || norm(d.nome).includes(norm(est.busca)) || String(d.mat).includes(est.busca)));
   const dash = cons && linhas.length ? dashboardDes({ todas, linhas, mesesAsc, opsMes, opsTodas, mesAnt: meses[meses.indexOf(est.mes) + 1] || '', base: baseMes }) : null;
   raiz.innerHTML = `
-  <div class="cab-pagina"><div><h1>Desempenho</h1><p class="sub">Indicadores por consultor (relatório consolidado do Olos, HubSpot e ponto), cruzados com faltas, monitorias e treinamentos</p></div>
+  <div class="cab-pagina"><div><h1>${soGraficos() ? 'Planejamento' : 'Desempenho'}</h1><p class="sub">${soGraficos() ? 'Relatório gerencial em gráficos · ' : ''}Indicadores por consultor (relatório consolidado do Olos, HubSpot e ponto), cruzados com faltas, monitorias e treinamentos</p></div>
     <div class="cab-acoes">
       <button type="button" class="btn btn-sec" id="desMetas" data-perm="importarDesempenho"${est.fonte ? '' : ' hidden'}>${G.ic('target')}Metas</button>
       <button type="button" class="btn btn-pri" id="desImportar" data-perm="importarDesempenho">${G.ic('upload')}Importar relatório</button>

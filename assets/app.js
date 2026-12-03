@@ -133,8 +133,8 @@ function diasUteis(a, b) {
 
 /* ---------------- menu por perfil: seções na lateral, funções em guias no topo ---------------- */
 const ROT_ABA = {
-  resumo: ['Resumo executivo', 'sparkles'], plano: ['Plano de ação', 'target'], painel: ['Minha área', 'home'], desempenho: ['Desempenho', 'trophy'], monitorias: ['Monitorias', 'headset'], buscar: ['Buscar consultor', 'search'],
-  agenda: ['Planejamento', 'calendar'], cadastro: ['Cadastro de formação', 'clipboard'], 'analise-trein': ['Análise treinamento', 'exam'], 'analise-sup': ['Análise supervisão', 'headset'], dashboard: ['Dashboard da formação', 'chart'], base: ['Base da formação', 'database'], admissao: ['Checklist de admissão', 'check'],
+  resumo: ['Resultado gerencial', 'sparkles'], plano: ['Plano de ação', 'target'], painel: ['Minha área', 'home'], desempenho: ['Planejamento', 'chart'], monitorias: ['Monitorias', 'headset'], buscar: ['Buscar consultor', 'search'],
+  agenda: ['Agenda de turmas', 'calendar'], cadastro: ['Cadastro de formação', 'clipboard'], 'analise-trein': ['Análise treinamento', 'exam'], 'analise-sup': ['Análise supervisão', 'headset'], dashboard: ['Dashboard da formação', 'chart'], base: ['Base da formação', 'database'], admissao: ['Checklist de admissão', 'check'],
   'at-cadastro': ['Registrar treinamento', 'plus'], 'at-registros': ['Registros', 'clipboard'], 'at-dashboard': ['Dashboard dos ativos', 'chart'], 'at-base': ['Base de dados (BD)', 'database'], 'at-gestao': ['Quadro de gestão', 'award'],
   meu: ['Meu resultado', 'trophy'], meusdados: ['Meus dados', 'user'], ajustes: ['Pedidos de ajuste', 'edit'], config: ['Configuração', 'settings']
 };
@@ -142,19 +142,20 @@ const porId = id => document.getElementById(id);
 const ESPELHO = { painel: 'contPend', base: 'contBase', 'at-registros': 'atContBase' };
 const SECOES = [
   { id: 'buscar', nome: 'Buscar consultor', ic: 'search', sub: 'Ficha do consultor · ocorrências, perfil e resultados', abas: ['buscar'] },
-  { id: 'gerente', nome: 'Gerente', ic: 'award', sub: 'Visão consolidada · qualidade, oportunidades, desempenho e plano de ação', abas: ['resumo', 'plano', 'desempenho', 'monitorias', 'painel'] },
-  { id: 'coordenador', nome: 'Coordenador', ic: 'target', sub: 'Visão consolidada · qualidade, oportunidades e desempenho', abas: ['resumo', 'desempenho', 'monitorias', 'painel'] },
-  { id: 'treinamento', nome: 'Treinamento', ic: 'users', sub: 'Formação inicial e reciclagem dos colaboradores ativos', abas: ['agenda', 'cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'at-gestao'] },
-  { id: 'qualidade', nome: 'Qualidade', ic: 'headset', sub: 'Monitorias, feedbacks e auditoria automática', abas: ['monitorias', 'desempenho'] },
+  { id: 'gerente', nome: 'Gerente', ic: 'award', sub: 'Resultado consolidado de qualidade e planejamento, com plano de ação', abas: ['resumo', 'at-gestao'] },
+  { id: 'coordenador', nome: 'Coordenador', ic: 'target', sub: 'Resultado consolidado de qualidade e planejamento', abas: ['resumo'] },
+  { id: 'treinamento', nome: 'Treinamento', ic: 'users', sub: 'Formação inicial e reciclagem dos colaboradores ativos', abas: ['agenda', 'cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base'] },
+  { id: 'planejamento', nome: 'Planejamento', ic: 'chart', sub: 'Indicadores do relatório gerencial em gráficos', abas: ['desempenho'] },
+  { id: 'qualidade', nome: 'Qualidade', ic: 'headset', sub: 'Dashboard da qualidade', abas: ['monitorias'] },
   { id: 'supervisao', nome: 'Supervisão', ic: 'flag', sub: 'A sua equipe · pendências, análises, treinamentos, qualidade e ajustes', abas: ['painel', 'analise-sup', 'analise-trein', 'at-cadastro', 'at-registros', 'monitorias', 'desempenho', 'ajustes'] },
   { id: 'consultor', nome: 'Consultor', ic: 'user', sub: 'O seu resultado e o seu cadastro', abas: ['meu', 'meusdados'] },
   { id: 'config', nome: 'Configuração', ic: 'settings', sub: 'Importações, metas, backups e administração do site', abas: ['config'] }
 ];
 // quem vê cada seção (hierarquia): a gerência vê tudo abaixo dela; a coordenação vê coordenador, treinamento, qualidade e supervisão
 const SECOES_DO_PERFIL = {
-  'Administrador': ['buscar', 'gerente', 'coordenador', 'treinamento', 'qualidade', 'supervisao', 'config'],
-  'Gerência': ['buscar', 'gerente', 'coordenador', 'treinamento', 'qualidade', 'supervisao', 'config'],
-  'Coordenação': ['buscar', 'coordenador', 'treinamento', 'qualidade', 'supervisao', 'config'],
+  'Administrador': ['buscar', 'gerente', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'config'],
+  'Gerência': ['buscar', 'gerente', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'config'],
+  'Coordenação': ['buscar', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'config'],
   'Consulta': ['buscar', 'coordenador'],
   'Treinamento': ['buscar', 'treinamento', 'config'], 'Qualidade': ['buscar', 'qualidade', 'config'], 'Supervisão': ['buscar', 'supervisao', 'config'], 'Consultor': ['consultor']
 };
