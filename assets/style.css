@@ -2746,3 +2746,17 @@ details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:non
 @media (max-width:820px){.pj-qsg .pj-ql{grid-template-columns:110px minmax(0,1fr) 36px 48px}.pj-qsg .pj-ql>.pj-qv,.pj-qcab>em:last-child{display:none}.pj-qleg{display:none}}
 @media (max-width:820px){.pj-medq>h4,.pj-medq>.pj-medq-d{grid-column:1/-1}.pj-qcab>em{white-space:nowrap;font-size:9.5px!important}}
 .pj-qleg b{color:var(--t,#fff)}
+/* Quartil por supervisor: detalhe da equipe */
+.pj-qdw{border-radius:10px}.pj-qdw[open]{background:var(--sup-2);padding-bottom:8px}
+.pj-qdw>summary{list-style:none;cursor:pointer;padding:3px 4px;border-radius:8px}.pj-qdw>summary::-webkit-details-marker{display:none}
+.pj-qdw>summary:hover{background:var(--sup-2)}
+.pj-qseta{font-style:normal;display:inline-block;width:14px;color:var(--tinta-3);transition:transform .2s}.pj-qdw[open] .pj-qseta{transform:rotate(90deg)}
+.pj-qd{font-size:10.5px;font-weight:800;margin-left:2px;color:var(--tinta-3)}.pj-qd.sobe{color:#1b8a5a}.pj-qd.desce{color:#c0362f}
+.pj-qdet{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:6px 10px 2px 18px}
+.pj-qdet h5{margin:0 0 6px;font-size:11.5px;font-weight:700;color:var(--tinta-2);display:flex;align-items:center;gap:6px}.pj-qdet h5 b{background:var(--c);color:#fff;border-radius:5px;padding:0 6px;font-size:10.5px}
+.pj-qdet ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto}
+.pj-qdet li{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 6px;border-radius:6px;background:var(--superficie)}
+.pj-qdet li button{all:unset;cursor:pointer;color:var(--tinta);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pj-qdet li button:hover{color:var(--marca);text-decoration:underline}
+.pj-qdet li em{font-style:normal;font-weight:700;color:var(--tinta-2);font-variant-numeric:tabular-nums}
+.pj-qsg .pj-ql{grid-template-columns:200px minmax(0,1fr) 44px 64px 74px 60px}
+@media (max-width:820px){.pj-qdet{grid-template-columns:1fr 1fr}.pj-qsg .pj-ql{grid-template-columns:110px minmax(0,1fr) 34px 54px}.pj-qsg .pj-ql>em:nth-child(n+5){display:none}}
