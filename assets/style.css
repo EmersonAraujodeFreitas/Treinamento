@@ -2723,3 +2723,5 @@ details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:non
 .cq-dest td{background:color-mix(in srgb,#f2b705 8%,transparent)}
 .cq-selo{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:800;color:#8a5a00;background:#ffe9a6;border-radius:20px;padding:1px 8px}
 [data-tema="escuro"] .cq-selo{color:#ffe08a;background:rgba(242,183,5,.18)}
+.meu-qs .meu-q-ref{font-style:normal;font-size:11px;color:var(--tinta-3);line-height:1.2}
+.meu-qs .meu-q-pos{font-style:normal;font-size:10.5px;font-weight:700;color:var(--tinta-2)}
