@@ -2707,3 +2707,4 @@ details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:non
 @media (max-width:760px){.tfm{margin-left:0;width:100%}.tfm .tf-hex{width:150px}.tfm-leg{width:auto;flex:1}}
 .mf.q b{background:#0f9d58}
 .tfm-leg .tfm-nome{color:color-mix(in srgb,var(--b,#fff) 55%,#fff)}
+.tfm-leg .tfm-op{color:#f5c542;font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}

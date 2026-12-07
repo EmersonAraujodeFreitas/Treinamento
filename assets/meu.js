@@ -69,48 +69,53 @@ const SIMB = {
   ancora: '<svg viewBox="0 0 64 64"><g class="sb-balanco"><circle class="sb-mostr sb-anel" cx="32" cy="10" r="5" stroke-width="3.4"/><path class="sb-linha" d="M32 15v38M22 24h20" fill="none" stroke-width="4.4" stroke-linecap="round"/><path class="sb-linha" d="M10 36c2 11 11 17 22 17s20-6 22-17" fill="none" stroke-width="4.4" stroke-linecap="round"/><path class="sb-j" d="M5 38l5-6 5 6zM49 38l5-6 5 6z"/></g></svg>',
   taca: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M18 8h28v10c0 9.5-5.6 17-14 18.6C23.6 35 18 27.5 18 18V8z"/><path class="sb-linha" d="M18 12H9c0 9 4 14 10.5 15M46 12h9c0 9-4 14-10.5 15" fill="none" stroke-width="3.2" stroke-linecap="round"/><path class="sb-f" d="M28 36.4h8v7.6h-8zM21 44h22l2.5 7h-27z"/><rect class="sb-f2" x="16" y="51" width="32" height="6" rx="2"/><path class="sb-brilho" d="M24 12c0 7 1.5 12 5 16" fill="none" stroke-width="2.6" stroke-linecap="round"/><path class="sb-gira sb-estrelinha" d="M32 14l2 4.5 5 .5-3.7 3.3 1 4.9L32 24.8l-4.3 2.4 1-4.9L25 19l5-.5z"/></svg>'
 };
-function trofeus(atual, ant, monsMes) {
-  const qs = (atual && atual.quartis) || [], usado = new Set(['Geral']);
-  const q1 = re => { const q = qs.find(x => !usado.has(x.rot) && re.test(norm(x.rot))); if (q) usado.add(q.rot); return q; };
-  const mesT = atual ? mesTxt(atual.mes) : '';
-  const def = (nome, q, alt) => q ? { nome, crit: `Q1 em ${q.rot}${mesT ? ' · ' + mesT : ''}`, ativo: q.q === 1, valor: 'Q' + q.q } : alt;
-  const g = qs.find(x => x.rot === 'Geral');
-  const notaM = media(monsMes.map(m => m.nota)), cem = monsMes.some(m => m.nota >= 99.95), limpo = monsMes.length && monsMes.every(m => !m.falhas.length);
-  const gAnt = ant && ant.quartis.find(x => x.rot === 'Geral');
-  const reservas = [
-    { nome: 'Nota máxima', crit: 'Uma monitoria com 100% no mês', ativo: cem, ic: 'cem' },
-    { nome: 'Zero apontamentos', crit: 'Nenhum ponto sinalizado nas monitorias do mês', ativo: !!limpo, ic: 'escudo' },
-    { nome: 'Maior evolução', crit: 'Subiu de quartil geral em relação ao mês anterior', ativo: !!(g && gAnt && g.q < gAnt.q), ic: 'foguete' },
-    { nome: 'Feedback em dia', crit: 'Todas as monitorias do mês com feedback', ativo: monsMes.length > 0 && monsMes.every(m => m.feedbacks.length), ic: 'balao' }
+/* Conquistas por operação, com critérios rígidos (todas as condições precisam ser cumpridas no mês do relatório).
+   Q1 = entre os 25% melhores da operação no indicador. */
+function trofeus(atual, ant, monsMes, opPadrao) {
+  const op = (atual && atual.op) || opPadrao || 'Admissão', serv = /servi|perman/i.test(op);
+  const qDe = (x, re) => { if (!x) return null; const q = (x.quartis || []).find(y => re.test(norm(y.rot))); return q ? q.q : null; };
+  const iDe = (x, re) => { if (!x) return null; const i = (x.ind || []).find(y => re.test(norm(y.rot))); return i && typeof i.v === 'number' ? i.v : null; };
+  const mesT = atual ? mesTxt(atual.mes) : 'o mês';
+  // cada conquista: lista de condições [texto, cumprida (true/false/null = sem dado)]
+  const T = (nome, ic, conds) => { const ok = conds.length && conds.every(c => c[1] === true); const falta = conds.filter(c => c[1] !== true).map(c => c[0]); return { nome, ic, ativo: ok, crit: conds.map(c => c[0]).join(' + '), falta: falta.join(' + '), semDado: conds.some(c => c[1] === null) }; };
+  const Q1 = (x, re) => { const q = qDe(x, re); return q === null ? null : q === 1; };
+  const Q12 = (x, re) => { const q = qDe(x, re); return q === null ? null : q <= 2; };
+  const RE = { geral: /^geral$/, qual: /qualid/, aceite: /^aceite(?!.*calour)/, matr: /^matric(?!.*calour)/, ponto: /ponto|pontual/, ader: /ader/, ret: /retenc/, reing: /reingres/, cal: /calour/ };
+  const notas = monsMes.map(m => m.nota).filter(v => v !== null && v !== undefined), notaM = media(notas);
+  const grave = monsMes.some(m => m.falhas.some(f => /grave/i.test(f.pec)));
+  const abs = iDe(atual, /^abs/);
+  const geral = T('Melhor no geral', 'coroa', [[`Q1 no quartil geral em ${mesT}`, Q1(atual, RE.geral)], ['Q1 no geral também no mês anterior', Q1(ant, RE.geral)]]);
+  const qualidade = T('Excelência em qualidade', 'estrela', [['3 ou mais monitorias no mês', monsMes.length >= 3], ['nota média de 95% ou mais', notas.length ? notaM >= 95 : null], ['nenhuma monitoria abaixo de 85%', notas.length ? notas.every(v => v >= 85) : null], ['nenhuma Não Conformidade Grave', !grave]]);
+  const pontual = T('Pontualidade exemplar', 'relogio', [[`Q1 em Ponto em ${mesT}`, Q1(atual, RE.ponto)], ['ABS de até 2%', abs === null ? Q1(ant, RE.ponto) : abs <= .02]]);
+  const lado = serv ? [
+    geral, qualidade,
+    T('Guardião da retenção', 'ancora', [[`Q1 em Retenção em ${mesT}`, Q1(atual, RE.ret)], ['Q1 em Retenção também no mês anterior', Q1(ant, RE.ret)]]),
+    T('Craque do reingresso', 'foguete', [[`Q1 em Reingresso em ${mesT}`, Q1(atual, RE.reing)], ['Retenção em Q1 ou Q2', Q12(atual, RE.ret)]]),
+    T('Padrinho dos calouros', 'capelo', [[`Q1 em Calouros em ${mesT}`, Q1(atual, RE.cal)], ['Retenção em Q1 ou Q2', Q12(atual, RE.ret)]]),
+    pontual
+  ] : [
+    geral, qualidade,
+    T('Mestre do aceite', 'aceite', [[`Q1 em Aceite em ${mesT}`, Q1(atual, RE.aceite)], ['Q1 ou Q2 em Aceite no mês anterior', Q12(ant, RE.aceite)]]),
+    T('Rei da matrícula', 'capelo', [[`Q1 em Matrícula em ${mesT}`, Q1(atual, RE.matr)], ['Q1 em Aceite no mesmo mês', Q1(atual, RE.aceite)]]),
+    pontual,
+    T('Aderência total', 'alvo', [[`Q1 em Aderência em ${mesT}`, Q1(atual, RE.ader)], ['Q1 em Ponto no mesmo mês', Q1(atual, RE.ponto)]])
   ];
-  const comIc = (t, ic) => t ? { ...t, ic: t.ic || ic } : t;
-  // geral e qualidade sempre; depois os indicadores que a operação tem, nesta ordem, até completar 6
-  const fixos = [
-    comIc(def('Melhor no geral', g, { nome: 'Melhor no geral', crit: 'Q1 no quartil geral', ativo: false }), 'coroa'),
-    comIc(def('Melhor em qualidade', q1(/qualid/), { nome: 'Melhor em qualidade', crit: 'Nota de qualidade de 95% ou mais no mês', ativo: notaM !== null && notaM >= 95 }), 'estrela')
-  ];
-  const opc = [comIc(def('Melhor em aceite', q1(/aceit/), null), 'aceite'), comIc(def('Melhor em matrícula', q1(/matric|reingres/), null), 'capelo'), comIc(def('Melhor em retenção', q1(/retenc|revert/), null), 'ancora'),
-    comIc(def('Mais pontual', q1(/ponto|pontual/), null), 'relogio'), comIc(def('Melhor aderência', q1(/ader/), null), 'alvo')].filter(Boolean);
-  const lado = fixos.concat(opc.slice(0, 4)); while (lado.length < 6) lado.push(null);
-  // indicador que a operação não tem: entra outro quartil ou uma conquista das monitorias
-  const sobra = qs.filter(x => !usado.has(x.rot)); let r = 0;
-  for (let i = 0; i < lado.length; i++) if (!lado[i]) { const q = sobra.shift(); lado[i] = q ? { nome: 'Destaque em ' + q.rot, crit: `Q1 em ${q.rot}${mesT ? ' · ' + mesT : ''}`, ativo: q.q === 1, valor: 'Q' + q.q, ic: 'estrela' } : reservas[r++]; }
   const n = lado.filter(t => t.ativo).length;
-  const centro = { nome: 'Destaque do mês', crit: '4 ou mais troféus no mês', ativo: n >= 4, centro: true, ic: 'taca' };
-  return { lado, centro, n };
+  const centro = { ...T('Destaque do mês', 'taca', [['Q1 no quartil geral', Q1(atual, RE.geral)], ['5 ou mais das 6 conquistas do mês', n >= 5]]), centro: true };
+  return { lado, centro, n, op: serv ? 'Serviços' : 'Admissão' };
 }
 /* troféus compactos no canto do topo: só as medalhas; o nome e o que falta aparecem ao passar o mouse (ou tocar) */
 function htmlTrofeus(t, mesRot) {
   const ang = [-90, -30, 30, 90, 150, 210].map(a => a * Math.PI / 180);
   const pos = ang.map(a => ({ x: 50 + 29 * Math.cos(a), y: 50 + 29 * Math.sin(a) }));
   const hex = ang.map(a => `${50 + 47 * Math.cos(a)},${50 + 47 * Math.sin(a)}`).join(' ');
-  const no = (tf, p, i) => `<button type="button" class="tf tf-${tf.ic || 'taca'}${tf.ativo ? ' on' : ''}${tf.centro ? ' centro' : ''}" style="left:${p.x}%;top:${p.y}%;--i:${i}" data-nome="${esc(tf.nome)}" data-sub="${tf.ativo ? 'Conquistado!' : 'Para ganhar: ' + esc(tf.crit)}" aria-label="${esc(tf.nome)}: ${tf.ativo ? 'conquistado' : 'para ganhar, ' + esc(tf.crit)}">
+  const no = (tf, p, i) => `<button type="button" class="tf tf-${tf.ic || 'taca'}${tf.ativo ? ' on' : ''}${tf.centro ? ' centro' : ''}" style="left:${p.x}%;top:${p.y}%;--i:${i}" data-nome="${esc(tf.nome)}" data-sub="${tf.ativo ? 'Conquistado! (' + esc(tf.crit) + ')' : 'Para ganhar: ' + esc(tf.crit) + (tf.falta && tf.falta !== tf.crit ? ' · falta: ' + esc(tf.falta) : '')}" aria-label="${esc(tf.nome)}: ${tf.ativo ? 'conquistado' : 'para ganhar, ' + esc(tf.crit)}">
       <span class="tf-medalha">${tf.centro && tf.ativo ? '<i class="tf-raios"></i>' : ''}${(SIMB[tf.ic] || SIMB.taca).replace('<svg ', `<svg class="sb sb-${tf.ic || 'taca'}" aria-hidden="true" `)}${tf.ativo ? '<i class="tf-s s1">✦</i><i class="tf-s s2">✦</i>' : '<i class="tf-cad">?</i>'}</span></button>`;
   const total = t.n + (t.centro.ativo ? 1 : 0);
   return `<div class="tfm"><div class="tf-hex"><svg class="tf-fundo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="tfG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fb3ff"/><stop offset=".5" stop-color="#c79bff"/><stop offset="1" stop-color="#f5c542"/></linearGradient></defs>
       <polygon class="tf-poli" points="${hex}"/>${pos.map(p => `<line class="tf-raio" x1="50" y1="50" x2="${p.x}" y2="${p.y}"/>`).join('')}</svg>
       ${t.lado.map((tf, i) => no(tf, pos[i], i + 1)).join('')}${no(t.centro, { x: 50, y: 50 }, 7)}</div>
-    <div class="tfm-leg"><b>${total} de 7 troféus</b><small>${total === 7 ? 'Coleção completa!' : total ? 'Passe o mouse para ver como ganhar os outros' : 'Passe o mouse e descubra como ganhar'}</small>${mesRot ? `<small>${esc(mesRot)}</small>` : ''}</div></div>`;
+    <div class="tfm-leg"><b>${total} de 7 conquistas</b><small class="tfm-op">${esc(t.op)}</small><small>${total === 7 ? 'Coleção completa!' : total ? 'Passe o mouse para ver como ganhar os outros' : 'Passe o mouse e descubra como ganhar'}</small>${mesRot ? `<small>${esc(mesRot)}</small>` : ''}</div></div>`;
 }
 function render() {
   const eu = quem();
@@ -165,7 +170,7 @@ function render() {
   const foco = Object.values(rep).sort((a, b) => b.n - a.n).slice(0, 5);
 
   // troféus do mês do relatório
-  const tf = trofeus(atual, ant, monsMes.length ? monsMes : mons.filter(m => String(m.data).startsWith(mesDes)));
+  const tf = trofeus(atual, ant, mons.filter(m => String(m.data).startsWith(mesDes || mesQ)), eu.operacao);
   // pontos fortes: indicadores em Q1 e itens de monitoria sempre atendidos
   const fortesQ = atual ? atual.quartis.filter(q => q.q === 1 && q.rot !== 'Geral') : [];
   const atend = {}; mons.forEach(m => (m.atendidos || []).forEach(a => { const k = a.pec + '|' + a.item; (atend[k] = atend[k] || { ...a, n: 0 }).n++; }));
