@@ -142,14 +142,14 @@ const porId = id => document.getElementById(id);
 const ESPELHO = { painel: 'contPend', base: 'contBase', 'at-registros': 'atContBase' };
 const SECOES = [
   { id: 'buscar', nome: 'Buscar consultor', ic: 'search', sub: 'Ficha do consultor · ocorrências, perfil e resultados', abas: ['buscar'] },
-  { id: 'gerente', nome: 'Gerente', ic: 'award', sub: 'Resultado consolidado de qualidade e planejamento, com plano de ação', abas: ['resumo', 'at-gestao'] },
+  { id: 'gerente', nome: 'Gerente', ic: 'award', sub: 'Resultado consolidado de qualidade e planejamento, com plano de ação', abas: ['resumo'] },
   { id: 'coordenador', nome: 'Coordenador', ic: 'target', sub: 'Resultado consolidado de qualidade e planejamento', abas: ['resumo'] },
-  { id: 'treinamento', nome: 'Treinamento', ic: 'users', sub: 'Formação inicial e reciclagem dos colaboradores ativos', abas: ['agenda', 'cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base'] },
+  { id: 'treinamento', nome: 'Treinamento', ic: 'users', sub: 'Formação inicial e reciclagem dos colaboradores ativos', abas: ['agenda', 'cadastro', 'analise-trein', 'dashboard', 'base', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard'] },
   { id: 'planejamento', nome: 'Planejamento', ic: 'chart', sub: 'Indicadores do relatório gerencial em gráficos', abas: ['desempenho'] },
   { id: 'qualidade', nome: 'Qualidade', ic: 'headset', sub: 'Dashboard da qualidade', abas: ['monitorias'] },
-  { id: 'supervisao', nome: 'Supervisão', ic: 'flag', sub: 'A sua equipe · pendências, análises, treinamentos, qualidade e ajustes', abas: ['painel', 'analise-sup', 'analise-trein', 'at-cadastro', 'at-registros', 'monitorias', 'desempenho', 'ajustes'] },
+  { id: 'supervisao', nome: 'Supervisão', ic: 'flag', sub: 'A sua equipe · pendências, análise, qualidade e ajustes', abas: ['painel', 'analise-sup', 'monitorias', 'desempenho', 'ajustes'] },
   { id: 'consultor', nome: 'Consultor', ic: 'user', sub: 'O seu resultado e o seu cadastro', abas: ['meu', 'meusdados'] },
-  { id: 'config', nome: 'Configuração', ic: 'settings', sub: 'Importações, metas, backups e administração do site', abas: ['config'] }
+  { id: 'config', nome: 'Configuração', ic: 'settings', sub: 'Importações, metas, backups e administração do site', abas: ['config', 'at-base', 'at-gestao'] }
 ];
 // quem vê cada seção (hierarquia): a gerência vê tudo abaixo dela; a coordenação vê coordenador, treinamento, qualidade e supervisão
 const SECOES_DO_PERFIL = {
@@ -915,7 +915,9 @@ document.addEventListener('click', () => setTimeout(obs, 0));
 ['form', 'atForm'].forEach(id => { const f = document.getElementById(id); if (f) f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }); });
 
 /* utilitários compartilhados com a área de colaboradores ativos */
-window.APP = { $, $$, norm, num, media, fmt, pct, esc, uid, hoje, dataBR, cmpTxt, toast, baixar, ler, gravar, autocomplete, abrirAba, abrirInicio, abrirSecao, montarMenu, signoDe,
+// a guia aparece em alguma seção do menu deste perfil?
+const abaVisivel = nome => secoesVisiveis().some(x => x.abas.includes(nome));
+window.APP = { abaVisivel, $, $$, norm, num, media, fmt, pct, esc, uid, hoje, dataBR, cmpTxt, toast, baixar, ler, gravar, autocomplete, abrirAba, abrirInicio, abrirSecao, montarMenu, signoDe,
   MUN, MUN_NORM, regiaoDe, bairrosDaCidade, aprenderBairro, acharBairro, nomeProprio, csvCel, parseCSV, dataISO, formacao: () => registros, formacaoFiltrada: () => aplicaFiltros(vista().map(enriquecer)), salvarFormacao: r => { const i = registros.findIndex(x => x.id === r.id); if (i >= 0) registros[i] = r; salvarRegistros(); }, notaCalculada, efetivo, mapaSup, vista, COMPORT, idadeDe, diasUteis, meta: () => meta(), regiaoDe };
 const inicial = (location.hash || '').slice(1);
 window.addEventListener('load-app', () => { if (inicial && F('aba-' + inicial) && podeAba(inicial)) abrirAba(inicial); else abrirInicio(); });

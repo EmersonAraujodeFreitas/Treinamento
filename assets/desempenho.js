@@ -441,7 +441,7 @@ const fmtTipo = (mt, v) => v === null || v === undefined ? '—' : valorTxt(mt, 
 const curtoN = v => v >= 1e4 ? fmt(v / 1000, 0) + 'k' : v >= 1e3 ? fmt(v / 1000, 1) + 'k' : fmt(v, 0);
 const GUIAS = [['geral', 'Visão geral', 'chart'], ['consultores', 'Consultores', 'users'], ['quartis', 'Quartis · Pit Stop', 'trophy'], ['supervisores', 'Supervisores', 'award'], ['organizacao', 'Organização', 'layers'], ['tempos', 'Tempos e pausas', 'clock'], ['evolucao', 'Evolução', 'activity'], ['analise', 'Análise completa', 'search'], ['tabela', 'Tabela', 'clipboard']];
 // na seção Planejamento só ficam os painéis de gráficos (sem análise em texto e sem tabela)
-const soGraficos = () => document.body.dataset.secao === 'planejamento';
+const soGraficos = () => ['planejamento', 'supervisao'].includes(document.body.dataset.secao); // a supervisão vê o mesmo painel, só com a equipe dela
 const guiasVis = () => soGraficos() ? GUIAS.filter(g => !['analise', 'tabela'].includes(g[0])) : GUIAS;
 const mediaA = xs => { const v = xs.filter(x => x !== null && x !== undefined && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const cardA = (ic, tit, sub, corpo, acoes = '') => `<article class="cartao"><header class="cab-card"><span class="icb">${G.ic(ic)}</span><div><h2>${tit}</h2><p>${sub}</p></div>${acoes ? `<div class="cab-acoes">${acoes}</div>` : ''}</header>${corpo}</article>`;
@@ -846,7 +846,7 @@ function pjFiltro(tipo, valor) {
   render();
 }
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || !document.body.dataset.secao || document.body.dataset.secao !== 'planejamento' || document.querySelector('dialog[open]')) return;
+  if (e.key !== 'Escape' || !soGraficos() || !document.getElementById('aba-desempenho').classList.contains('ativo') || document.querySelector('dialog[open]')) return;
   const t = estP.pilha.pop(); if (!t) return;
   estP[t] = t === 'q' ? null : ''; render();
 });
@@ -1024,6 +1024,125 @@ function renderPlanej() {
   document.getElementById('pjIes').onchange = e => pjFiltro('ies', e.target.value);
   document.getElementById('pjSup').onchange = e => pjFiltro('sup', e.target.value);
 }
+
+/* ---------------- Resultado gerencial (Gerente e Coordenador): consolidado de tudo ----------------
+   Admissão e Serviços (relatório de desempenho), Qualidade (monitorias e auditoria da IA) e Pessoas (BD). */
+const estG = { mes: '', ies: '' };
+function opCtx(op) {
+  D = Object.assign(vazio(), ler(KEY, {}) || {});
+  const fontes = Object.keys(D.modelos).filter(f => D.modelos[f].consolidado);
+  const de = d => opDaLinha(d) === op;
+  const fonte = fontes.sort((a, b) => D.dados.filter(d => d.fonte === b && de(d)).length - D.dados.filter(d => d.fonte === a && de(d)).length)[0];
+  if (!fonte || !D.dados.some(d => d.fonte === fonte && de(d))) return null;
+  const todas = metricasDe(fonte), M = (g, s) => achar(todas, g, s), serv = op === 'Serviços';
+  const ag0 = (mt, l) => { if (!mt) return null; if (mt.partes) { const xs = mt.partes.map(p => agregar(p, l, todas)).filter(v => v !== null); return xs.length ? xs.reduce((a, b) => a + b, 0) : null; } return agregar(mt, l, todas); };
+  const soma = (rot, ...ps) => { const pp = ps.filter(Boolean); return pp.length ? { rotulo: rot, grupo: 'Soma', sub: rot, tipo: 'somar', sentido: 1, partes: pp } : null; };
+  const AC = serv ? soma('Aceites', M('Aceite reingresso', 'aceites reingresso - total'), M('Aceite calouros', 'aceites calouros - total')) : M('Aceite', 'total');
+  const MA = serv ? soma('Matrículas', M('Matrícula reingresso', 'matricula reingresso - total'), M('Matrícula calouros', 'matricula calouros - total')) : M('Matrícula', 'total');
+  const linhas = D.dados.filter(d => d.fonte === fonte && de(d));
+  const meses = [...new Set(linhas.map(d => d.mes))].sort();
+  return { op, serv, todas, M, AC, MA, ag: ag0, linhas, meses, qg: todas.find(m => m.grupo === 'Geral' && m.tipo === 'quartil') };
+}
+A.renderGerencial = (el, extra = {}) => {
+  const ops = ['Admissão', 'Serviços'].map(opCtx).filter(Boolean);
+  const mesesT = [...new Set([...ops.flatMap(o => o.meses), ...(window.MON_MESES ? MON_MESES() : [])])].filter(m => /^\d{4}-\d{2}$/.test(m)).sort();
+  if (!mesesT.length) { el.innerHTML = '<div class="vazio"><b>Ainda não há dados para o resultado gerencial.</b><p>Em <b>Configuração</b>, importe os relatórios de Admissão e Serviços e a base da qualidade.</p></div>'; return; }
+  if (!estG.mes || !mesesT.includes(estG.mes)) estG.mes = mesesT[mesesT.length - 1];
+  const mes = estG.mes, mAnt = (() => { const d = new Date(mes + '-15'); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })();
+  const emAndamento = mes === new Date().toISOString().slice(0, 7);
+  const iesL = d => iesDe(d.ies), fIes = l => estG.ies ? l.filter(d => iesL(d) === estG.ies) : l;
+  const doMes = (o, m) => fIes(o.linhas.filter(d => d.mes === m));
+  const txt = (mt, v) => v === null || v === undefined ? '—' : mt.tipo === 'tempo' ? horas(v) : ehTempo(mt.tipo) ? mmss(v) : valorTxt(mt, v);
+  const dl = (mt, v, a) => v === null || a === null || v === undefined || a === undefined ? '' : DB.delta(v, a, mt.sentido ?? 0, mt.tipo === 'pct' ? 'pct' : ehTempo(mt.tipo) ? 'tempo' : '');
+  const qn = (d, qm) => +((String(V(d, qm) || '').match(/[1-4]/) || [0])[0]);
+  const cards = [], graf = [];
+  const card = (id, span, ic, tit, sub, corpo) => { if (corpo) cards.push(`<article class="pj-c pj-s${span}" id="${id}"><header><span class="pj-ic">${G.ic(ic)}</span><div><h3>${tit}</h3>${sub ? `<p>${sub}</p>` : ''}</div></header>${corpo}</article>`); };
+  // KPIs por operação
+  const kOp = o => { const l = doMes(o, mes), la = doMes(o, mAnt), M = o.M;
+    const conv = { rotulo: 'conv', tipo: 'pct', sentido: 1 }, cv = ll => { const a = o.ag(o.AC, ll), m = o.ag(o.MA, ll); return a ? m / a : null; };
+    const itens = (o.serv ? [[M('Chamadas', 'total'), 'Chamadas'], [M('Chamadas', 'efetividade'), 'Efetividade'], [o.AC, 'Aceites'], [o.MA, 'Matrículas'], [M('Retenção', 'revertidos'), 'Revertidos'], [M('Retenção', 'taxa de revertido'), 'Taxa revertido'], [M('Ponto', 'abs'), 'ABS'], [M('C-SAT', 'c-sat final'), 'C-SAT final']]
+      : [[M('Chamadas', 'total'), 'Chamadas'], [M('Chamadas', 'efetividade'), 'Efetividade'], [o.AC, 'Aceites'], [o.MA, 'Matrículas'], [conv, 'Mat. / aceite'], [M('Ponto', 'abs'), 'ABS'], [M('C-SAT', 'c-sat final'), 'C-SAT final'], [M('Aderência', 'aderencia'), 'Aderência']]).filter(([m]) => m);
+    return { l, la, html: itens.map(([m, r]) => { const v = m === conv ? cv(l) : o.ag(m, l), a = la.length ? (m === conv ? cv(la) : o.ag(m, la)) : null; if (v === null) return ''; return `<div class="pj-k gk"><small>${r}</small><b>${txt(m, v)}</b>${dl(m, v, a)}</div>`; }).join('') };
+  };
+  const K = ops.map(o => ({ o, ...kOp(o) }));
+  // qualidade e pessoas
+  const mon = window.MON_RESUMO ? MON_RESUMO(mes) : null, k = mon && mon.mes === mes ? mon.kpi : null;
+  const ia = window.IA_RESUMO ? IA_RESUMO(mes) : null;
+  const P = extra.pessoas ? extra.pessoas(mes) : null, Pa = extra.pessoas ? extra.pessoas(mAnt) : null;
+  const fp1 = v => v === null || v === undefined || !isFinite(v) ? '—' : fmt(v, 1) + '%';
+  const dpp = (v, a, inv) => v === null || a === null || v === undefined || a === undefined || !isFinite(v) || !isFinite(a) ? '' : DB.delta(v / 100, a / 100, inv ? -1 : 1, 'pct');
+  const qk = [k && k.total ? `<div class="pj-k gk"><small>Nota monitorias</small><b>${fp1(k.nota)}</b>${dpp(k.nota, k.notaAnt)}</div>` : '',
+    ia && ia.n ? `<div class="pj-k gk"><small>Nota auditoria IA</small><b>${fp1(ia.notaIA)}</b><span class="db-delta neutro">${ia.n} ligações</span></div>` : '',
+    k && k.geral && k.geral.meta ? `<div class="pj-k gk"><small>Monitorias × meta</small><b>${fmt(k.geral.feitas / k.geral.meta * 100, 0)}%</b><span class="db-delta neutro">${fmt(k.geral.feitas, 0)} de ${fmt(k.geral.meta, 0)}</span></div>` : '',
+    k && k.total ? `<div class="pj-k gk"><small>Com feedback</small><b>${fmt(k.fb.com / k.total * 100, 0)}%</b><span class="db-delta neutro">${k.fb.pend} pendente(s)</span></div>` : '',
+    P ? `<div class="pj-k gk"><small>Consultores ativos</small><b>${fmt(P.ativos, 0)}</b>${Pa ? DB.delta(P.ativos, Pa.ativos, 0, '') : ''}</div>` : '',
+    P ? `<div class="pj-k gk"><small>Desligados no mês</small><b>${fmt(P.desl, 0)}</b><span class="db-delta neutro">${fmt(P.admitidos, 0)} admitido(s)</span></div>` : ''].join('');
+  // evolução (últimos 6 meses com dado)
+  ops.forEach(o => { const ms = o.meses.filter(m => m <= mes).slice(-6); if (ms.length < 2) return; const se = [[o.AC, 'Aceites', 'var(--s1)'], [o.MA, 'Matrículas', 'var(--s3)']].concat(o.serv ? [[o.M('Retenção', 'revertidos'), 'Revertidos', 'var(--s2)']] : []).filter(x => x[0]);
+    graf.push(() => DB.linhasCat(document.getElementById('gEvo' + o.op[0]), ms.map(m => MESES[+m.slice(5, 7) - 1] + '/' + m.slice(2, 4)), se.map(([mt, n, c]) => ({ nome: n, cor: c, valores: ms.map(m => o.ag(mt, doMes(o, m))) })), { altura: 210, rotFora: true, fmt: v => fmt(v, 0), curto: v => fmt(v, 0) }));
+    card('gEvoC' + o.op[0], 6, 'activity', 'Evolução · ' + o.op, `Aceites e matrículas${o.serv ? ' (reingresso + calouros) e revertidos' : ''} nos últimos meses${emAndamento ? ' · mês atual em andamento' : ''}`, `<div id="gEvo${o.op[0]}" class="pj-gr"></div>`); });
+  // Admissão × Serviços
+  const COMUNS = [['Chamadas', 'total', 'Chamadas'], ['Chamadas', 'efetividade', 'Efetividade'], ['TMA', 'outbound', 'TMA outbound'], ['Pós-chamada', 'total', 'Pós-chamada'], ['Ponto', 'abs', 'ABS'], ['C-SAT', 'c-sat final', 'C-SAT final'], ['Qualidade', 'nota monitor', 'Nota monitor (relatório)'], ['Pausa', 'tempo em pausa', 'Tempo em pausa']];
+  if (K.length) card('gOps', 6, 'layers', 'Admissão × Serviços', `${mesTxt(mes)} · ▲▼ comparado com ${mesTxt(mAnt)}`, `<div class="pj-tabw"><table class="pj-tab"><thead><tr><th>Indicador</th>${K.map(x => `<th>${x.o.op}</th>`).join('')}</tr></thead><tbody>
+    <tr><td>Consultores</td>${K.map(x => `<td>${x.l.length}</td>`).join('')}</tr>
+    ${[['Aceites', x => x.o.AC], ['Matrículas', x => x.o.MA]].map(([r, f]) => `<tr><td>${r}</td>${K.map(x => { const m = f(x); const v = m ? x.o.ag(m, x.l) : null; return `<td>${m ? txt(m, v) + ' ' + dl(m, v, x.la.length ? x.o.ag(m, x.la) : null) : '—'}</td>`; }).join('')}</tr>`).join('')}
+    ${COMUNS.map(([g, s, r]) => `<tr><td>${r}</td>${K.map(x => { const m = x.o.M(g, s); const v = m ? x.o.ag(m, x.l) : null; return `<td>${m && v !== null ? txt(m, v) + ' ' + dl(m, v, x.la.length ? x.o.ag(m, x.la) : null) : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`);
+  // operação × IES
+  const segs = K.flatMap(x => ['UVA', 'UJ'].map(i => ({ x, i, l: x.l.filter(d => iesL(d) === i) })).filter(s => s.l.length));
+  if (segs.length) { const C = [['Chamadas', o => o.M('Chamadas', 'total')], ['Efetividade', o => o.M('Chamadas', 'efetividade')], ['Aceites', o => o.AC], ['Matrículas', o => o.MA], ['ABS', o => o.M('Ponto', 'abs')], ['C-SAT', o => o.M('C-SAT', 'c-sat final')]];
+    card('gIes', 6, 'layers', 'Operação × IES', 'Como a Performance IES dos gerenciais · clique para filtrar a IES', `<div class="pj-tabw"><table class="pj-tab"><thead><tr><th>Segmento</th><th>Cons.</th>${C.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${segs.map(s => `<tr><td><button type="button" class="pj-th${estG.ies === s.i ? ' sel' : ''}" data-gies="${s.i}">${s.x.o.op} · ${s.i === 'UJ' ? 'Unijorge' : 'UVA'}</button></td><td>${s.l.length}</td>${C.map(([, f]) => { const m = f(s.x.o); return `<td>${m ? txt(m, s.x.o.ag(m, s.l)) : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`); }
+  // mapa das equipes (todas as operações)
+  const linhasSup = K.flatMap(x => { const g = {}; x.l.forEach(d => (g[d.supervisor || '—'] = g[d.supervisor || '—'] || []).push(d)); return Object.entries(g).map(([s, l]) => ({ s, op: x.o.op, o: x.o, l })); }).sort((a, b) => cmpTxt(a.op + a.s, b.op + b.s));
+  if (linhasSup.length) { const C = [['Chamadas', o => o.M('Chamadas', 'total'), 1], ['Efetividade', o => o.M('Chamadas', 'efetividade'), 1], ['Aceites', o => o.AC, 1], ['Matrículas', o => o.MA, 1], ['ABS', o => o.M('Ponto', 'abs'), -1], ['C-SAT', o => o.M('C-SAT', 'c-sat final'), 1], ['Nota monitor', o => o.M('Qualidade', 'nota monitor'), 1]];
+    const vals = C.map(([, f]) => linhasSup.map(r => { const m = f(r.o); return m ? r.o.ag(m, r.l) : null; }));
+    const q4 = linhasSup.map(r => r.o.qg ? r.l.filter(d => qn(d, r.o.qg) === 4).length / (r.l.filter(d => qn(d, r.o.qg)).length || 1) : null);
+    const calorG = (vs, v, sent, op, ops2) => { const ok = vs.filter((x, i) => x !== null && isFinite(x) && ops2[i] === op); if (v === null || ok.length < 2) return ''; const mn = Math.min(...ok), mx = Math.max(...ok); if (mx === mn) return ''; let t = (v - mn) / (mx - mn); if (sent < 0) t = 1 - t; return ` class="pj-hc" style="--h:${Math.round(t * 120)}"`; };
+    const opsR = linhasSup.map(r => r.op);
+    card('gMapa', 12, 'award', 'Mapa das equipes', 'Como a Performance Supervisores dos gerenciais · cor comparada dentro da mesma operação · clique para abrir no Planejamento', `<div class="pj-tabw"><table class="pj-tab pj-calor"><thead><tr><th>Supervisor</th><th>Operação</th><th>Cons.</th>${C.map(c => `<th>${c[0]}</th>`).join('')}<th>% Q4 geral</th></tr></thead><tbody>${linhasSup.map((r, i) => `<tr data-gsup="${esc(r.s)}" data-gop="${r.op}" tabindex="0"><td>${esc(tituloN(r.s))}</td><td>${r.op}</td><td>${r.l.length}</td>${C.map(([, f, sent], kk) => { const m = f(r.o), v = vals[kk][i]; return `<td${m ? calorG(vals[kk], v, sent, r.op, opsR) : ''}>${m ? txt(m, v) : '—'}</td>`; }).join('')}<td${calorG(q4, q4[i], -1, r.op, opsR)}>${q4[i] === null ? '—' : fmt(q4[i] * 100, 0) + '%'}</td></tr>`).join('')}</tbody></table></div>`); }
+  // quartil geral por segmento
+  const qsegs = K.flatMap(x => x.o.qg ? [['', x.l], ['UVA', x.l.filter(d => iesL(d) === 'UVA')], ['UJ', x.l.filter(d => iesL(d) === 'UJ')]].filter(([i, l]) => l.length && (!i || !estG.ies)).map(([i, l]) => ({ nome: x.o.op + (i ? ' · ' + (i === 'UJ' ? 'Unijorge' : 'UVA') : ''), c: [1, 2, 3, 4].map(n => l.filter(d => qn(d, x.o.qg) === n).length), forte: !i })) : []);
+  if (qsegs.length) card('gQ', 6, 'trophy', 'Quartil geral', 'Distribuição dos consultores por operação e IES', `<div class="pj-qs">${qsegs.map(s => { const t = s.c.reduce((a, b) => a + b, 0); if (!t) return ''; return `<div class="pj-ql"><span${s.forte ? ' style="color:var(--marca-escura)"' : ''}>${esc(s.nome)}</span><div class="pj-qb">${s.c.map((n, i) => n ? `<div class="pj-qf" style="flex:${n};--c:${COR_Q[i]}" data-tip="${esc(`<b>${esc(s.nome)} · Q${i + 1}</b><br>${n} consultor(es) · ${fmt(n / t * 100, 0)}%`)}">Q${i + 1}<em>${n}</em></div>` : '').join('')}</div></div>`; }).join('')}</div>`);
+  // qualidade
+  if (k && k.total) { const ofs = (k.pecs || []).slice(0, 4);
+    card('gQual', 6, 'headset', 'Qualidade', `${k.total} monitoria(s) no mês${ia && ia.n ? ` · ${ia.n} auditoria(s) da IA` : ''}`, `<div class="gq">
+      <div class="gq-notas">${(k.ops || []).map(x => `<div><small>${esc(x.o)}</small><b style="color:${x.nota >= 90 ? 'var(--bom-txt)' : x.nota >= 80 ? 'var(--marca)' : 'var(--ruim)'}">${fp1(x.nota)}</b><span>${x.n} monit.</span></div>`).join('')}${ia && ia.n ? `<div class="gq-ia"><small>IA × humana</small><b>${fp1(ia.notaIA)} · ${fp1(ia.notaH)}</b><span>${ia.gap === null ? '' : (ia.gap > 0 ? '+' : '') + fmt(ia.gap, 1) + ' p.p.'}</span></div>` : ''}</div>
+      ${ofs.length ? `<h4>Ofensores mais frequentes</h4>${ofs.map(x => `<div class="gq-of"><span>${esc(x.pec)}</span><i style="--w:${Math.max(4, x.mons / (k.total || 1) * 100)}%"></i><b>${x.mons}</b></div>`).join('')}` : ''}</div>`); }
+  // pessoas
+  if (P) card('gPes', 6, 'users', 'Pessoas', `BD${P.periodo ? ' de ' + mesTxt(P.periodo) : ''} · movimentação e ocorrências do mês`, `<div class="pj-mini gp">${[['Ativos', P.ativos], ['Admissão', P.porOp['Admissão'] || 0], ['Serviços', P.porOp['Serviços'] || 0], ['Admitidos', P.admitidos], ['Desligados', P.desl], ['Faltas', P.faltas], ['Atestados', P.atest], ['Supervisores', P.sups]].map(([r, v]) => `<div class="pj-st"><small>${r}</small><b>${fmt(v || 0, 0)}</b></div>`).join('')}</div>`);
+  // destaques e alertas automáticos
+  const dest = [];
+  K.forEach(x => { const o = x.o; [[o.AC, 'aceites'], [o.MA, 'matrículas'], [o.M('Ponto', 'abs'), 'ABS'], [o.M('C-SAT', 'c-sat final'), 'C-SAT'], [o.M('Chamadas', 'efetividade'), 'efetividade']].forEach(([m, r]) => { if (!m || !x.la.length || emAndamento) return; const v = o.ag(m, x.l), a = o.ag(m, x.la); if (v === null || a === null || !a) return;
+    const d = m.tipo === 'pct' ? (v - a) * 100 : (v - a) / Math.abs(a) * 100, ruim = (m.sentido ?? 1) < 0 ? d > 0 : d < 0;
+    if (Math.abs(d) >= (m.tipo === 'pct' ? 2 : 10)) dest.push({ ruim, peso: Math.abs(d), t: `<b>${o.op}</b>: ${r} ${d > 0 ? 'subiu' : 'caiu'} ${fmt(Math.abs(d), 1)}${m.tipo === 'pct' ? ' p.p.' : '%'} (${txt(m, a)} → ${txt(m, v)})` }); }); });
+  linhasSup.forEach((r, i) => { const q = r.o.qg ? r.l.filter(d => qn(d, r.o.qg) === 4).length : 0; if (r.l.length >= 4 && q / r.l.length >= .4) dest.push({ ruim: true, peso: q / r.l.length * 20, t: `<b>${esc(tituloN(r.s))}</b> (${r.op}): ${q} de ${r.l.length} consultores no Q4 geral` }); });
+  if (ia && ia.gap !== null && ia.gap !== undefined && Math.abs(ia.gap) >= 8) dest.push({ ruim: ia.gap < 0, peso: Math.abs(ia.gap), t: `Auditoria da IA ${ia.gap < 0 ? 'abaixo' : 'acima'} da monitoria humana em ${fmt(Math.abs(ia.gap), 1)} p.p.` });
+  if (k && k.abaixoMeta && k.abaixoMeta.length) dest.push({ ruim: true, peso: 5, t: `${k.abaixoMeta.length} avaliador(es) abaixo da meta de monitorias` });
+  if (k && k.fb && k.fb.pend) dest.push({ ruim: true, peso: 4, t: `${k.fb.pend} monitoria(s) sem feedback registrado` });
+  dest.sort((a, b) => (b.ruim - a.ruim) || b.peso - a.peso);
+  if (dest.length) card('gDest', 12, 'flag', 'Destaques e alertas', emAndamento ? 'Mês em andamento: as variações contra o mês anterior só aparecem quando o mês fechar' : 'Gerados automaticamente a partir dos dados do mês', `<div class="gd">${dest.slice(0, 10).map(d => `<div class="gd-i ${d.ruim ? 'ruim' : 'bom'}">${G.ic(d.ruim ? 'alert' : 'trophy')}<span>${d.t}</span></div>`).join('')}</div>`);
+
+  el.innerHTML = `<section class="pj-hero">
+    <div class="pj-hero-top"><div><small>Resultado gerencial · consolidado</small><h1>${mesTxt(mes)}${emAndamento ? ' <span class="g-and">em andamento</span>' : ''}</h1><p>Admissão e Serviços (desempenho), qualidade e pessoas · comparado com ${mesTxt(mAnt)}</p></div>
+      <div class="pj-filtros"><label>Mês<select id="gMes">${mesesT.slice().reverse().map(m => `<option value="${m}"${m === mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></label>
+      <label>IES<select id="gIesSel"><option value="">UVA e Unijorge</option><option value="UVA"${estG.ies === 'UVA' ? ' selected' : ''}>UVA</option><option value="UJ"${estG.ies === 'UJ' ? ' selected' : ''}>Unijorge</option></select></label>
+      <label>&nbsp;<button type="button" class="pj-btn" id="gImp">${G.ic('print')} Imprimir</button></label></div></div>
+    ${K.map(x => `<div class="g-grupo"><span>${x.o.op}<small>${x.o.serv ? 'Permanência' : 'Captação'} · ${x.l.length} cons.</small></span><div class="pj-kpis">${x.html}</div></div>`).join('')}
+    ${qk ? `<div class="g-grupo"><span>Qualidade e pessoas<small>monitorias e BD</small></span><div class="pj-kpis">${qk}</div></div>` : ''}
+  </section>
+  <div class="pj-g12">${(() => { // IES e quartil empilhados ao lado do comparativo (sem buraco na grade)
+    const iI = cards.findIndex(c => c.includes('id="gIes"')), iQ = cards.findIndex(c => c.includes('id="gQ"'));
+    if (iI >= 0 && iQ >= 0) { const col = `<div class="pj-s6 g-col">${cards[iI].replace('pj-s6', '')}${cards[iQ].replace('pj-s6', '')}</div>`; return cards.filter((_, i) => i !== iI && i !== iQ).map(c => c.includes('id="gOps"') ? c + col : c).join(''); }
+    return cards.join(''); })()}</div>`;
+  G.icones(el);
+  graf.forEach(f => { try { f(); } catch (e) { console.error(e); } });
+  el.querySelector('#gMes').onchange = e => { estG.mes = e.target.value; A.renderGerencial(el, extra); };
+  el.querySelector('#gIesSel').onchange = e => { estG.ies = e.target.value; A.renderGerencial(el, extra); };
+  el.querySelector('#gImp').onclick = () => window.print();
+  el.querySelectorAll('[data-gies]').forEach(b => b.onclick = () => { estG.ies = estG.ies === b.dataset.gies ? '' : b.dataset.gies; A.renderGerencial(el, extra); });
+  // linha do mapa: abre o Planejamento já filtrado no supervisor
+  el.querySelectorAll('tr[data-gsup]').forEach(tr => { const ir = () => { Object.assign(estP, { op: tr.dataset.gop, sup: tr.dataset.gsup, cons: '', q: null, foco: '', pilha: ['sup'], ies: estG.ies }); est.mes = mes; if (A.abrirSecao) A.abrirSecao('planejamento'); };
+    tr.onclick = ir; tr.onkeydown = e => { if (e.key === 'Enter') ir(); }; });
+};
 
 function render() {
   restaurarDaCopia(); limparAntigas();

@@ -15,7 +15,7 @@ const somaDias = (iso, d) => { const x = new Date(iso + 'T12:00'); x.setDate(x.g
 const diasAte = iso => Math.round((new Date(iso + 'T12:00') - new Date(hoje() + 'T12:00')) / 864e5);
 const desde = d => somaDias(hoje(), -d);
 const mesTxt = m => { const [a, mm] = m.split('-'); return ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+mm - 1] + '/' + a.slice(2); };
-const podeVer = aba => !window.NUVEM || !NUVEM.pode || NUVEM.pode(aba);
+const podeVer = aba => (!window.NUVEM || !NUVEM.pode || NUVEM.pode(aba)) && (!A.abaVisivel || A.abaVisivel(aba));
 const raiz = document.getElementById('painelRaiz');
 
 function dados() {
@@ -270,11 +270,11 @@ const ATALHOS = [
   { t: 'Análise treinamento', d: 'Apontamentos e envio', ic: 'exam', aba: 'analise-trein', perfis: ['Treinamento', 'Administrador'] },
   { t: 'Minha equipe', d: 'Ficha de cada consultor', ic: 'users', aba: 'buscar', perfis: ['Supervisão'] },
   { t: 'Análise supervisão', d: 'Período de experiência', ic: 'headset', aba: 'analise-sup', perfis: ['Supervisão', 'Administrador'] },
-  { t: 'Registrar treinamento', d: 'Reciclagem ou alinhamento', ic: 'rocket', aba: 'at-cadastro', perfis: ['Treinamento', 'Supervisão', 'Administrador'] },
+  { t: 'Registrar treinamento', d: 'Reciclagem ou alinhamento', ic: 'rocket', aba: 'at-cadastro', perfis: ['Treinamento', 'Administrador'] },
   { t: 'Lançar ocorrência', d: 'Atestado, falta, feedback…', ic: 'flag', aba: 'buscar', perfis: ['Treinamento', 'Administrador'] },
   { t: 'Buscar consultor', d: 'Perfil e ocorrências', ic: 'search', aba: 'buscar', perfis: ['Gerência'] },
   { t: 'Dashboard formação', d: 'Indicadores das turmas', ic: 'chart', aba: 'dashboard', perfis: ['Gerência', 'Consulta'] },
-  { t: 'Dashboard ativos', d: 'Reciclagens e alinhamentos', ic: 'chart', aba: 'at-dashboard', perfis: ['Gerência', 'Consulta', 'Supervisão'] },
+  { t: 'Dashboard ativos', d: 'Reciclagens e alinhamentos', ic: 'chart', aba: 'at-dashboard', perfis: ['Gerência', 'Consulta'] },
   { t: 'Importar BD', d: 'Atualizar o quadro do mês', ic: 'database', aba: 'config', perfis: ['Administrador'] }
 ];
 function contador(n) { const c = document.getElementById('contPend'); if (c) { c.textContent = n; c.hidden = !n; c.title = n + ' pendência(s) urgentes ou de atenção'; } }

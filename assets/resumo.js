@@ -119,6 +119,12 @@ function render() {
   clearTimeout(agendado); agendado = setTimeout(() => { try { montar(); } finally { raiz.classList.remove('rx-carregando'); } }, 30);
 }
 function montar() {
+  // visão consolidada nova (Planejamento de Admissão e Serviços + Qualidade + Pessoas)
+  if (A.renderGerencial) {
+    A.renderGerencial(raiz, { pessoas: m => { const Q = quadroDoMes(m, true); if (!Q || (!Q.ativos.length && !Q.periodo)) return null; const O = ocorrDoMes(m);
+      return { periodo: Q.periodo, ativos: Q.ativos.length, porOp: Q.porOp, admitidos: Q.admitidos.length, desl: Q.desl.length, sups: Q.sups.length, faltas: O.faltas, atest: O.atest }; } });
+    return;
+  }
   const meses = [...new Set([...(window.MON_MESES ? MON_MESES() : []), ...(window.DES_MESES ? DES_MESES() : [])])].filter(m => /^\d{4}-\d{2}$/.test(m)).sort().reverse();
   if (!meses.length) meses.push(hoje().slice(0, 7));
   if (!est.mes || !meses.includes(est.mes)) est.mes = meses[0];
