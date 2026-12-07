@@ -2223,7 +2223,7 @@ body[data-secao="qualidade"] #aba-monitorias .q-q4,body[data-secao="qualidade"] 
 .pj-prog{height:14px;border-radius:10px;background:var(--sup-3);overflow:hidden}.pj-prog i{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,var(--marca),var(--s1))}
 .pj-carga>p{margin:0;font-size:12.5px;color:var(--tinta-2)}.pj-carga>p b{font-size:18px;color:var(--marca-escura)}
 .pj-mini{display:grid;grid-template-columns:1fr 1fr;gap:6px}.pj-mini .pj-st{align-items:flex-start}
-@media (max-width:1100px){.pj-s4{grid-column:span 6}.pj-s8{grid-column:span 12}}
+@media (max-width:1100px){.pj-s4{grid-column:span 6}.pj-s8,.pj-s5{grid-column:span 12}}
 @media (max-width:720px){.pj-s4,.pj-s6,.pj-s8{grid-column:span 12}.pj-c>header{flex-wrap:wrap}.pj-hx{margin-left:0;justify-content:flex-start}.pj-ql{grid-template-columns:84px minmax(0,1fr)}}
 .pj-k small{font-size:10px}
 .pj-ops{display:inline-flex;gap:4px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:3px;margin-bottom:10px}
@@ -2296,3 +2296,36 @@ body[data-secao="qualidade"] #aba-monitorias .q-q4,body[data-secao="qualidade"] 
 @media (max-width:720px){.g-grupo{grid-template-columns:1fr}.gp{grid-template-columns:repeat(2,1fr)}}
 @media print{.pj-hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pj-filtros{display:none}.pj-c{break-inside:avoid}}
 .g-col{display:flex;flex-direction:column;gap:12px;min-width:0}.g-col>.pj-c{flex:0 0 auto}.g-col>.pj-c:last-child{flex:1}
+/* Qualidade · Dash Qualidade */
+.qd-aneis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-items:center;margin-top:6px}
+.qd-anel .db-anel{max-width:150px;margin:0 auto}
+.qd-rank{max-height:420px}
+.qd-rank td:nth-child(2){font-weight:700;color:var(--marca-escura);text-align:left}.qd-rank td:nth-child(3),.qd-rank td:nth-child(4),.qd-rank td:nth-child(5){text-align:left;color:var(--tinta-2)}
+.qd-rank th:nth-child(n+2):not(:last-child){text-align:left}
+.qd-rank tbody tr,.qd-hist tbody tr{cursor:pointer}.qd-rank tbody tr:hover td,.qd-hist tbody tr:hover td{background:color-mix(in srgb,var(--marca) 6%,transparent)}
+.qd-nota{display:inline-block;min-width:70px;text-align:right;padding:2px 8px;border-radius:7px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
+.qd-fech{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px;align-items:center}
+.qd-ano .db-anel{max-width:130px}
+.qd-comp{display:flex;flex-direction:column;gap:12px}
+.qd-comp-l h4{margin:0 0 6px;font-size:12px;font-weight:800;color:var(--marca-escura);text-transform:uppercase;letter-spacing:.4px}
+.qd-comp-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.qd-comp-g>div{background:var(--sup-2);border:1px solid var(--borda);border-radius:12px;padding:8px}
+.qd-comp-g small{display:block;text-align:center;font-weight:800;color:var(--tinta-2);text-transform:capitalize}
+.qd-pecs{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}.qd-pecs .pj-pill{display:inline-flex;align-items:center;gap:6px}
+.qd-hist{max-height:460px}.qd-hist td{text-align:left}.qd-hist td:last-child,.qd-hist th:last-child{text-align:right}.qd-hist th{text-align:left}
+.qd-sub{white-space:normal!important}
+.pj-s3{grid-column:span 3}.pj-s5{grid-column:span 5}
+@media (max-width:1100px){.pj-s3,.pj-s5{grid-column:span 6}.qd-comp-g{grid-template-columns:1fr}}
+@media (max-width:720px){.pj-s3,.pj-s5{grid-column:span 12}.qd-aneis{grid-template-columns:1fr 1fr}.qd-fech{grid-template-columns:1fr}}
+.pj-k .db-delta{background:rgba(255,255,255,.1);border-radius:20px;padding:1px 8px;width:fit-content}
+.qd-aneis .db-anel{max-width:140px}
+.qd-fech{grid-template-columns:minmax(0,1fr) 150px}.qd-ano .db-anel{max-width:150px}
+.qd-rank .pj-tab{font-size:12px}
+.pj-s7{grid-column:span 7}
+.g-sec{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:8px 2px 2px;border-bottom:2px solid var(--marca-acento);margin-top:6px}
+.g-sec h2{margin:0;font-size:18px;color:var(--marca-escura);display:flex;align-items:baseline;gap:8px}
+.g-sec h2 small{font-size:12px;font-weight:700;color:var(--tinta-3);text-transform:uppercase;letter-spacing:.5px}
+.g-sec>span{font-size:12.5px;color:var(--tinta-3)}
+@media (max-width:1100px){.pj-s7{grid-column:span 12}}
+#gIndA .pj-tabw,#gIndS .pj-tabw{max-height:none}
+#qdAt .qd-aneis{flex:1;align-content:center}
