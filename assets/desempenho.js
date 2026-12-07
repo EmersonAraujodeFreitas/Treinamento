@@ -807,8 +807,142 @@ function atingimento(rot, v, metas) {
   const alvo = mt.tipoTempo ? segundos(mt.valor) : +mt.valor; if (!alvo) return null;
   return mt.sentido === 'menor' ? alvo / (v || 1e-9) : v / alvo;
 }
+/* ---------------- Planejamento · Admissão em gráficos (aba "Performance Agentes") ----------------
+   Tudo é clicável: barra, indicador ou faixa de quartil abre o detalhamento (supervisores e consultores);
+   clicar num supervisor filtra o painel inteiro; clicar num consultor abre a ficha. */
+const estP = { ies: '', sup: '', aberto: '' };
+const PAUSAS = [['media almoco', 'Almoço'], ['media banheiro', 'Banheiro'], ['media canais digitais', 'Canais digitais'], ['media falha sistemica', 'Falha sistêmica'], ['media feedback', 'Feedback'], ['ginastica laboral', 'Ginástica laboral'], ['media lanche', 'Lanche'], ['media particular', 'Particular'], ['media descanso', 'Descanso'], ['media treinamento', 'Treinamento']];
+const CANAIS = [['inbound', 'Inbound'], ['ligacao manual', 'Ligação manual'], ['botmaker', 'Botmaker'], ['outbound', 'Outbound'], ['outbound finalizadas', 'Out. finalizadas'], ['outbound n finalizadas', 'Out. não finalizadas']];
+const COR_Q = ['#12a150', '#7cb342', '#f2a900', '#e0443e'];
+const mmss = s => { if (s === null || s === undefined || !isFinite(s)) return '—'; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+const horas = s => s === null || s === undefined || !isFinite(s) ? '—' : fmt(s / 3600, 0) + ' h';
+let pjSeq = 0;
+/* barras verticais com gradiente, rótulos e clique por categoria */
+function pjBarras(el, cats, series, o) {
+  const W = Math.max(300, el.clientWidth || 560), H = o.altura || 250, pl = 10, pr = 10, pt = 30, pb = 46;
+  const vals = series.flatMap(s => s.valores).filter(v => v !== null && v !== undefined && isFinite(v));
+  if (!vals.length) { el.innerHTML = '<div class="g-vazio"><span>Sem dados para exibir</span></div>'; return; }
+  const max = Math.max(...vals, 0) * 1.18 || 1, iw = W - pl - pr, ih = H - pt - pb, slot = iw / cats.length;
+  const gw = Math.min(slot * .74, 46 * series.length + 6), bw = (gw - 6 * (series.length - 1)) / series.length;
+  const y = v => pt + ih - Math.max(0, v) / max * ih, id = 'pjg' + (++pjSeq);
+  let s = `<svg class="gsvg pj-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}"><defs>${series.map((se, k) => `<linearGradient id="${id}${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${se.cor}"/><stop offset="1" stop-color="${se.cor}" stop-opacity=".55"/></linearGradient>`).join('')}</defs>`;
+  [.25, .5, .75, 1].forEach(t => s += `<line class="g-grade" x1="${pl}" x2="${W - pr}" y1="${y(max / 1.18 * t)}" y2="${y(max / 1.18 * t)}"/>`);
+  cats.forEach((c, i) => {
+    const x0 = pl + slot * i + (slot - gw) / 2, sel = o.sel === i;
+    s += `<g class="pj-cat${sel ? ' sel' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(c)}"><rect class="pj-hit" x="${pl + slot * i + 2}" y="${pt - 22}" width="${slot - 4}" height="${ih + 22 + 30}" rx="10"/>`;
+    series.forEach((se, k) => {
+      const v = se.valores[i]; if (v === null || v === undefined || !isFinite(v)) return;
+      const x = x0 + k * (bw + 6), yy = y(v), h = pt + ih - yy, r = Math.min(7, bw / 2, h);
+      s += `<g data-tip="${esc(`<b>${esc(c)}</b><br>${esc(se.nome)}: ${o.fmt(v)}${o.dica ? '<br><small>' + esc(o.dica) + '</small>' : ''}`)}"><path class="pj-bar${se.fraco ? ' fraco' : ''}" style="--d:${(i * series.length + k) * 35}ms" fill="url(#${id}${k})" d="M${x},${pt + ih}V${yy + r}Q${x},${yy} ${x + r},${yy}H${x + bw - r}Q${x + bw},${yy} ${x + bw},${yy + r}V${pt + ih}Z"/>
+        <text class="pj-val${se.fraco ? ' fraco' : ''}" x="${x + bw / 2}" y="${yy - 7}" text-anchor="middle" style="font-size:${bw < 24 ? 9.5 : 11.5}px">${o.fmt(v)}</text></g>`;
+    });
+    const rot = c.length > 13 && slot < 100 ? c.slice(0, 11) + '…' : c;
+    s += `<text class="g-x pj-x" x="${pl + slot * i + slot / 2}" y="${H - pb + 20}" text-anchor="middle">${esc(rot)}</text></g>`;
+  });
+  s += `<line class="g-base" x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}"/></svg>`;
+  el.innerHTML = s + `<div class="g-leg">${series.map(se => `<span><i style="background:${se.cor};opacity:${se.fraco ? .5 : 1}"></i>${esc(se.nome)}</span>`).join('')}<span class="pj-dica">${G.ic('search')} clique numa barra para detalhar</span></div>`;
+  G.icones(el);
+  el.querySelectorAll('.pj-cat').forEach(g => { const f = () => o.clique(+g.dataset.i); g.addEventListener('click', f); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f(); } }); });
+}
+function renderPlanej() {
+  D = Object.assign(vazio(), ler(KEY, {}) || {});
+  const fontes = Object.keys(D.modelos).filter(f => D.modelos[f].consolidado);
+  const adm = d => opDaLinha(d) === 'Admissão';
+  const fonte = fontes.sort((a, b) => D.dados.filter(d => d.fonte === b && adm(d)).length - D.dados.filter(d => d.fonte === a && adm(d)).length)[0];
+  const tituloPg = `<div><h1>Planejamento</h1><p class="sub">Admissão · indicadores da aba Performance Agentes</p></div>`;
+  if (!fonte) { raiz.innerHTML = `<div class="cab-pagina">${tituloPg}</div><div class="vazio"><b>Nenhum relatório de Admissão importado.</b><p>Em <b>Configuração</b>, clique em <b>Importar relatório</b> e escolha Admissão.</p></div>`; return; }
+  const todas = metricasDe(fonte), M = (g, s) => achar(todas, g, s);
+  const Q = (g, n = 0) => todas.filter(m => m.grupo === g && m.tipo === 'quartil')[n] || null;
+  const doFonte = D.dados.filter(d => d.fonte === fonte && adm(d));
+  const meses = [...new Set(doFonte.map(d => d.mes))].sort().reverse();
+  if (!est.mes || !meses.includes(est.mes)) est.mes = meses[0];
+  const iesL = d => iesDe(d.ies);
+  const filtra = l => l.filter(d => (!estP.ies || iesL(d) === estP.ies) && (!estP.sup || d.supervisor === estP.sup));
+  const mesAnt = meses[meses.indexOf(est.mes) + 1] || '';
+  const ls = filtra(doFonte.filter(d => d.mes === est.mes)), la = mesAnt ? filtra(doFonte.filter(d => d.mes === mesAnt)) : [];
+  const sups = [...new Set(doFonte.filter(d => d.mes === est.mes && (!estP.ies || iesL(d) === estP.ies)).map(d => d.supervisor).filter(Boolean))].sort(cmpTxt);
+  if (estP.sup && !sups.includes(estP.sup)) estP.sup = '';
+  const ag = (mt, l) => mt ? agregar(mt, l, todas) : null;
+  const txt = (mt, v) => v === null || v === undefined ? '—' : mt.tipo === 'tempo' ? horas(v) : ehTempo(mt.tipo) ? mmss(v) : valorTxt(mt, v);
+  const qn = (d, qm) => +((String(V(d, qm) || '').match(/[1-4]/) || [0])[0]);
+  const reg = {}; // o que cada clique detalha
+  const quer = (k, x) => { reg[k] = x; return k; };
+  const tile = (mt, rot, extra = '') => { if (!mt) return ''; const v = ag(mt, ls), a = la.length ? ag(mt, la) : null;
+    return `<button type="button" class="pj-t" data-dr="${quer('t:' + mt.rotulo, { mt, rot })}"><span>${esc(rot)}</span><b>${txt(mt, v)}</b><em>${a !== null && v !== null ? DB.delta(v, a, mt.sentido ?? 0, mt.tipo === 'pct' ? 'pct' : ehTempo(mt.tipo) ? 'tempo' : '') + ' <small>vs. ' + mesCurtoP(mesAnt) + '</small>' : '&nbsp;'}</em></button>${extra}`; };
+  const distQ = (qm, mt, rot) => { if (!qm) return ''; const c = [1, 2, 3, 4].map(n => ls.filter(d => qn(d, qm) === n).length), tot = c.reduce((a, b) => a + b, 0); if (!tot) return '';
+    return `<div class="pj-q"><small>Quartil${rot ? ' · ' + esc(rot) : ''} <i>clique numa faixa para ver os consultores</i></small><div class="pj-qb">${c.map((n, i) => n ? `<button type="button" style="flex:${n};--c:${COR_Q[i]}" data-dr="${quer('q:' + qm.rotulo + ':' + (i + 1), { qm, mt, q: i + 1, rot })}" data-tip="${esc(`<b>Q${i + 1}</b><br>${n} consultor(es) · ${fmt(n / tot * 100, 0)}%`)}"><b>Q${i + 1}</b><span>${n}</span></button>` : '').join('')}</div></div>`; };
+  const graficos = [];
+  const bloco = (id, ic, tit, sub, tiles, opts = {}) => {
+    const serie = (opts.serie || []).filter(([mt]) => mt && (ag(mt, ls) !== null || ag(mt, la) !== null));
+    if (!tiles.trim() && !serie.length && !opts.quartil) return '';
+    if (serie.length) graficos.push([id, { ...opts, serie }]);
+    return `<article class="cartao pj-card${opts.largo ? ' pj-largo' : ''}" id="${id}C"><header class="cab-card"><span class="icb">${G.ic(ic)}</span><div><h2>${tit}</h2><p>${sub}</p></div></header>
+      ${tiles.trim() ? `<div class="pj-tiles">${tiles}</div>` : ''}${serie.length ? `<div class="pj-g" id="${id}"></div>` : ''}${opts.quartil || ''}<div class="pj-dr" id="${id}Dr" hidden></div></article>`;
+  };
+  const blocos = [
+    bloco('pjCh', 'headset', 'Chamadas atendidas', 'Volume por canal · efetividade do outbound', tile(M('Chamadas', 'total'), 'Total de chamadas') + tile(M('Chamadas', 'efetividade'), 'Efetividade'), { serie: CANAIS.map(([k, r]) => [M('Chamadas', k), r]), largo: true }),
+    bloco('pjSc', 'activity', 'Shortcall', 'Chamadas muito curtas · quanto menor, melhor', tile(M('Shortcall', 'outbound'), 'Outbound') + tile(M('Shortcall', 'inbound'), 'Inbound'), { serie: [[M('Shortcall', 'outbound'), 'Outbound'], [M('Shortcall', 'inbound'), 'Inbound']], pct: true }),
+    bloco('pjAbs', 'calendar', 'ABS', 'Absenteísmo · quanto menor, melhor', tile(M('Ponto', 'abs'), 'ABS'), { quartil: distQ(Q('Ponto'), M('Ponto', 'abs'), 'ABS') }),
+    bloco('pjTma', 'clock', 'Tempo médio de atendimento', 'Por canal · média ponderada pelas chamadas', '', { serie: CANAIS.map(([k, r]) => [M('TMA', k), r]), tempo: true, largo: true }),
+    bloco('pjTpc', 'clock', 'Tabulação pós-chamada', 'Tempo médio por canal · quanto menor, melhor', tile(M('Pós-chamada', 'total'), 'Total'), { serie: [['inbound', 'Inbound'], ['ligacao manual', 'Ligação manual'], ['outbound', 'Outbound'], ['outbound finalizadas', 'Out. finalizadas'], ['outbound n finalizadas', 'Out. não finalizadas']].map(([k, r]) => [M('Pós-chamada', k), r]), tempo: true }),
+    bloco('pjCarga', 'calendar', 'Carga horária', 'Realizado × esperado no mês', tile(M('Carga horária', 'media'), 'Média por dia') + tile(M('Carga horária', 'total'), 'Total') + tile(M('Carga horária', 'esperado'), 'Esperado') + tile(M('Carga horária', 'dias'), 'Dias esperados'), { serie: [[M('Carga horária', 'total'), 'Realizado'], [M('Carga horária', 'esperado'), 'Esperado']], horas: true }),
+    bloco('pjCsat', 'star', 'Pesquisa de satisfação', 'C-SAT envio, nota e final', '', { serie: [[M('C-SAT', 'c-sat envio'), 'Envio'], [M('C-SAT', 'c-sat nota'), 'Nota'], [M('C-SAT', 'c-sat final'), 'Final']], pct: true, quartil: distQ(Q('C-SAT'), M('C-SAT', 'c-sat final'), 'C-SAT final') }),
+    bloco('pjQual', 'check', 'Qualidade', 'Notas de monitoria', '', { serie: [[M('Qualidade', 'nota supervisor'), 'Nota supervisor'], [M('Qualidade', 'nota monitor'), 'Nota monitor']], pct: true, quartil: distQ(Q('Qualidade'), M('Qualidade', 'nota monitor'), 'Nota monitor') }),
+    bloco('pjAce', 'check', 'Aceite', 'Por modalidade', tile(M('Aceite', 'total'), 'Total de aceites'), { serie: [[M('Aceite', 'gp'), 'GP'], [M('Aceite', 'ead'), 'EAD'], [M('Aceite', 'gsp'), 'GSP']], quartil: distQ(Q('Aceite'), M('Aceite', 'total'), 'Aceite') }),
+    bloco('pjMat', 'award', 'Matrícula', 'Por modalidade', tile(M('Matrícula', 'total'), 'Total de matrículas'), { serie: [[M('Matrícula', 'gp'), 'GP'], [M('Matrícula', 'ead'), 'EAD'], [M('Matrícula', 'gsp'), 'GSP'], [M('Matrícula', 'pead'), 'PEAD']], quartil: distQ(Q('Matrícula'), M('Matrícula', 'total'), 'Matrícula') }),
+    bloco('pjPausa', 'clock', 'Pausa', 'Tempo médio por tipo de pausa', tile(M('Pausa', 'tempo em pausa'), 'Tempo em pausa'), { serie: PAUSAS.map(([k, r]) => [M('Pausa', k), r]), tempo: true, largo: true }),
+    bloco('pjHub', 'target', 'HubSpot', 'Criação de lead', tile(M('HubSpot', 'criacao de lead'), 'Criação de lead'), {}),
+    bloco('pjAder', 'clock', 'Aderência', 'Cumprimento da escala', tile(M('Aderência', 'aderencia'), 'Aderência'), { quartil: distQ(Q('Aderência'), M('Aderência', 'aderencia'), 'Aderência') }),
+    bloco('pjMed', 'award', 'Medicina', 'Volume de inscrições e matrículas', tile(M('Medicina', 'inscricao medicina'), 'Inscrições') + tile(M('Medicina', 'matricula medicina'), 'Matrículas'), { quartil: distQ(Q('Medicina', 0), M('Medicina', 'inscricao medicina'), 'Inscrição') + distQ(Q('Medicina', 1), M('Medicina', 'matricula medicina'), 'Matrícula') }),
+    bloco('pjRe', 'award', 'Reingresso', 'Matrículas de reingresso', '', { serie: [[M('Reingresso', 'matricula gp'), 'GP'], [M('Reingresso', 'matricula ead'), 'EAD / Semi']] })
+  ].join('');
+  const chips = [estP.ies && ['ies', estP.ies === 'UJ' ? 'Unijorge' : 'UVA'], estP.sup && ['sup', tituloN(estP.sup)]].filter(Boolean);
+  raiz.innerHTML = `<div class="cab-pagina">${tituloPg}<div class="cab-acoes wrap">
+      <label class="mini">Mês <select id="pjMes">${meses.map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></label>
+      <label class="mini">IES <select id="pjIes"><option value="">UVA e Unijorge</option><option value="UVA"${estP.ies === 'UVA' ? ' selected' : ''}>UVA</option><option value="UJ"${estP.ies === 'UJ' ? ' selected' : ''}>Unijorge</option></select></label>
+      <label class="mini">Supervisor <select id="pjSup"><option value="">Todos</option>${sups.map(s => `<option value="${esc(s)}"${s === estP.sup ? ' selected' : ''}>${esc(tituloN(s))}</option>`).join('')}</select></label></div></div>
+    <div class="pj-ref"><span>${G.ic('users')} <b>${ls.length}</b> consultor(es) · ${mesTxt(est.mes)}</span>${mesAnt ? `<span><i class="pj-leg-a"></i>${mesCurtoP(est.mes)} <i class="pj-leg-b"></i>${mesCurtoP(mesAnt)}</span>` : ''}${chips.map(([k, t]) => `<button type="button" class="pj-chip" data-tira="${k}">${esc(t)} <b>×</b></button>`).join('')}</div>
+    <div class="pj-grade">${blocos || '<div class="vazio"><b>Sem dados para este filtro.</b></div>'}</div>`;
+  G.icones(raiz);
+  /* detalhamento: supervisores (clique filtra) e consultores (clique abre a ficha) */
+  const abrirDr = (cardId, x) => {
+    const box = document.getElementById(cardId + 'Dr'); if (!box) return;
+    const mt = x.mt, f = v => txt(mt, v), melhor = (mt && mt.sentido) || 1;
+    let pessoas = ls.map(d => ({ d, v: mt ? V(d, mt) : null })).filter(p => !x.q ? p.v !== null && p.v !== undefined && isFinite(p.v) : qn(p.d, x.qm) === x.q);
+    pessoas.sort((a, b) => ((b.v ?? -Infinity) - (a.v ?? -Infinity)) * (melhor < 0 ? -1 : 1));
+    const porSup = {}; pessoas.forEach(p => (porSup[p.d.supervisor || '—'] = porSup[p.d.supervisor || '—'] || []).push(p.d));
+    const supL = Object.entries(porSup).map(([s, l]) => ({ s, n: l.length, v: mt ? ag(mt, l) : null })).sort((a, b) => x.q ? b.n - a.n : ((b.v ?? -Infinity) - (a.v ?? -Infinity)) * (melhor < 0 ? -1 : 1));
+    const mx = Math.max(...pessoas.map(p => Math.abs(p.v || 0)), 1e-9), mxS = Math.max(...supL.map(s => x.q ? s.n : Math.abs(s.v || 0)), 1e-9);
+    const titulo = x.q ? `Q${x.q} · ${esc(x.rot || '')}` : esc(x.rot);
+    box.innerHTML = `<header><div><small>Detalhamento</small><b>${titulo}</b><span>${pessoas.length} consultor(es)${melhor < 0 && !x.q ? ' · menor é melhor' : ''}</span></div><button type="button" class="pj-fechar" aria-label="Fechar">×</button></header>
+      <div class="pj-dr-g"><section><h4>Por supervisor <i>clique para filtrar o painel</i></h4>${supL.map(s => `<button type="button" class="pj-lin" data-sup="${esc(s.s)}"><span>${esc(tituloN(s.s))}</span><i style="--w:${Math.max(2, (x.q ? s.n : Math.abs(s.v || 0)) / mxS * 100)}%"></i><b>${x.q ? s.n : f(s.v)}</b></button>`).join('')}</section>
+      <section><h4>Consultores <i>clique para abrir a ficha</i></h4><div class="pj-rol">${pessoas.map((p, i) => `<button type="button" class="pj-lin" data-ficha="${esc(p.d.nome)}"><span><em>${i + 1}</em>${esc(tituloN(p.d.nome))}<small>${esc(tituloN(p.d.supervisor || '').split(' ')[0])}</small></span><i style="--w:${p.v === null || p.v === undefined ? 0 : Math.max(2, Math.abs(p.v) / mx * 100)}%;--c:${x.q ? COR_Q[x.q - 1] : '#2a78d6'}"></i><b>${p.v === null || p.v === undefined ? '—' : f(p.v)}</b></button>`).join('') || '<p class="dica">Ninguém neste recorte.</p>'}</div></section></div>`;
+    box.hidden = false; estP.aberto = cardId + '|' + (x.chave || '');
+    box.querySelector('.pj-fechar').onclick = () => { box.hidden = true; estP.aberto = ''; raiz.querySelectorAll('#' + cardId + 'C .sel').forEach(e => e.classList.remove('sel')); };
+    box.querySelectorAll('[data-sup]').forEach(b2 => b2.onclick = () => { estP.sup = b2.dataset.sup === '—' ? '' : b2.dataset.sup; render(); });
+    box.querySelectorAll('[data-ficha]').forEach(b2 => b2.onclick = () => A.abrirFicha && A.abrirFicha(b2.dataset.ficha));
+    box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  raiz.querySelectorAll('[data-dr]').forEach(b2 => b2.onclick = () => { const card = b2.closest('.pj-card'); card.querySelectorAll('.sel').forEach(e => e.classList.remove('sel')); b2.classList.add('sel'); abrirDr(card.id.slice(0, -1), { ...reg[b2.dataset.dr], chave: b2.dataset.dr }); });
+  graficos.forEach(([id, o]) => {
+    const el = document.getElementById(id);
+    const f = o.tempo ? mmss : o.horas ? horas : o.pct ? (v => fmt(v * 100, 1) + '%') : (v => fmt(v, 0));
+    const series = [];
+    if (la.length) series.push({ nome: mesTxt(mesAnt), cor: '#9fb3cc', fraco: true, valores: o.serie.map(([mt]) => ag(mt, la)) });
+    series.push({ nome: mesTxt(est.mes), cor: '#2a78d6', valores: o.serie.map(([mt]) => ag(mt, ls)) });
+    const desenhar = sel => pjBarras(el, o.serie.map(x => x[1]), series, { fmt: f, sel, dica: 'clique para ver supervisores e consultores', clique: i => { desenhar(i); abrirDr(id, { mt: o.serie[i][0], rot: o.serie[i][1], chave: 'g' + i }); } });
+    desenhar(-1);
+  });
+  raiz.querySelectorAll('[data-tira]').forEach(b2 => b2.onclick = () => { estP[b2.dataset.tira] = ''; render(); });
+  document.getElementById('pjMes').onchange = e => { est.mes = e.target.value; render(); };
+  document.getElementById('pjIes').onchange = e => { estP.ies = e.target.value; render(); };
+  document.getElementById('pjSup').onchange = e => { estP.sup = e.target.value; render(); };
+}
+const mesCurtoP = m => m ? `${MESES[+m.slice(5, 7) - 1].slice(0, 3)}/${m.slice(2, 4)}` : '';
+
 function render() {
   restaurarDaCopia(); limparAntigas();
+  if (soGraficos()) { renderPlanej(); return; }
   D = Object.assign(vazio(), ler(KEY, {}) || {});
   const fontes = Object.keys(D.modelos).sort(cmpTxt);
   const peso = f => D.dados.filter(d => d.fonte === f && d.op).length * 10 + D.dados.filter(d => d.fonte === f).length;
