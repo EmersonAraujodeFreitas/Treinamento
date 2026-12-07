@@ -1032,7 +1032,7 @@ function renderQuadro() {
     <td class="dir">${t.length || '—'}</td><td>${t[0] ? `${dataBR(t[0].data)} · ${esc(t[0].tema)}` : '<span class="dica">nunca treinado</span>'}</td>
     <td>${!ro && vigente(c) ? `<button class="btn btn-sec btn-mini" data-treinar="${esc(c.mat || c.nome)}">${G.ic('plus', '')}Registrar</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="14" class="dica">Ninguém encontrado.</td></tr>'}</tbody>`;
   const aviso = F('atQuadroAviso');
-  if (aviso) { const cb = A.coberturasBD(bdSel ? quadro.bds[bdSel].periodo : quadro.periodo); aviso.innerHTML = cb.length ? `<div class="at-cob"><b>${G.ic('users', '')}Coberturas no BD de ${rotuloPeriodo(cb[0].mes)}</b>${cb.map(x => `<span><b>${esc(tituloP(x.sup))}</b> cobre a equipe da <b>${esc(x.sufixo.toLowerCase())}</b> · ${x.n} consultor(es)${x.substituido ? ` · no lugar de <b>${esc(tituloP(x.substituido))}</b>${x.motivo ? ` <span class="tag alerta">${esc(x.motivo)}</span>` : ''}` : ''}</span>`).join('')}</div>` : ''; }
+  if (aviso) desenharCoberturas(aviso, bdSel ? quadro.bds[bdSel].periodo : quadro.periodo, ro);
   F('atQuadroSel').hidden = !QSEL.size; F('atQuadroSelTxt').textContent = `${QSEL.size} consultor${QSEL.size > 1 ? 'es' : ''} selecionado${QSEL.size > 1 ? 's' : ''}`;
   renderCompart();
 }
@@ -1058,7 +1058,7 @@ A.coberturasBD = mes => {
     if (sa && norm(sa) !== norm(sup)) x.antes[sa] = (x.antes[sa] || 0) + 1;
     g.set(k, x);
   });
-  return [...g.values()].map(x => {
+  const lista = [...g.values()].map(x => {
     let sub = Object.entries(x.antes).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
     // sem BD anterior: o supervisor do quadro de gestão daquele turno que está de férias ou saiu
     if (!sub) { const gg = gest.find(y => /supervis/i.test(y.cargo || '') && norm(y.nome) !== norm(x.sup) && norm(y.turno || '') === norm(x.sufixo) && (/ferias|afast|licen|deslig/.test(norm(y.status || '')) || !supsMes.has(norm(y.nome)))); if (gg) sub = gg.nome; }
@@ -1066,7 +1066,49 @@ A.coberturasBD = mes => {
     const motivo = !sub ? '' : gs && /ferias/.test(norm(gs.status || '')) ? 'férias' : gs && /afast|licen/.test(norm(gs.status || '')) ? 'afastamento' : (gs && /deslig/.test(norm(gs.status || ''))) || !supsMes.has(norm(sub)) ? (gs ? 'saiu da supervisão' : 'desligamento') : '';
     return { sup: x.sup, sufixo: x.sufixo, n: x.cons.length, cons: x.cons.sort(cmpTxt), substituido: sub, motivo, mes: per };
   }).sort((a, b) => cmpTxt(a.sup, b.sup));
+  // correção feita à mão (Configuração → BD → Corrigir coberturas) vale no lugar da leitura automática do mês
+  const man = (quadro.coberturas || {})[per];
+  if (Array.isArray(man)) {
+    const auto = lista;
+    return man.filter(x => x && x.sup).map(x => {
+      const a = auto.find(y => x.substituido && y.substituido && norm(y.substituido) === norm(x.substituido)) || auto.find(y => x.sufixo && norm(y.sufixo) === norm(x.sufixo));
+      const doSub = x.substituido ? itens.filter(c => c.status !== 'Desligado' && norm(String(c.supervisorPlanilha || c.supervisor || '').replace(/\s+-\s+.*$/, '')) === norm(x.substituido)).map(c => c.nome) : [];
+      const cons = a ? a.cons : doSub;
+      return { sup: x.sup, sufixo: x.sufixo || (a ? a.sufixo : ''), n: cons.length, cons, substituido: x.substituido || '', motivo: x.motivo || '', mes: per, manual: true };
+    }).sort((a, b) => cmpTxt(a.sup, b.sup));
+  }
+  return lista;
 };
+/* aviso de coberturas com correção à mão (quem cobre, no lugar de quem e por quê) */
+function desenharCoberturas(aviso, per, ro) {
+  const cb = A.coberturasBD(per), manual = Array.isArray((quadro.coberturas || {})[per]);
+  const texto = x => `<span><b>${esc(tituloP(x.sup))}</b> cobre ${x.sufixo ? `a equipe da <b>${esc(x.sufixo.toLowerCase())}</b>` : 'a equipe'} · ${x.n} consultor(es)${x.substituido ? ` · no lugar de <b>${esc(tituloP(x.substituido))}</b>${x.motivo ? ` <span class="tag alerta">${esc(x.motivo)}</span>` : ''}` : ''}</span>`;
+  const bt = ro ? '' : `<button type="button" class="btn btn-sec btn-mini" id="cobCorrigir">${G.ic('edit', '')}Corrigir</button>`;
+  aviso.innerHTML = cb.length || manual ? `<div class="at-cob"><b>${G.ic('users', '')}Coberturas no BD de ${rotuloPeriodo(per)}${manual ? ' <span class="tag">corrigido à mão</span>' : ''}</b>${cb.map(texto).join('') || '<span>Nenhuma cobertura neste mês.</span>'}${bt}</div>` : (ro ? '' : `<div class="at-cob at-cob-vazia"><span class="dica">Nenhuma cobertura identificada no BD de ${rotuloPeriodo(per)}.</span><button type="button" class="btn btn-sec btn-mini" id="cobCorrigir">${G.ic('plus', '')}Informar cobertura</button></div>`);
+  G.icones(aviso);
+  const b = aviso.querySelector('#cobCorrigir'); if (!b) return;
+  b.onclick = () => {
+    // supervisores conhecidos: quadro de gestão + supervisores do BD
+    const sups = [...new Set(((quadro.gestao || []).filter(y => /supervis|coorden/i.test(y.cargo || '')).map(y => y.nome)).concat((quadro.itens || []).map(c => String(c.supervisorPlanilha || c.supervisor || '').replace(/\s+-\s+.*$/, '').trim())).filter(Boolean))].sort(cmpTxt);
+    const opts = (v) => `<option value="">—</option>${sups.map(n => `<option${norm(n) === norm(v || '') ? ' selected' : ''}>${esc(tituloP(n))}</option>`).join('')}`;
+    const mot = v => ['', 'férias', 'afastamento', 'licença', 'saiu da supervisão', 'outro'].map(m => `<option value="${m}"${m === (v || '') ? ' selected' : ''}>${m || '—'}</option>`).join('');
+    const linha = x => `<div class="cob-lin"><label>Quem cobre<select data-k="sup">${opts(x.sup)}</select></label><label>No lugar de<select data-k="substituido">${opts(x.substituido)}</select></label><label>Motivo<select data-k="motivo">${mot(x.motivo)}</select></label><button type="button" class="btn btn-sec btn-mini" data-rm>Remover</button></div>`;
+    aviso.innerHTML = `<div class="at-cob cob-ed"><b>${G.ic('users', '')}Corrigir coberturas de ${rotuloPeriodo(per)}</b><div id="cobLinhas">${(cb.length ? cb : [{}]).map(linha).join('')}</div>
+      <div class="cfg-bts"><button type="button" class="btn btn-sec btn-mini" id="cobMais">${G.ic('plus', '')}Adicionar cobertura</button><button type="button" class="btn btn-pri btn-mini" id="cobSalvar">Salvar</button>${manual ? '<button type="button" class="btn btn-sec btn-mini" id="cobAuto">Voltar ao automático</button>' : ''}<button type="button" class="btn btn-sec btn-mini" id="cobCancelar">Cancelar</button></div></div>`;
+    G.icones(aviso);
+    const ligarRm = () => aviso.querySelectorAll('[data-rm]').forEach(x => x.onclick = () => x.closest('.cob-lin').remove());
+    ligarRm();
+    aviso.querySelector('#cobMais').onclick = () => { aviso.querySelector('#cobLinhas').insertAdjacentHTML('beforeend', linha({})); ligarRm(); };
+    aviso.querySelector('#cobCancelar').onclick = () => desenharCoberturas(aviso, per, ro);
+    const gravarCob = v => { quadro.coberturas = { ...(quadro.coberturas || {}) }; if (v === null) delete quadro.coberturas[per]; else quadro.coberturas[per] = v; gravar(KEY_QUADRO, quadro); if (window.NUVEM && NUVEM.publicarAgora) NUVEM.publicarAgora(); window.dispatchEvent(new CustomEvent('dados-atualizados')); desenharCoberturas(aviso, per, ro); };
+    aviso.querySelector('#cobSalvar').onclick = () => {
+      const v = [...aviso.querySelectorAll('.cob-lin')].map(l => { const o = {}; l.querySelectorAll('select[data-k]').forEach(s2 => { o[s2.dataset.k] = s2.value; }); const a = cb.find(y => norm(y.sup) === norm(o.sup) || (o.substituido && norm(y.substituido || '') === norm(o.substituido))); if (a) o.sufixo = a.sufixo; return o; }).filter(o => o.sup);
+      if (v.some(o => o.substituido && norm(o.substituido) === norm(o.sup))) { alert('Quem cobre e quem é substituído não podem ser a mesma pessoa.'); return; }
+      gravarCob(v);
+    };
+    const au = aviso.querySelector('#cobAuto'); if (au) au.onclick = () => gravarCob(null);
+  };
+}
 /* ---------------- comparação com o BD anterior e histórico de saídas ---------------- */
 // mesmo critério do quadro: headcount = não desligados com hierarquia válida (férias e afastados contam)
 function headcountDe(imp, n) {
