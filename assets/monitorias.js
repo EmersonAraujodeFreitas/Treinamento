@@ -1156,8 +1156,18 @@ function qualDash(dq, meses, porMes, sups) {
         <div class="qd-comp">${['Admissão', 'Serviços'].map(g => { const os = dq.ops.filter(o => o.o.startsWith(g) && (!org || o.o === org)); if (!os.length) return ''; return `<div class="qd-comp-l"><h4>${g}</h4><div class="qd-comp-g" style="grid-template-columns:repeat(${sel.length},minmax(0,1fr))">${sel.map((k, i) => `<div><small>${mesTxt(k)}</small><div class="pj-gr" id="qdC${g[0]}${i}"></div></div>`).join('')}</div></div>`; }).join('')}</div>`); })()}
     ${card('qdTop', 6, 'trophy', 'Top monitorias', `${dq.cem >= 15 ? dq.cem + ' consultores com 100% de média' : 'Maiores médias de nota final'} · clique para abrir a ficha`, rank(top))}
     ${card('qdOfe', 6, 'alert', 'Top ofensores', 'Menores médias de nota final · clique para abrir a ficha', rank(ofe, true))}
-    ${dq.hist.length ? card('qdHist', 12, 'search', 'Speech analytics · histórico de ofensores', `${hist.reduce((a, x) => a + x.n, 0)} ocorrência(s)${pecF ? ' no PEC ' + esc(pecF) : ''} · clique no PEC para filtrar`, `<div class="qd-pecs">${Object.entries(pecsTot).sort((a, b) => b[1] - a[1]).map(([p_, n]) => `<button type="button" class="pj-pill${p_ === pecF ? ' sel' : ''}" data-pecq="${esc(p_)}"><i class="q-pec-dot" style="background:${COR_PEC[p_] || '#8a96a8'}"></i>${esc(p_)} <b>${n}</b></button>`).join('')}</div>
-      <div class="pj-tabw qd-hist"><table class="pj-tab"><thead><tr><th>PEC</th><th>Colaborador</th><th>Supervisor</th><th>Célula</th><th>Sub-PEC</th><th>Volume</th></tr></thead><tbody>${hist.slice(0, 300).map(x => `<tr data-ficha="${esc(x.nome)}" tabindex="0"><td><i class="q-pec-dot" style="background:${COR_PEC[x.pec] || '#8a96a8'}"></i>${esc(x.pec)}</td><td>${esc(String(x.nome).toUpperCase())}</td><td>${esc(String(x.sup || '').toUpperCase())}</td><td>${esc(x.cel)}</td><td class="qd-sub">${esc(x.item)}</td><td>${x.n}</td></tr>`).join('')}</tbody></table></div>${hist.length > 300 ? `<p class="dica">Mostrando 300 de ${hist.length} linhas.</p>` : ''}`) : ''}
+    ${(() => { // histórico de ofensores: um ou vários meses (padrão: o mês do Dash)
+      const disp = dq.meses || []; let sel = (est.histM || []).filter(k => disp.includes(k)); if (!sel.length) sel = disp.includes(est.mes) ? [est.mes] : disp.slice(-1); sel = sel.slice().sort(); est._histSel = sel;
+      const agH = {}; (dq.pecMons || []).filter(x => sel.includes(x.mes) && (!org || x.cel === org)).forEach(x => Object.entries(x.ps).forEach(([g, its]) => its.forEach(it => { const k = g + '|' + norm(x.nome) + '|' + it; const h = agH[k] = agH[k] || { pec: g, nome: x.nome, sup: x.sup, cel: x.cel, item: it, n: 0, meses: new Set() }; h.n++; h.meses.add(x.mes); })));
+      const todosH = Object.values(agH).sort((a, b) => b.n - a.n || cmpTxt(a.pec, b.pec) || cmpTxt(a.nome, b.nome));
+      if (!todosH.length && !disp.length) return '';
+      const tot = {}; todosH.forEach(x => { tot[x.pec] = (tot[x.pec] || 0) + x.n; });
+      const hs = todosH.filter(x => !pecF || x.pec === pecF), vm = sel.length > 1;
+      const perTxt = sel.length === disp.length && disp.length > 1 ? 'todos os meses' : sel.map(mesTxt).join(', ');
+      return card('qdHist', 12, 'search', 'Speech analytics · histórico de ofensores', `${hs.reduce((a, x) => a + x.n, 0)} ocorrência(s)${pecF ? ' no PEC ' + esc(pecF) : ''} · ${esc(perTxt)} · clique nos meses (vários) e no PEC para filtrar`,
+        `<div class="qd-mesq"><button type="button" class="pj-pill${sel.length === disp.length ? ' sel' : ''}" data-histm="*">Todos</button>${disp.map(k => `<button type="button" class="pj-pill${sel.includes(k) ? ' sel' : ''}" data-histm="${k}">${mesTxt(k)}</button>`).join('')}</div>
+        <div class="qd-pecs">${Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([p_, n]) => `<button type="button" class="pj-pill${p_ === pecF ? ' sel' : ''}" data-pecq="${esc(p_)}"><i class="q-pec-dot" style="background:${COR_PEC[p_] || '#8a96a8'}"></i>${esc(p_)} <b>${n}</b></button>`).join('')}</div>
+        <div class="pj-tabw qd-hist"><table class="pj-tab"><thead><tr><th>PEC</th><th>Colaborador</th><th>Supervisor</th><th>Célula</th><th>Sub-PEC</th>${vm ? '<th>Meses</th>' : ''}<th>Volume</th></tr></thead><tbody>${hs.slice(0, 300).map(x => `<tr data-ficha="${esc(x.nome)}" tabindex="0"><td><i class="q-pec-dot" style="background:${COR_PEC[x.pec] || '#8a96a8'}"></i>${esc(x.pec)}</td><td>${esc(String(x.nome).toUpperCase())}</td><td>${esc(String(x.sup || '').toUpperCase())}</td><td>${esc(x.cel)}</td><td class="qd-sub">${esc(x.item)}</td>${vm ? `<td>${[...x.meses].sort().map(mesTxt).join(', ')}</td>` : ''}<td>${x.n}</td></tr>`).join('') || `<tr><td colspan="7" class="dica">Nenhuma ocorrência nos meses escolhidos.</td></tr>`}</tbody></table></div>${hs.length > 300 ? `<p class="dica">Mostrando 300 de ${hs.length} linhas.</p>` : ''}`); })()}
   </div>
   ${secaoIA()}`;
   const depois = () => {
@@ -1178,6 +1188,9 @@ function qualDash(dq, meses, porMes, sups) {
       est.compQ = sel; render(); });
     raiz.querySelectorAll('[data-ficha]').forEach(x => { const ir = () => A.abrirFicha && A.abrirFicha(x.dataset.ficha); x.onclick = ir; x.onkeydown = e => { if (e.key === 'Enter') ir(); }; });
     raiz.querySelectorAll('[data-pecq]').forEach(x => x.onclick = () => filtroQ('pecQ', x.dataset.pecq));
+    raiz.querySelectorAll('[data-histm]').forEach(x => x.onclick = () => { const k = x.dataset.histm, disp = dq.meses || []; let sel = (est._histSel || []).slice();
+      if (k === '*') sel = sel.length === disp.length ? [est.mes] : disp.slice(); else if (sel.includes(k)) { if (sel.length === 1) return; sel = sel.filter(y => y !== k); } else sel.push(k);
+      est.histM = sel; render(); });
     raiz.querySelectorAll('[data-perpec]').forEach(x => x.onclick = () => { est.perPec = x.dataset.perpec; render(); });
     raiz.querySelectorAll('[data-avpec]').forEach(x => x.onclick = () => { est.avPec = x.dataset.avpec; render(); });
     if (el('pcRein')) el('pcRein').onchange = e => { est.reinPec = e.target.checked; render(); };
