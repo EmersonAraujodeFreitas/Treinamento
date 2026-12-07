@@ -413,6 +413,12 @@ const V = (d, mt) => !d.v ? (d.m ? d.m[mt.rotulo] ?? null : null) : Array.isArra
 const comIndice = md => { const ms = (md && md.metricas) || []; ms.forEach((m, i) => { m.i = i; }); return ms; };
 const RESUMO = [['Geral', 'quartil geral'], ['Chamadas', 'total'], ['Chamadas', 'efetividade'], ['TMA', 'outbound'], ['Pós-chamada', 'total'], ['Carga horária', 'total'], ['Ponto', 'abs'], ['C-SAT', 'c-sat final'], ['Qualidade', 'nota monitor'], ['Aceite', 'total'], ['Matrícula', 'total'], ['Aceite reingresso', 'aceites reingresso - total'], ['Matrícula reingresso', 'matricula reingresso - total'], ['Retenção', 'revertidos'], ['Retenção', 'cancelados'], ['Pausa', 'tempo em pausa'], ['HubSpot', 'criacao de lead'], ['Aderência', 'aderencia']];
 const achar = (mets, g, s) => mets.find(m => m.grupo === g && norm(m.sub).startsWith(s) && m.tipo !== 'quartil');
+// taxa de reversão/cancelamento calculada de revertidos e cancelados quando o relatório não traz a coluna
+const TAXAS = new WeakMap();
+const taxaCalc = (mets, g, s) => { if (g !== 'Retenção' || !/^taxa/.test(s) || !achar(mets, 'Retenção', 'revertidos') || !achar(mets, 'Retenção', 'cancelados')) return null;
+  const rev = /revert/.test(s), c = TAXAS.get(mets) || {}; TAXAS.set(mets, c);
+  return c[rev ? 'r' : 'c'] = c[rev ? 'r' : 'c'] || { rotulo: 'Retenção · ' + (rev ? 'Taxa de revertido' : 'Taxa de cancelamento'), grupo: 'Retenção', sub: rev ? 'Taxa de revertido' : 'Taxa de cancelamento', tipo: 'pct', sentido: rev ? 1 : -1, calc: true }; };
+const acharT = (mets, g, s) => achar(mets, g, s) || taxaCalc(mets, g, s);
 const resumoDe = mets => RESUMO.map(([g, s]) => g === 'Geral' ? mets.find(m => m.grupo === 'Geral' && norm(m.sub).startsWith(s)) : achar(mets, g, s)).filter(Boolean);
 /* total da operação: soma para contagens; média ponderada para tempos médios e percentuais quando há base */
 function pesoDe(mt, mets) {
@@ -885,7 +891,7 @@ function renderPlanej() {
   const adm = d => opDaLinha(d) === OPC;
   const fonte = fontes.sort((a, b) => D.dados.filter(d => d.fonte === b && adm(d)).length - D.dados.filter(d => d.fonte === a && adm(d)).length)[0];
   if (!fonte || !D.dados.some(d => d.fonte === fonte && adm(d))) { raiz.innerHTML = `<div class="cab-pagina"><div><h1>Planejamento</h1><p class="sub">Admissão · aba Performance Agentes</p></div></div><div class="vazio"><b>Nenhum relatório de ${OPC} importado.</b><p>Em <b>Configuração</b>, clique em <b>Importar relatório</b> e escolha ${OPC}.</p></div>${opSel()}`; ligarOp(); return; }
-  const todas = metricasDe(fonte), M = (g, s) => achar(todas, g, s);
+  const todas = metricasDe(fonte), M = (g, s) => acharT(todas, g, s);
   const Q = (g, n = 0) => todas.filter(m => m.grupo === g && m.tipo === 'quartil')[n] || null;
   const doFonte = D.dados.filter(d => d.fonte === fonte && adm(d));
   const meses = [...new Set(doFonte.map(d => d.mes))].sort().reverse();
@@ -899,7 +905,7 @@ function renderPlanej() {
   const doMes = doFonte.filter(d => d.mes === est.mes);
   const ls = filtra(doMes), la = mesAnt ? filtra(doFonte.filter(d => d.mes === mesAnt)) : [];
   const ag = (mt, l) => { if (!mt) return null; if (mt.partes) { const xs = mt.partes.map(p => agregar(p, l, todas)).filter(v => v !== null); return xs.length ? xs.reduce((a, b) => a + b, 0) : null; } return agregar(mt, l, todas); };
-  const valD = (d, mt) => { if (!mt) return null; if (!mt.partes) return V(d, mt); const xs = mt.partes.map(p => V(d, p)).filter(v => v !== null && v !== undefined && isFinite(v)); return xs.length ? xs.reduce((a, b) => a + b, 0) : null; };
+  const valD = (d, mt) => { if (!mt) return null; if (mt.calc) { const r = V(d, M('Retenção', 'revertidos')), c = V(d, M('Retenção', 'cancelados')); const t = (+r || 0) + (+c || 0); return t ? (/revert/.test(norm(mt.sub)) ? +r || 0 : +c || 0) / t : null; } if (!mt.partes) return V(d, mt); const xs = mt.partes.map(p => V(d, p)).filter(v => v !== null && v !== undefined && isFinite(v)); return xs.length ? xs.reduce((a, b) => a + b, 0) : null; };
   const soma = (rot, ...ps) => { const pp = ps.filter(Boolean); return pp.length ? { rotulo: rot, grupo: 'Soma', sub: rot, tipo: 'somar', sentido: 1, partes: pp } : null; };
   const RA = s2 => M('Aceite reingresso', 'aceites reingresso - ' + s2), RM = s2 => M('Matrícula reingresso', 'matricula reingresso - ' + s2);
   const CA = s2 => M('Aceite calouros', 'aceites calouros - ' + s2), CM = s2 => M('Matrícula calouros', 'matricula calouros - ' + s2);
@@ -908,7 +914,7 @@ function renderPlanej() {
   const PSEUDO = serv ? ['gp', 'ead', 'gsp', 'total'].flatMap(k => [AC(k), MA(k)]).filter(Boolean) : [];
   const txt = (mt, v) => v === null || v === undefined ? '—' : mt.tipo === 'tempo' ? horas(v) : ehTempo(mt.tipo) ? mmss(v) : valorTxt(mt, v);
   const fdel = (mt, l1, l0) => { if (!mt || !l0.length) return ''; const v = ag(mt, l1), a = ag(mt, l0); return v === null || a === null ? '' : DB.delta(v, a, mt.sentido ?? 0, mt.tipo === 'pct' ? 'pct' : ehTempo(mt.tipo) ? 'tempo' : ''); };
-  const foco = todas.concat(PSEUDO).find(m => m.rotulo === estP.foco) || M('Chamadas', 'total') || todas.find(m => m.tipo !== 'quartil');
+  const foco = todas.concat(PSEUDO, [M('Retenção', 'taxa de revertido'), M('Retenção', 'taxa de cancelamento')].filter(Boolean)).find(m => m.rotulo === estP.foco) || M('Chamadas', 'total') || todas.find(m => m.tipo !== 'quartil');
   const sups = [...new Set(doMes.filter(d => !estP.ies || iesL(d) === estP.ies).map(d => d.supervisor).filter(Boolean))].sort(cmpTxt);
   const temV = mt => mt && (ag(mt, ls) !== null || (la.length && ag(mt, la) !== null));
   // KPIs do topo (clique muda o foco)
@@ -1034,7 +1040,7 @@ function opCtx(op) {
   const de = d => opDaLinha(d) === op;
   const fonte = fontes.sort((a, b) => D.dados.filter(d => d.fonte === b && de(d)).length - D.dados.filter(d => d.fonte === a && de(d)).length)[0];
   if (!fonte || !D.dados.some(d => d.fonte === fonte && de(d))) return null;
-  const todas = metricasDe(fonte), M = (g, s) => achar(todas, g, s), serv = op === 'Serviços';
+  const todas = metricasDe(fonte), M = (g, s) => acharT(todas, g, s), serv = op === 'Serviços';
   const ag0 = (mt, l) => { if (!mt) return null; if (mt.partes) { const xs = mt.partes.map(p => agregar(p, l, todas)).filter(v => v !== null); return xs.length ? xs.reduce((a, b) => a + b, 0) : null; } return agregar(mt, l, todas); };
   const soma = (rot, ...ps) => { const pp = ps.filter(Boolean); return pp.length ? { rotulo: rot, grupo: 'Soma', sub: rot, tipo: 'somar', sentido: 1, partes: pp } : null; };
   const AC = serv ? soma('Aceites', M('Aceite reingresso', 'aceites reingresso - total'), M('Aceite calouros', 'aceites calouros - total')) : M('Aceite', 'total');
