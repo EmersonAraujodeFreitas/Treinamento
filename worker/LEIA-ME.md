@@ -8,13 +8,13 @@ Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index
 
 ### Cópia de segurança diária e limpeza automática (recomendado)
 
-A versão v20 faz, uma vez por dia, a cópia de segurança de todo o banco e a limpeza dos dados que passaram do prazo (Configuração → Retenção de dados).
+A versão v20 faz, uma vez por dia, a cópia de segurança de todo o banco. Nenhum dado é apagado: a retenção (Configuração → Retenção de dados) vem com todos os prazos em 0 (guardar para sempre).
 
 1. **R2** (armazenamento de arquivos da Cloudflare): R2 → **Create bucket** → nome `painel-backups`.
-2. No Worker → **Settings → Bindings → Add → R2 bucket**: nome da variável **`BACKUP`**, bucket `painel-backups`. Ficam guardadas as 14 cópias mais recentes (`backup-AAAA-MM-DD.json.gz`).
+2. No Worker → **Settings → Bindings → Add → R2 bucket**: nome da variável **`BACKUP`**, bucket `painel-backups`. Todas as cópias ficam guardadas (`backup-AAAA-MM-DD.json.gz`); para guardar só as N mais recentes, crie a variável `BACKUPS_GUARDAR` com o número.
 3. No Worker → **Settings → Triggers → Cron Triggers → Add**: `0 6 * * *` (todo dia às 03:00 de Brasília).
 
-Sem o R2, a limpeza continua rodando pelo Cron Trigger e a cópia pode ser baixada à mão em Configuração → Cópia de segurança (arquivo protegido por senha). O D1 também guarda 30 dias de histórico próprio (Time Travel), que pode ser restaurado pelo painel da Cloudflare.
+Sem o R2, a cópia pode ser baixada à mão em Configuração → Cópia de segurança (arquivo protegido por senha). O D1 também guarda 30 dias de histórico próprio (Time Travel), que pode ser restaurado pelo painel da Cloudflare.
 
 ### Aviso se o servidor cair (opcional)
 
@@ -24,7 +24,7 @@ Cadastre o endereço `https://<seu-worker>.workers.dev/saude` num monitor gratui
 - Separação por perfil mais rígida no servidor: a Supervisão só recebe os treinandos já enviados a ela (sem e-mail, telefone, nascimento e endereço), as análises e o checklist só desses treinandos e o motivo de desligamento só da própria equipe; a Qualidade e a Consulta veem o BD sem dados pessoais.
 - Cadastro único de pessoas (`pessoas`): ligações feitas à mão entre o nome de um relatório e a matrícula do BD.
 - Histórico de importações com cópia do que mudou e **desfazer** (rotas `/importacoes`, `/importacao/iniciar`, `/importacao/<id>/desfazer`).
-- Registro de erros das telas (`/erro`), saúde do sistema, retenção (LGPD) e restauração de cópia de segurança.
+- Registro de erros das telas (`/erro`), saúde do sistema, retenção opcional (desligada: nada é apagado) e restauração de cópia de segurança.
 
 ### IA para avaliar os planos de ação da coordenação (opcional)
 

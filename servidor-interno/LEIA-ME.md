@@ -37,8 +37,8 @@ Para iniciar junto com o Windows, use o Agendador de Tarefas (ação: `node C:\P
 
 ## 3. Cuidados
 
-- **Cópia de segurança:** o servidor faz sozinho uma cópia por dia na pasta `backups` (guarda as 14 mais recentes; mude com `pastaBackup` e `backupsGuardados` no `config.json`). Aponte `pastaBackup` para uma pasta de rede ou copie essa pasta todo dia para fora do computador. Para restaurar: pare o servidor, troque `dados.sqlite` pela cópia escolhida (renomeie para `dados.sqlite`) e inicie de novo. Também dá para baixar uma cópia protegida por senha em Configuração → Cópia de segurança.
-- **Limpeza (LGPD):** os prazos ficam em Configuração → Retenção de dados; a limpeza roda junto com a cópia diária.
+- **Cópia de segurança:** o servidor faz sozinho uma cópia por dia na pasta `backups` (todas ficam guardadas; `pastaBackup` muda a pasta e `backupsGuardados` limita a quantidade, se quiser). Aponte `pastaBackup` para uma pasta de rede ou copie essa pasta todo dia para fora do computador. Para restaurar: pare o servidor, troque `dados.sqlite` pela cópia escolhida (renomeie para `dados.sqlite`) e inicie de novo. Também dá para baixar uma cópia protegida por senha em Configuração → Cópia de segurança.
+- **Retenção (LGPD):** nada é apagado. Os prazos em Configuração → Retenção de dados vêm em 0 (guardar para sempre).
 - **Senha do administrador esquecida:** coloque `"resetarAdmin": "NovaSenha2026"` no `config.json`, reinicie, entre e troque a senha;
   depois apague essa linha e reinicie de novo.
 - **IA dos planos de ação:** no servidor interno não há Workers AI; os planos são avaliados pelas regras.

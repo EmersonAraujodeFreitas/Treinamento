@@ -639,7 +639,8 @@ async function rotaErro(env, u, req) {
 }
 
 /* ---------------- retenção (LGPD), saúde e cópia de segurança ---------------- */
-const RETENCAO_PADRAO = { monitoriasMeses: 24, desempenhoMeses: 24, desligadosMeses: 24, logDias: 365, formacaoContatoMeses: 0 };
+// padrão: nada é apagado (0 = guardar para sempre). Só apaga se o administrador definir um prazo.
+const RETENCAO_PADRAO = { monitoriasMeses: 0, desempenhoMeses: 0, desligadosMeses: 0, logDias: 0, formacaoContatoMeses: 0 };
 const mesesAtras = n => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7); };
 async function aplicarRetencao(env, por) {
   const r = { ...RETENCAO_PADRAO, ...((await lerValor(env, 'retencao', {})) || {}) }, res = { log: 0, monitorias: 0, desempenho: 0, desligados: 0, formacao: 0 };
@@ -687,8 +688,9 @@ async function copiaR2(env) {
   const corpo = new Blob([JSON.stringify(dump)]).stream().pipeThrough(new CompressionStream('gzip'));
   const nome = 'backup-' + agora().slice(0, 10) + '.json.gz';
   await env.BACKUP.put(nome, await new Response(corpo).arrayBuffer());
-  const lista = await env.BACKUP.list({ prefix: 'backup-' }); const velhos = (lista.objects || []).map(o => o.key).sort().slice(0, -14);
-  for (const k of velhos) await env.BACKUP.delete(k);
+  // as cópias antigas ficam guardadas; só são apagadas se a variável BACKUPS_GUARDAR (número) for definida
+  const guardar = +env.BACKUPS_GUARDAR || 0;
+  if (guardar > 0) { const lista = await env.BACKUP.list({ prefix: 'backup-' }); const velhos = (lista.objects || []).map(o => o.key).sort().slice(0, -guardar); for (const k of velhos) await env.BACKUP.delete(k); }
   const info = { em: agora(), onde: 'Cloudflare R2', arquivo: nome, linhas: Object.fromEntries(Object.entries(dump.tabelas).map(([k, v]) => [k, v.length])) };
   await gravarValor(env, 'ultimo_backup', info, 'sistema');
   return info;

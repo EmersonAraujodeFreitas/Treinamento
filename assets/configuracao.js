@@ -98,7 +98,8 @@ function renderRetencao(s) {
   const box = $c('cfgRetencao'); if (!box || !s) return; const r = s.retencao || {}, u = s.retencaoUltima;
   const campo = (k, rot, un) => `<label class="campo"><span>${rot}</span><span class="cfg-ret-in"><input type="number" min="0" max="${k === 'logDias' ? 3650 : 240}" id="ret_${k}" value="${r[k] ?? ''}"> ${un}</span></label>`;
   box.innerHTML = `<div class="cfg-ret-g">${campo('monitoriasMeses', 'Monitorias e feedbacks', 'meses')}${campo('desempenhoMeses', 'Relatórios de desempenho', 'meses')}${campo('desligadosMeses', 'Desligados (BD e motivo)', 'meses após a saída')}${campo('formacaoContatoMeses', 'Contatos dos treinandos (e-mail, telefone, nascimento, endereço)', 'meses após a turma')}${campo('logDias', 'Registro de acessos', 'dias')}</div>
-    <p class="dica">0 = não apagar. A limpeza roda uma vez por dia${u ? ` · última em ${quando(u.em)} (${Object.entries(u.res || {}).filter(([, v]) => v).map(([k2, v]) => `${k2}: ${v}`).join(', ') || 'nada a apagar'})` : ''}.</p>
+    <p class="${Object.values(r).some(v => +v > 0) ? 'aviso-fluxo' : 'msg ok'}">${Object.values(r).some(v => +v > 0) ? '<b>Atenção:</b> há prazo definido — o que passar dele é apagado todo dia.' : 'Nada é apagado: todos os prazos estão em 0 (guardar para sempre).'}</p>
+    <p class="dica">0 = guardar para sempre. Só defina um prazo se quiser que os dados mais antigos sejam apagados.</p>
     <div class="cfg-bts"><button type="button" class="btn btn-pri" id="retSalvar"><i data-ic="check"></i>Salvar prazos</button><button type="button" class="btn btn-perigo" id="retAplicar">Aplicar agora</button></div>`;
   G.icones(box);
   const ler = () => Object.fromEntries(['monitoriasMeses', 'desempenhoMeses', 'desligadosMeses', 'formacaoContatoMeses', 'logDias'].map(k => [k, +$c('ret_' + k).value || 0]));
@@ -179,7 +180,7 @@ async function renderServidor() {
     document.getElementById('srvGerarCfg').onclick = () => {
       const porta = +(prompt('Porta do site no servidor interno:', '8080') || 8080) || 8080;
       const al = n => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint8Array(n)); return [...r].map(x => c[x % c.length]).join(''); };
-      const cfg = { porta, banco: 'dados.sqlite', segredoSessao: al(48), pimenta: 'COLE-AQUI-O-VALOR-DO-SEGREDO-PIMENTA-DO-CLOUDFLARE', adminSenhaInicial: 'Troque' + al(6) + '7', origensExtras: [], https: { cert: '', chave: '' }, pastaBackup: 'backups', backupsGuardados: 14 };
+      const cfg = { porta, banco: 'dados.sqlite', segredoSessao: al(48), pimenta: 'COLE-AQUI-O-VALOR-DO-SEGREDO-PIMENTA-DO-CLOUDFLARE', adminSenhaInicial: 'Troque' + al(6) + '7', origensExtras: [], https: { cert: '', chave: '' }, pastaBackup: 'backups', backupsGuardados: 0 };
       A.baixar('config.json', JSON.stringify(cfg, null, 2) + '\n', 'application/json');
       alert(`config.json gerado. Coloque-o na pasta servidor-interno, cole a PIMENTA e anote a senha inicial do administrador: ${cfg.adminSenhaInicial}`);
     };

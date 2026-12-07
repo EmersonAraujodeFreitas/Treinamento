@@ -76,9 +76,9 @@ async function tratar(req, res, proto) {
 }
 
 /* ---- cópia de segurança diária do banco + retenção (LGPD) ----
-   Uma cópia por dia em "backups/" (ou cfg.pastaBackup), guardando as 14 mais recentes (cfg.backupsGuardados).
+   Uma cópia por dia em "backups/" (ou cfg.pastaBackup); todas ficam guardadas (cfg.backupsGuardados limita, se quiser).
    Copie também essa pasta para outro computador ou para a nuvem da empresa. */
-const PASTA_BKP = path.resolve(AQUI, cfg.pastaBackup || 'backups'), GUARDAR = Math.max(3, +cfg.backupsGuardados || 14);
+const PASTA_BKP = path.resolve(AQUI, cfg.pastaBackup || 'backups'), GUARDAR = +cfg.backupsGuardados > 0 ? Math.max(3, +cfg.backupsGuardados) : 0; // 0 = guarda todas
 async function rotinaDiaria(forcar) {
   if (ARQ_BANCO === ':memory:') return;
   try {
@@ -87,8 +87,7 @@ async function rotinaDiaria(forcar) {
     if (!forcar && fs.existsSync(alvo)) return;
     if (fs.existsSync(alvo)) fs.unlinkSync(alvo);
     db.exec(`VACUUM INTO '${alvo.replace(/'/g, "''")}'`);
-    const velhos = fs.readdirSync(PASTA_BKP).filter(f => /^dados-\d{4}-\d{2}-\d{2}\.sqlite$/.test(f)).sort().slice(0, -GUARDAR);
-    velhos.forEach(f => fs.unlinkSync(path.join(PASTA_BKP, f)));
+    if (GUARDAR) { const velhos = fs.readdirSync(PASTA_BKP).filter(f => /^dados-\d{4}-\d{2}-\d{2}\.sqlite$/.test(f)).sort().slice(0, -GUARDAR); velhos.forEach(f => fs.unlinkSync(path.join(PASTA_BKP, f))); }
     const linhas = {}; for (const t of ['usuarios', 'registros', 'valores', 'log']) { try { linhas[t] = db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n; } catch (e) { linhas[t] = 0; } }
     const info = JSON.stringify({ em: new Date().toISOString(), onde: 'Servidor interno · ' + PASTA_BKP, arquivo: path.basename(alvo), linhas, tamanho: fs.statSync(alvo).size });
     db.prepare("INSERT INTO valores (chave, dados, atualizado_em, por) VALUES ('ultimo_backup', ?, ?, 'sistema') ON CONFLICT(chave) DO UPDATE SET dados = excluded.dados, atualizado_em = excluded.atualizado_em").run(info, new Date().toISOString());
