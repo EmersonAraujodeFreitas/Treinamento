@@ -64,46 +64,62 @@ function render() {
     // o mesmo feedback pode vir repetido (site + planilha): mostra uma vez só
     const vistos = new Set(); return { ...m, feedbacks: (m.feedbacks || []).filter(f => { const k = (f.data || '') + '|' + String(f.concorda || '').trim().toLowerCase(); if (vistos.has(k)) return false; vistos.add(k); return true; }) }; });
   const atual = des.meses[0] || null, ant = des.meses[1] || null;
-  const mesRef = atual ? atual.mes : (mons[0] ? String(mons[0].data).slice(0, 7) : '');
-  const monsMes = mons.filter(m => String(m.data).startsWith(mesRef)), notaMes = media(monsMes.map(m => m.nota));
+  const hojeM = new Date().toISOString().slice(0, 7), andamento = atual && atual.mes >= hojeM;
+  // qualidade: o mês do relatório; se ainda não tem monitoria nele, o último mês com monitoria
+  const mesDes = atual ? atual.mes : '';
+  const mesQ = mons.some(m => String(m.data).startsWith(mesDes)) ? mesDes : (mons[0] ? String(mons[0].data).slice(0, 7) : mesDes);
+  const mesRef = mesDes || mesQ;
+  const monsMes = mons.filter(m => String(m.data).startsWith(mesQ)), notaMes = media(monsMes.map(m => m.nota));
+  const mesQAnt = mesQ ? (() => { const d = new Date(mesQ + '-15'); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })() : '';
+  const notaAnt = media(mons.filter(m => String(m.data).startsWith(mesQAnt)).map(m => m.nota));
   const qGeral = atual ? (atual.quartis.find(q => q.rot === 'Geral') || null) : null;
+  const qGeralAnt = ant ? (ant.quartis.find(q => q.rot === 'Geral') || null) : null;
+  const setaQ = (q, qa) => !qa ? '' : q < qa ? `<em class="meu-qd sobe">▲ melhorou (era Q${qa})</em>` : q > qa ? `<em class="meu-qd desce">▼ caiu (era Q${qa})</em>` : `<em class="meu-qd">= igual ao mês anterior</em>`;
 
+  // indicadores: volume (soma/contagem) num mês em andamento não se compara com o mês fechado
+  const ehVolume = i => i.tipo === 'somar' || i.tipo === 'contar';
+  const ehTempoMedio = i => /^\d{1,3}:\d{2}:\d{2}$/.test(String(i.txt)) && !ehVolume(i);
+  const semDado = i => ehTempoMedio(i) && !i.v;
   const tiles = atual ? atual.ind.map(i => {
-    const a = ant ? ant.ind.find(x => x.rot === i.rot) : null; let dl = '';
-    if (a && typeof a.v === 'number' && typeof i.v === 'number') {
+    const a = ant ? ant.ind.find(x => x.rot === i.rot) : null; let dl = '', barra = '';
+    const vazio = semDado(i);
+    if (!vazio && a && !semDado(a) && typeof a.v === 'number' && typeof i.v === 'number') {
       const d = i.tipo === 'pct' ? (i.v - a.v) * 100 : a.v ? (i.v - a.v) / Math.abs(a.v) * 100 : null;
-      if (d !== null && Math.abs(d) >= .05) { const neg = i.sentido === -1 || /abs|tma|pausa|cancel/i.test(i.rot); const bom = neg ? d < 0 : d > 0; dl = `<span class="rx-d ${bom ? 'sobe' : 'desce'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d), 1)}${i.tipo === 'pct' ? ' p.p.' : '%'}</span>`; }
+      if (andamento && ehVolume(i)) dl = '<span class="rx-d neutro">mês em andamento</span>';
+      else if (d !== null && Math.abs(d) >= .05) { const neg = i.sentido === -1 || /abs|tma|pausa|cancel|pós|pos-/i.test(i.rot); const bom = neg ? d < 0 : d > 0; dl = `<span class="rx-d ${bom ? 'sobe' : 'desce'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d), 1)}${i.tipo === 'pct' ? ' p.p.' : '%'}</span>`; }
+      else dl = '<span class="rx-d neutro">= estável</span>';
+      const mx = Math.max(Math.abs(i.v), Math.abs(a.v)) || 1;
+      barra = `<div class="meu-cmp"><i style="width:${Math.abs(a.v) / mx * 100}%"></i><i class="at" style="width:${Math.abs(i.v) / mx * 100}%"></i></div>`;
     }
-    return `<div class="rx2-tile"><span>${esc(i.rot)}</span><b>${esc(i.txt)}</b><small>${a ? 'mês anterior ' + esc(a.txt) + ' ' : ''}${dl}</small>${i.ating === null || i.ating === undefined ? '' : `<em class="rx-at" style="--c:${i.ating >= 1 ? '#1b8a5a' : i.ating >= .85 ? '#2a78d6' : '#c0362f'}">${fp(i.ating * 100, 0)} da meta</em>`}</div>`;
+    return `<div class="rx2-tile meu-tile"><span title="${esc(i.rot)}">${esc(i.rot)}</span><b>${vazio ? '—' : esc(i.txt)}</b>${barra}<small>${a ? `${mesCurto(ant.mes)}: ${semDado(a) ? '—' : esc(a.txt)}` : ''}</small>${vazio ? '<small class="dica">sem dado no relatório</small>' : dl}${i.ating === null || i.ating === undefined ? '' : `<em class="rx-at" style="--c:${i.ating >= 1 ? '#1b8a5a' : i.ating >= .85 ? '#2a78d6' : '#c0362f'}">${fp(i.ating * 100, 0)} da meta</em>`}</div>`;
   }).join('') : '';
 
-  // evolução: os principais indicadores nos últimos meses
-  const ult = des.meses.slice(0, 6).reverse();
-  const rots = [...new Set(ult.flatMap(m => m.ind.map(i => i.rot)))].slice(0, 8);
-  const evo = ult.length > 1 ? `<div class="tabela-wrap"><table class="tabela meu-evo"><thead><tr><th>Indicador</th>${ult.map(m => `<th class="dir">${mesCurto(m.mes)}</th>`).join('')}</tr></thead><tbody>
-    <tr><td><b>Quartil geral</b></td>${ult.map(m => { const q = m.quartis.find(x => x.rot === 'Geral'); return `<td class="dir">${q ? `<span class="meu-q" style="--c:${corQ(q.q)}">Q${q.q}</span>` : '—'}</td>`; }).join('')}</tr>
-    ${rots.map(r => `<tr><td>${esc(r)}</td>${ult.map(m => { const i = m.ind.find(x => x.rot === r); return `<td class="dir">${i ? esc(i.txt) : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '';
-
-  const cartaoMon = m => `<article class="meu-mon"><header><div><b>${dataBR(m.data)}</b><small>${esc(m.canal || 'Monitoria')}${m.tipo ? ' · avaliada por ' + esc(m.tipo.toLowerCase()) : ''}${m.id ? ' · ID ' + esc(String(m.id)) : ''}</small></div><span class="meu-nota" style="--c:${corNota(m.nota)}">${fp(m.nota)}</span></header>
+  const linkId = id => { const t = String(id || '').trim(); if (!t) return ''; return /^https?:\/\//i.test(t) ? `<a class="meu-link" href="${esc(t)}" target="_blank" rel="noopener noreferrer">${G.ic('send', '')}Abrir conversa</a>` : `<span class="meu-id">ID ${esc(t)}</span>`; };
+  const textoLongo = (rot, t) => t ? (t.length > 220 ? `<details class="meu-txt"><summary><b>${rot}:</b> ${esc(t.slice(0, 200))}… <u>ver tudo</u></summary>${esc(t)}</details>` : `<p class="meu-txt"><b>${rot}:</b> ${esc(t)}</p>`) : '';
+  const cartaoMon = m => `<article class="meu-mon" style="--c:${corNota(m.nota)}"><header><div><b>${dataBR(m.data)}</b><small>${esc(m.canal || 'Monitoria')}${m.tipo ? ' · avaliada por ' + esc(m.tipo.toLowerCase()) : ''}</small>${linkId(m.id)}</div><span class="meu-nota" style="--c:${corNota(m.nota)}">${fp(m.nota)}</span></header>
     ${m.falhas.length ? `<div class="meu-falhas"><small>Pontos sinalizados</small>${m.falhas.map(f => `<span title="${esc(f.pec)}"><i>${esc(f.pec)}</i>${esc(f.item)}</span>`).join('')}</div>` : '<p class="meu-ok">Nenhum ponto sinalizado nesta monitoria.</p>'}
-    ${m.positivos ? `<p class="meu-txt"><b>Pontos positivos:</b> ${esc(m.positivos)}</p>` : ''}${m.melhorias ? `<p class="meu-txt"><b>Pontos de melhoria:</b> ${esc(m.melhorias)}</p>` : ''}
+    ${textoLongo('Pontos positivos', m.positivos)}${textoLongo('Pontos de melhoria', m.melhorias)}
     <footer>${m.feedbacks.length ? m.feedbacks.map(f => `<span class="tag bom">Feedback em ${dataBR(f.data)}${f.concorda ? ' · concordou: ' + esc(f.concorda) : ''}</span>`).join(' ') : '<span class="tag alerta">Feedback ainda não registrado</span>'}</footer></article>`;
+  // pontos que mais se repetem nas monitorias (para o consultor saber onde focar)
+  const rep = {}; mons.forEach(m => m.falhas.forEach(f => { const k = f.pec + '|' + f.item; (rep[k] = rep[k] || { ...f, n: 0 }).n++; }));
+  const foco = Object.values(rep).sort((a, b) => b.n - a.n).slice(0, 5);
 
   const primeiro = tit(eu.nome).split(' ')[0];
+  const fbMes = monsMes.filter(m => m.feedbacks.length).length;
   raiz.innerHTML = seletor() + `
   <section class="rx2-hero meu-hero">
     <div class="rx2-hero-top"><div><small>Meu resultado</small><h1>Olá, ${esc(primeiro)}!</h1><p>${esc(tit(eu.nome))}${eu.operacao ? ' · ' + esc(eu.operacao) : ''}${eu.supervisor ? ' · supervisão ' + esc(tit(eu.supervisor.replace(/\s+-\s+.*$/, ''))) : ''}</p></div>
-      <div class="meu-ref">${mesRef ? `Resultado de <b>${mesTxt(mesRef)}</b>` : 'Sem resultado importado ainda'}</div></div>
+      <div class="meu-ref">${mesRef ? `Resultado de <b>${mesTxt(mesRef)}</b>${andamento ? ' · <span class="meu-and">mês em andamento</span>' : ''}` : 'Sem resultado importado ainda'}</div></div>
     <div class="rx2-hks meu-hks">
-      <div class="rx2-hk"><span>Quartil geral</span><b>${qGeral ? 'Q' + qGeral.q : '—'}</b><small>${qGeral ? ['', 'entre os melhores', 'acima da média', 'abaixo da média', 'precisa de atenção'][qGeral.q] : 'sem quartil no mês'}</small></div>
-      <div class="rx2-hk"><span>Nota de qualidade</span><b>${fp(notaMes)}</b><small>${monsMes.length} monitoria(s) no mês</small></div>
-      <div class="rx2-hk"><span>Feedbacks recebidos</span><b>${monsMes.filter(m => m.feedbacks.length).length}<small style="font-size:15px;color:#a9bad0"> / ${monsMes.length}</small></b><small>das monitorias do mês</small></div>
-      <div class="rx2-hk"><span>Pontos sinalizados</span><b>${monsMes.reduce((a, m) => a + m.falhas.length, 0)}</b><small>nas monitorias do mês</small></div>
+      <div class="rx2-hk"><span>Quartil geral</span><b>${qGeral ? 'Q' + qGeral.q : '—'}</b><small>${qGeral ? ['', 'entre os melhores', 'acima da média', 'abaixo da média', 'precisa de atenção'][qGeral.q] : 'sem quartil no mês'}</small>${qGeral ? setaQ(qGeral.q, qGeralAnt && qGeralAnt.q) : ''}</div>
+      <div class="rx2-hk"><span>Nota de qualidade${mesQ && mesQ !== mesDes ? ' · ' + mesCurto(mesQ) : ''}</span><b>${fp(notaMes)}</b><small>${monsMes.length} monitoria(s)${mesQ && mesQ !== mesDes ? ` · ainda sem monitoria em ${mesCurto(mesDes)}` : ' no mês'}</small>${notaMes !== null && notaAnt !== null ? `<em class="meu-qd ${notaMes > notaAnt ? 'sobe' : notaMes < notaAnt ? 'desce' : ''}">${notaMes > notaAnt ? '▲' : notaMes < notaAnt ? '▼' : '='} ${fmt(Math.abs(notaMes - notaAnt), 1)} p.p. (${mesCurto(mesQAnt)}: ${fp(notaAnt)})</em>` : ''}</div>
+      <div class="rx2-hk"><span>Feedbacks recebidos</span><b>${fbMes}<small style="font-size:15px;color:#a9bad0"> / ${monsMes.length}</small></b><small>das monitorias${mesQ ? ' de ' + mesCurto(mesQ) : ''}</small></div>
+      <div class="rx2-hk"><span>Pontos sinalizados</span><b>${monsMes.reduce((a, m) => a + m.falhas.length, 0)}</b><small>nas monitorias${mesQ ? ' de ' + mesCurto(mesQ) : ''}</small></div>
     </div>
   </section>
-  ${atual && atual.quartis.length > 1 ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('trophy')}</span><div><h2>Meus quartis</h2><p>Posição em cada indicador (Q1 = melhores, Q4 = precisa de atenção)</p></div></header><div class="meu-qs">${atual.quartis.map(q => `<div style="--c:${corQ(q.q)}"><b>Q${q.q}</b><span>${esc(q.rot)}</span></div>`).join('')}</div></section>` : ''}
-  <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('chart')}</span><div><h2>Meus indicadores</h2><p>${atual ? `${mesTxt(atual.mes)} · comparação com o mês anterior` : 'Ainda não há relatório de desempenho com o seu nome'}</p></div></header>${tiles ? `<div class="rx2-tiles">${tiles}</div>` : '<p class="rx-vazio">Sem indicadores no momento.</p>'}</section>
-  ${evo ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('activity')}</span><div><h2>Minha evolução</h2><p>Mês atual e anterior</p></div></header>${evo}</section>` : ''}
+  ${atual && atual.quartis.length > 1 ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('trophy')}</span><div><h2>Meus quartis</h2><p>Posição em cada indicador em ${mesTxt(atual.mes)} (Q1 = melhores, Q4 = precisa de atenção)${ant ? ' · comparado com ' + mesTxt(ant.mes) : ''}</p></div></header><div class="meu-qs">${atual.quartis.map(q => { const qa = ant && ant.quartis.find(x => x.rot === q.rot); return `<div style="--c:${corQ(q.q)}"><b>Q${q.q}</b><span>${esc(q.rot)}</span>${qa ? `<small class="${q.q < qa.q ? 'sobe' : q.q > qa.q ? 'desce' : ''}">${q.q < qa.q ? '▲' : q.q > qa.q ? '▼' : '='} era Q${qa.q}</small>` : ''}</div>`; }).join('')}</div></section>` : ''}
+  <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('chart')}</span><div><h2>Meus indicadores</h2><p>${atual ? `${mesTxt(atual.mes)}${ant ? ' × ' + mesTxt(ant.mes) : ''}${andamento ? ' · volumes do mês em andamento ainda vão crescer até o fechamento' : ''}` : 'Ainda não há relatório de desempenho com o seu nome'}</p></div>${ant ? `<span class="meu-leg"><i></i>${mesCurto(ant.mes)} <i class="at"></i>${mesCurto(atual.mes)}</span>` : ''}</header>${tiles ? `<div class="rx2-tiles meu-tiles">${tiles}</div>` : '<p class="rx-vazio">Sem indicadores no momento.</p>'}</section>
+  ${foco.length ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('target')}</span><div><h2>Onde focar</h2><p>Pontos que mais apareceram nas suas monitorias de ${mesTxt(mesAntB)} e ${mesTxt(mesBase)}</p></div></header><div class="meu-foco">${foco.map(f => `<div><b>${f.n}×</b><span><i>${esc(f.pec)}</i>${esc(f.item)}</span></div>`).join('')}</div></section>` : ''}
   <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('headset')}</span><div><h2>Minhas monitorias</h2><p>${mons.length} em ${mesTxt(mesBase)}${mesAntB ? ' e ' + mesTxt(mesAntB) : ''} · as mais recentes primeiro</p></div></header>
     ${mons.length ? `<div class="meu-mons">${mons.slice(0, 30).map(cartaoMon).join('')}</div>` : '<p class="rx-vazio">Nenhuma monitoria registrada ainda.</p>'}</section>`;
   G.icones(raiz); ligarSeletor();
