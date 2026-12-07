@@ -29,8 +29,8 @@ const CRITICAS = ['Informação incorreta ao aluno', 'Falta de respeito ou atend
 const RESP = [['A', 'Atende', 1], ['P', 'Parcial', .5], ['N', 'Não atende', 0], ['NA', 'N/A', null]];
 const FATOR = Object.fromEntries(RESP.map(r => [r[0], r[2]]));
 const pode = x => !window.NUVEM || !NUVEM.pode || NUVEM.pode(x);
-const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const mesTxt = m => m ? `${MESES[+m.slice(5, 7) - 1]}/${m.slice(0, 4)}` : '';
+const MESES = COMUM.MESES_CURTOS;
+const mesTxt = m => COMUM.mes(m, 'curto');
 function notaDe(resp, criticas) {
   if ((criticas || []).length) return 0;
   let s = 0, p = 0; CRITERIOS.forEach(([k, , peso]) => { const f = FATOR[resp[k]]; if (f === null || f === undefined) return; s += peso * f; p += peso; });
@@ -278,7 +278,7 @@ function mesmoNome(a, b) {
 }
 const media_ = xs => { const v = xs.filter(x => x !== null && x !== undefined && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const curto = n => { const p = String(n || '—').split(' '); return p.length > 1 ? p[0] + ' ' + p[p.length - 1][0] + '.' : p[0]; };
-const tituloNome = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase()).replace(/\b(Uj|Uva|Ead|Gp|Gsp)\b/g, x => x.toUpperCase());
+const tituloNome = COMUM.tit;
 const iniciais = n => String(n || '?').split(' ').filter(Boolean).map(p => p[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
 const corNota = n => n === null || n === undefined ? '#8a96a8' : n >= 95 ? '#0f8a4c' : n >= 85 ? '#2a78d6' : n >= 70 ? '#c98700' : '#d03b3b'; // verde só para nota de excelência (≥95); na meta = azul
 
@@ -837,7 +837,12 @@ window.MON_PESSOA = quem => {
     const alvoM = String((quem && quem.mat) || '').trim(), alvoN = norm((quem && quem.nome) || '');
     if (!alvoM && !alvoN) return [];
     const tudo = todas(), P = perfilBase(tudo);
-    return tudo.filter(m => (alvoM && String(m.matricula || '').trim() === alvoM) || (alvoN && norm(m.nome || '') === alvoN)).map(m => {
+    // cadastro único: a monitoria é da pessoa se a matrícula bate; sem matrícula na monitoria, vale o nome (ou a pessoa do BD achada por ele)
+    const daPessoa = m => { const mm = String(m.matricula || '').trim();
+      if (alvoM && mm) return mm === alvoM || (window.PESSOAS && (PESSOAS.achar({ mat: mm, nome: m.nome }) || {}).mat === alvoM);
+      if (alvoN && norm(m.nome || '') === alvoN) return true;
+      return !!(alvoM && window.PESSOAS && (PESSOAS.achar(m.nome) || {}).mat === alvoM); };
+    return tudo.filter(daPessoa).map(m => {
       const fonte = Object.assign({}, m.campos || {}, m.crit || {});
       const falhas = Object.keys(fonte).filter(k => { const v = fonte[k]; return (v === 1 || v === 'Sim' || (typeof v === 'number' && v >= .5 && v <= 1)) && pecDoItem(k); }).map(k => ({ item: k, pec: pecDoItem(k) }));
       const fx = fbDaMonitoria(m) || [];
@@ -1727,16 +1732,17 @@ function secaoIA() {
     </div></details>`;
 }
 // arquivo da auditoria automática: guarda à parte (não mistura com as monitorias humanas); a mesma ligação (ID) importada de novo é atualizada
-function importarIA(aba, nomeArq) {
+async function importarIA(aba, nomeArq) {
   const novas = parseIA(aba.linhas || []), msg = document.getElementById('miMsg');
   if (!novas.length) { if (msg) { msg.textContent = `${nomeArq}: não encontrei ligações auditadas (colunas Agente, Score e Data da chamada).`; msg.className = 'msg erro'; } if (filaImp.length) proximoDaFila(); return; }
   lista = ler(KEY, []) || [];
   const mapa = new Map(); lista.filter(r => r.tipo === 'loteia').forEach(r => (r.linhas || []).forEach(l => mapa.set(l[0] || (l[1] + '|' + l[3] + '|' + l[9]), l)));
   novas.forEach(l => mapa.set(l[0] || (l[1] + '|' + l[3] + '|' + l[9]), l));
-  const todasIA = [...mapa.values()]; lista = lista.filter(r => r.tipo !== 'loteia');
+  const todasIA = [...mapa.values()]; const saiIA = lista.filter(r => r.tipo === 'loteia').map(r => r.id); lista = lista.filter(r => r.tipo !== 'loteia');
   let i = 0; while (i < todasIA.length) { let j = i, tam = 0; while (j < todasIA.length && tam < 150000) { tam += JSON.stringify(todasIA[j]).length; j++; } lista.push({ id: uid(), tipo: 'loteia', arquivo: nomeArq, importadoEm: new Date().toISOString(), linhas: todasIA.slice(i, j) }); i = j; }
-  salvar();
   const meses = [...new Set(novas.map(l => String(l[9]).slice(0, 7)))].sort();
+  const listaIA = lista; await registrarImport('auditoria', nomeArq, saiIA.concat(listaIA.filter(r => r.tipo === 'loteia').map(r => r.id)), meses, novas.length, `${novas.length} ligação(ões) auditada(s)`); lista = listaIA;
+  salvar();
   est.mes = meses[meses.length - 1] || est.mes;
   filaRes.push({ arquivo: nomeArq, mesArq: '', meses, n: novas.length, nMes: `${novas.length} auditoria(s) da IA`, ia: true, sup: 0, mon: 0, mesMeta: '' });
   toast(`${novas.length} auditoria(s) automática(s) importada(s)`);
@@ -1857,25 +1863,29 @@ function processarMon(arq, aba, iCab, cab, m) {
   const cls = classificar(linhas, extras);
   const idx = A.indiceConsultores ? A.indiceConsultores() : null;
   const achar_ = v => idx && A.identificarCom ? A.identificarCom(v, idx) : null;
-  const regs = [], fora = new Set(); let semData = 0;
+  const regs = [], fora = new Map(), vistas = new Set(); let semData = 0, duplicadas = 0, ignoradas = 0;
   const cel = (l, i) => i >= 0 ? txtCel(l[i]) : '';
   for (const { l } of linhas) {
     const nomeTxt = cel(l, m.cons), matTxt = cel(l, m.mat);
     if (!nomeTxt && !matTxt) continue;
-    const c = (matTxt && achar_(matTxt)) || (nomeTxt && achar_(nomeTxt)) || null;
+    const c = (window.PESSOAS && PESSOAS.achar({ mat: matTxt, nome: nomeTxt })) || (matTxt && achar_(matTxt)) || (nomeTxt && achar_(nomeTxt)) || null;
+    if (!c && window.PESSOAS && PESSOAS.ignorado(nomeTxt || matTxt)) { ignoradas++; continue; }
+    // a mesma monitoria repetida no arquivo (mesmo atendimento, ou mesma pessoa, data, avaliador e nota) entra uma vez
+    const atTxt = cel(l, m.at), kDup = atTxt ? 'a:' + atTxt.replace(/\D/g, '') + '|' + (m.data >= 0 ? String(l[m.data]) : '') : 'p:' + [nomeTxt || matTxt, m.data >= 0 ? String(l[m.data]) : '', cel(l, m.aval), m.nota >= 0 ? String(l[m.nota]) : ''].join('|');
+    if (vistas.has(kDup)) { duplicadas++; continue; } vistas.add(kDup);
     let data = m.data >= 0 ? dataISO(l[m.data]) : '';
     if (!data) { semData++; data = arq.mes + '-01'; }
     if (arq.soMes && data.slice(0, 7) !== arq.mes) continue;
     let nota = null;
     if (m.nota >= 0) { const raw = l[m.nota]; const n = typeof raw === 'number' ? raw : A.num(String(raw ?? '').replace('%', '')); if (n !== null && isFinite(n)) nota = Math.round(n * escala * 10) / 10; }
     const nome = c ? c.nome : nomeTxt.toUpperCase();
-    if (!c) fora.add(nome || matTxt);
+    if (!c) { const k = nomeTxt || matTxt, x = fora.get(k) || { texto: k, mat: matTxt && matTxt !== k ? matTxt : '', n: 0 }; x.n++; fora.set(k, x); }
     regs.push([data, nome, (c && c.mat) || matTxt, (m.sup >= 0 && cel(l, m.sup).toUpperCase()) || (c && c.supervisor) || '', cel(l, m.aval), cel(l, m.canal), cel(l, m.at).slice(0, 60), nota, cel(l, m.pos).slice(0, 2000), cel(l, m.mel).slice(0, 2000),
       ...cls.crit.map(([, i]) => { const v = confDe(l[i]); return v === undefined ? null : v; }),
       ...cls.num.map(([, i]) => { const v = typeof l[i] === 'number' ? l[i] : A.num(String(l[i] ?? '').replace('%', '')); return v === null || !isFinite(v) ? null : Math.round(v * 10000) / 10000; }),
       ...cls.cat.map(([, i]) => cel(l, i).slice(0, 60) || null)]);
   }
-  return { regs, fora: [...fora], semData, escala, cls };
+  return { regs, fora: [...fora.values()].sort((a, b) => b.n - a.n), semData, escala, cls, duplicadas, ignoradas };
 }
 /* grava em lotes por mês (um registro por mês, com as linhas compactadas) */
 function montarLotes(arq, r, mesesSel) {
@@ -1898,11 +1908,18 @@ function montarLotes(arq, r, mesesSel) {
   });
   return { lotes, chaveArq, meses: Object.keys(porMes).sort() };
 }
+/* histórico de importações (Configuração → Importações): o servidor guarda o que vai mudar para poder desfazer */
+async function registrarImport(tipo, arquivo, ids, meses, linhas, resumo) {
+  if (!window.NUVEM || !NUVEM.ativo || !NUVEM.ativo() || !NUVEM.api) return null;
+  try { const r = await NUVEM.api('POST', '/importacao/iniciar', { tipo, arquivo, ids, meses, linhas, resumo }); return r && r.id; }
+  catch (e) { console.warn('Histórico da importação não registrado:', e.message); return null; }
+}
+A.registrarImport = registrarImport;
 function conferir(arq, aba, iCab, cab, m) {
   const f = document.getElementById('monImpForm');
   f.querySelector('.dlg-rod .msg').textContent = 'Processando…';
   setTimeout(() => {
-    const r = processarMon(arq, aba, iCab, cab, m);
+    let r = processarMon(arq, aba, iCab, cab, m);
     const contaMes = {}; r.regs.forEach(x => { const k = x[0].slice(0, 7); contaMes[k] = (contaMes[k] || 0) + 1; });
     const todosMeses = Object.keys(contaMes).sort();
     // base muito grande: sugere os 6 meses mais recentes (o navegador tem espaço limitado)
@@ -1931,17 +1948,38 @@ function conferir(arq, aba, iCab, cab, m) {
       ${r.cls.crit.length ? `<p class="dica"><b>Critérios:</b> ${r.cls.crit.map(c => esc(c[0])).join(' · ')}</p>` : ''}
       ${r.cls.num.length + r.cls.cat.length ? `<p class="dica"><b>Também guardados:</b> ${r.cls.num.concat(r.cls.cat).map(c => esc(c[0])).join(' · ')}</p>` : ''}
       ${r.cls.fora.length ? `<p class="dica">Texto livre não guardado (deixa o site leve): ${r.cls.fora.slice(0, 10).map(esc).join(', ')}${r.cls.fora.length > 10 ? '…' : ''}</p>` : ''}
-      ${r.fora.length ? `<details class="do-trein"><summary>${G.ic('alert', '')}Não estão no BD atual (${r.fora.length})</summary><ul class="aps-lidos">${r.fora.slice(0, 80).map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}
+      <div id="miComp"></div>
+      ${r.duplicadas || r.ignoradas ? `<p class="dica">${r.duplicadas ? `${r.duplicadas.toLocaleString('pt-BR')} linha(s) repetida(s) no arquivo entraram uma vez só. ` : ''}${r.ignoradas ? `${r.ignoradas.toLocaleString('pt-BR')} linha(s) de quem não é consultor ficaram de fora.` : ''}</p>` : ''}
+      ${r.fora.length ? `<div class="ps-box"><p class="aviso-fluxo">${G.ic('alert', '')} <b>${r.fora.length} nome(s) do arquivo não foram encontrados no BD.</b> Escolha a pessoa de cada um — a ligação fica guardada e as próximas importações já encontram sozinhas.</p><div id="miPessoas"></div></div>` : ''}
       <p class="dica">Nota na escala ${r.escala === 100 ? '0 a 1 (convertida para %)' : r.escala === 10 ? '0 a 10 (convertida para %)' : '0 a 100'} · <span id="miTam">${lotes.length} pacote(s) · ${fmt(tam / 1024, 0)} KB</span>. Importar de novo um arquivo com o mesmo nome substitui os meses dele.</p>
       <div class="dlg-rod"><small class="msg" id="miMsg"></small><span><button type="button" class="btn btn-sec" id="miVoltar2">Voltar</button> <button type="button" class="btn btn-pri" id="miSalvar"${r.regs.length ? '' : ' disabled'}>${G.ic('check')}Salvar ${r.regs.length.toLocaleString('pt-BR')} monitoria(s)</button></span></div>`;
     G.icones(f);
+    let uiP = null;
+    if (r.fora.length && window.PESSOAS) uiP = PESSOAS.resolverUI(document.getElementById('miPessoas'), r.fora, falta => { const b = document.getElementById('miSalvar'); if (b) { b.dataset.falta = falta; b.title = falta ? `Escolha a pessoa dos ${falta} nome(s) não encontrado(s)` : ''; } const x = document.getElementById('miMsg'); if (x) { x.textContent = falta ? `Falta escolher ${falta} pessoa(s).` : ''; x.className = 'msg' + (falta ? ' erro' : ''); } });
+    // o que muda em relação ao que já está no site (nos meses que serão substituídos)
+    const comparar = () => { const el = document.getElementById('miComp'); if (!el) return; const sel = new Set(meses);
+      const kM = x => (x.atendimento ? 'a:' + String(x.atendimento).replace(/\D/g, '') : 'p:' + norm(x.nome) + '|' + x.data + '|' + norm(String(x.avaliador || ''))) ;
+      const antes = new Map(todas().filter(x => x.origem === 'importada' && sel.has(String(x.data).slice(0, 7))).map(x => [kM(x), x]));
+      let novas = 0, alteradas = 0, iguais = 0; const agora_ = new Set();
+      r.regs.filter(x => sel.has(x[0].slice(0, 7))).forEach(x => { const k = x[6] ? 'a:' + String(x[6]).replace(/\D/g, '') : 'p:' + norm(x[1]) + '|' + x[0] + '|' + norm(String(x[4] || '')); agora_.add(k); const a = antes.get(k); if (!a) novas++; else if (a.nota !== x[7] || norm(a.nome) !== norm(x[1])) alteradas++; else iguais++; });
+      const saem = [...antes.keys()].filter(k => !agora_.has(k)).length;
+      el.innerHTML = antes.size || novas ? `<div class="an-chips mi-comp"><span><small>Novas</small><b>${novas.toLocaleString('pt-BR')}</b></span><span><small>Alteradas</small><b>${alteradas.toLocaleString('pt-BR')}</b></span><span><small>Iguais</small><b>${iguais.toLocaleString('pt-BR')}</b></span><span class="${saem ? 'alerta' : ''}"><small>Saem (não estão no arquivo)</small><b>${saem.toLocaleString('pt-BR')}</b></span></div>` : ''; };
+    comparar();
     document.getElementById('miVoltar2').onclick = () => mapear(arq, arq.abas.indexOf(aba));
     const atualizarSel = () => { const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n && !(metaAba.sup.length + metaAba.mon.length && mesMeta()) && !(fbsArq && fbsArq.length); if (!n && metaAba.sup.length + metaAba.mon.length && mesMeta()) document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar só as metas`; };
-    f.querySelectorAll('.mi-meses input').forEach(i => i.onchange = atualizarSel);
-    if (arq.auto) setTimeout(() => { const b = document.getElementById('miSalvar'); if (b) b.click(); }, 80);
+    f.querySelectorAll('.mi-meses input').forEach(i => i.onchange = () => { atualizarSel(); comparar(); });
+    if (arq.auto && !r.fora.length) setTimeout(() => { const b = document.getElementById('miSalvar'); if (b) b.click(); }, 80);
     if (todosMeses.length > 1) atualizarSel();
-    document.getElementById('miSalvar').onclick = () => {
+    document.getElementById('miSalvar').onclick = async () => {
+      const bS = document.getElementById('miSalvar');
+      if (uiP && uiP.faltando()) { const x = document.getElementById('miMsg'); x.textContent = `Escolha a pessoa dos ${uiP.faltando()} nome(s) não encontrado(s) antes de salvar.`; x.className = 'msg erro'; document.getElementById('miPessoas').scrollIntoView({ block: 'center' }); return; }
+      if (uiP) { uiP.gravar(); r = processarMon(arq, aba, iCab, cab, m); const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel.length ? sel : padrao)); }
+      bS.disabled = true;
       lista = ler(KEY, []) || [];
+      // histórico: o servidor guarda uma cópia do que será substituído (para poder desfazer)
+      const sai = lista.filter(x => (x.tipo === 'lote' && meses.includes(x.mes)) || (x.origem === 'importada' && (meses.includes(String(x.data || '').slice(0, 7)) || x.arquivo === arq.nome)) || (fbsArq && fbsArq.length && x.tipo === 'lotefb')).map(x => x.id);
+      await registrarImport('monitorias', arq.nome, sai.concat(lotes.map(x => x.id)), meses, r.regs.length, `${meses.map(mesTxt).join(', ')}${fbsArq && fbsArq.length ? ' · com feedbacks' : ''}`);
+      bS.disabled = false;
       // atualização mês a mês: o mês importado substitui tudo o que havia dele (de qualquer arquivo), sem somar bases repetidas
       lista = lista.filter(x => !(x.tipo === 'lote' && meses.includes(x.mes)) && !(x.origem === 'importada' && meses.includes(String(x.data || '').slice(0, 7))) && !(x.origem === 'importada' && x.arquivo === arq.nome)).concat(lotes);
       if (fbsArq && fbsArq.length) { lista = lista.filter(x => x.tipo !== 'lotefb'); { let i = 0; while (i < fbsArq.length) { let j = i, tam = 0; while (j < fbsArq.length && tam < 150000) { tam += JSON.stringify(fbsArq[j]).length; j++; } lista.push({ id: uid(), tipo: 'lotefb', arquivo: arq.nome, importadoEm: new Date().toISOString(), linhas: fbsArq.slice(i, j) }); i = j; } } }

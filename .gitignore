@@ -1,2 +1,3 @@
 servidor-interno/config.json
 servidor-interno/*.sqlite*
+servidor-interno/backups/

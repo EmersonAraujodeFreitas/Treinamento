@@ -658,9 +658,9 @@ function renderDashboard() {
   G.rosca(F('gStatus'), Object.keys(COR_STATUS).map(s => ({ rotulo: s, valor: lista.filter(r => r.status === s).length, cor: COR_STATUS[s][0], icone: COR_STATUS[s][1] })), { rotuloTotal: 'treinandos', titulo: 'Situação final' });
 
   // idade e signo
-  const porFaixa = FAIXAS.map(f => { const g = lista.filter(r => r._faixa === f[0]); return [f[0].replace(' anos', '').replace(' ou mais', '+'), media(g.map(r => r.notaFinal)), g.length]; }).filter(x => x[2]);
+  const porFaixa = FAIXAS.map(f => { const g = lista.filter(r => r._faixa === f[0]); return [f[0].replace(' anos', '').replace(' ou mais', '+'), media(g.map(r => r.notaFinal)), g.length]; }).filter(x => x[2] && x[1] !== null);
   G.colunas(F('gIdade'), porFaixa.map(x => ({ rotulo: x[0], valor: x[1], cor: +x[1].toFixed(1) >= M ? COR.s1 : COR.s2, tip: tipH(x[0] + ' anos', [`Nota final: ${fmt(x[1])}`, `${x[2]} treinandos`]) })), { max: 10, ticks: [0, 2, 4, 6, 8, 10], meta: M, legenda: [['Na meta', COR.s1], ['Abaixo da meta', COR.s2]] });
-  const porSigno = LISTA_SIGNOS.map(s => { const g = lista.filter(r => r.signo === s); return [s, media(g.map(r => r.notaFinal)), g.length]; }).filter(x => x[2]);
+  const porSigno = LISTA_SIGNOS.map(s => { const g = lista.filter(r => r.signo === s); return [s, media(g.map(r => r.notaFinal)), g.length]; }).filter(x => x[2] && x[1] !== null);
   G.colunas(F('gSigno'), porSigno.map(x => ({ rotulo: x[0], valor: x[1], cor: +x[1].toFixed(1) >= M ? COR.s1 : COR.s2, tip: tipH(x[0], [`Nota final: ${fmt(x[1])}`, `${x[2]} treinandos`]) })), { max: 10, ticks: [0, 2, 4, 6, 8, 10], meta: M, legenda: [['Na meta', COR.s1], ['Abaixo da meta', COR.s2]] });
 
   document.dispatchEvent(new CustomEvent('dashboard-formacao'));

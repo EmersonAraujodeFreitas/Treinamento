@@ -34,7 +34,7 @@ function mesclarDes(a, b) {
   const importacoes = imps.filter(i => { const k = (i.em || '') + '|' + (i.arquivo || ''); if (vistos.has(k)) return false; vistos.add(k); return true; }).sort((x, y) => String(y.em || '').localeCompare(String(x.em || ''))).slice(0, 80);
   return { ...b, ...a, modelos, dados, grupos, importacoes };
 }
-const VALORES = ['quadro', 'gestao', 'supervisores', 'bairros', 'meta', 'desempenho', 'motivos'];
+const VALORES = ['quadro', 'gestao', 'supervisores', 'bairros', 'meta', 'desempenho', 'motivos', 'pessoas'];
 const PERFIS = ['Treinamento', 'Supervisão', 'Qualidade', 'Coordenação', 'Gerência', 'Consulta', 'Consultor', 'Administrador'];
 const TODAS_ABAS = ['cadastro', 'analise-trein', 'analise-sup', 'dashboard', 'base', 'at-cadastro', 'at-registros', 'at-dashboard', 'at-base', 'buscar', 'painel', 'at-gestao', 'desempenho', 'monitorias', 'agenda', 'admissao', 'resumo', 'meu', 'plano', 'meusdados', 'ajustes'];
 const TODOS_BOTOES = ['editar', 'excluir', 'exportar', 'imprimir', 'backup', 'importarBD', 'supervisores', 'exemplo', 'apagar', 'ocorrencias', 'monitorar', 'importarDesempenho'];
@@ -170,11 +170,11 @@ async function permissoesDe(env, perfil) {
 function acessoDe(perfil, perm) {
   const tem = a => perm.abas.includes(a), bt = b => perm.botoes.includes(b);
   if (perfil === 'Administrador') {
-    return { ler: { formacao: true, ativos: true, quadro: true, gestao: true, supervisores: true, bairros: true, meta: true, analises: ['treinamento', 'supervisao'], ocorrencias: true, monitorias: true, agenda: true, admissao: true, desempenho: true, motivos: true, acoes: true, ajustes: true },
-      escrever: { formacao: true, ativos: true, quadro: true, gestao: true, supervisores: true, bairros: true, meta: true, analises: ['treinamento', 'supervisao'], ocorrencias: true, monitorias: true, agenda: true, admissao: true, desempenho: true, motivos: true, acoes: true, ajustes: true }, editar: true, excluir: true };
+    return { ler: { formacao: true, ativos: true, quadro: true, gestao: true, supervisores: true, bairros: true, meta: true, analises: ['treinamento', 'supervisao'], ocorrencias: true, monitorias: true, agenda: true, admissao: true, desempenho: true, motivos: true, acoes: true, ajustes: true, pessoas: true },
+      escrever: { formacao: true, ativos: true, quadro: true, gestao: true, supervisores: true, bairros: true, meta: true, analises: ['treinamento', 'supervisao'], ocorrencias: true, monitorias: true, agenda: true, admissao: true, desempenho: true, motivos: true, acoes: true, ajustes: true, pessoas: true }, editar: true, excluir: true };
   }
   if (perfil === 'Consultor') {
-    const nada = { formacao: false, ativos: false, quadro: false, gestao: false, supervisores: false, bairros: false, meta: false, analises: [], ocorrencias: false, monitorias: false, agenda: false, admissao: false, desempenho: false, motivos: false, acoes: false, ajustes: false };
+    const nada = { formacao: false, ativos: false, quadro: false, gestao: false, supervisores: false, bairros: false, meta: false, analises: [], ocorrencias: false, monitorias: false, agenda: false, admissao: false, desempenho: false, motivos: false, acoes: false, ajustes: false, pessoas: false };
     // consultor só cria o próprio pedido de ajuste (conferido em rotaSincronizar)
     return { ler: { ...nada, quadro: true, monitorias: true, desempenho: true, ajustes: true }, escrever: { ...nada, ajustes: true }, editar: true, excluir: false };
   }
@@ -194,7 +194,8 @@ function acessoDe(perfil, perm) {
       ocorrencias: tem('buscar') || tem('resumo'),
       monitorias: tem('monitorias') || tem('buscar') || tem('resumo'), agenda: tem('agenda') || tem('cadastro') || tem('at-cadastro'), admissao: tem('admissao') || tem('painel'),
       desempenho: tem('desempenho') || tem('buscar') || tem('resumo') || tem('plano'), motivos: tem('at-base') || tem('painel') || tem('buscar'),
-      acoes: tem('plano') || perfil === 'Coordenação', ajustes: tem('ajustes') || tem('buscar')
+      acoes: tem('plano') || perfil === 'Coordenação', ajustes: tem('ajustes') || tem('buscar'),
+      pessoas: tem('at-cadastro') || tem('at-base') || tem('buscar') || tem('resumo') || tem('monitorias') || tem('desempenho')
     },
     escrever: {
       formacao: tem('cadastro') || (tem('base') && (bt('editar') || bt('excluir') || bt('apagar') || bt('exemplo') || bt('backup'))),
@@ -204,7 +205,9 @@ function acessoDe(perfil, perm) {
       ocorrencias: tem('buscar') && bt('ocorrencias'),
       monitorias: tem('monitorias') && bt('monitorar'), agenda: tem('agenda'), admissao: tem('admissao'),
       desempenho: tem('desempenho') && bt('importarDesempenho'), motivos: tem('at-base'),
-      acoes: tem('plano') || perfil === 'Coordenação', ajustes: tem('ajustes') && perfil === 'Supervisão'
+      acoes: tem('plano') || perfil === 'Coordenação', ajustes: tem('ajustes') && perfil === 'Supervisão',
+      // cadastro único: quem importa bases pode ligar um nome do relatório a uma pessoa do BD
+      pessoas: bt('importarBD') || (tem('desempenho') && bt('importarDesempenho')) || (tem('monitorias') && bt('monitorar') && perfil === 'Qualidade')
     },
     editar: bt('editar'), excluir: bt('excluir') || bt('apagar')
   };
@@ -245,6 +248,11 @@ async function escopoDe(env, u, quadro) {
   if (sup) ((q && q.itens) || []).concat((q && q.saidas) || []).forEach(c => { if (normN(c.supervisor) === normN(sup)) { if (c.mat) mats.add(String(c.mat)); nomes.add(normN(c.nome)); } });
   return { supervisor: sup, mats, nomes, daEquipe: r => !!sup && ((r.matricula && mats.has(String(r.matricula))) || (r.mat && mats.has(String(r.mat))) || nomes.has(normN(r.nome)) || normN(r.supervisor) === normN(sup)) };
 }
+/* dados pessoais que só o Treinamento, a Gestão e o Administrador precisam ver */
+const CAMPOS_PESSOAIS = ['email', 'telefone', 'nascimento', 'signo', 'signoManual', 'signoBD', 'cidade', 'bairro', 'endereco', 'cep', 'cpf', 'rg', 'deslocamento', 'transporte', 'escolaridade', 'experiencia', 'expVendas', 'origemVaga', 'equipamento', 'estadoCivil', 'filhos', 'pcd', 'contatoEmergencia'];
+const semPessoais = o => { if (!o || typeof o !== 'object') return o; const c = { ...o }; CAMPOS_PESSOAIS.forEach(k => { delete c[k]; }); return c; };
+// quem está no BD em outra equipe (para a supervisão não receber treinandos de outro supervisor)
+function equipeDoNome(q) { const m = new Map(); ((q && q.itens) || []).concat((q && q.saidas) || []).forEach(c => { if (c.nome) m.set(normN(c.nome), normN(c.supervisor)); }); return m; }
 function quadroDaEquipe(q, esc) {
   if (!q) return q;
   if (esc.consultor) { const p = esc.pessoa; const so = p ? [{ mat: p.mat || '', nome: p.nome, supervisor: p.supervisor || '', gerente: p.gerente || '', operacao: p.operacao || '', grupo: p.grupo || '', ies: p.ies || '', turno: p.turno || '', escala: p.escala || '', admissao: p.admissao || '', status: p.status || '', login: p.login || '', idOlos: p.idOlos || '', nascimento: p.nascimento || '', bairro: p.bairro || '', cidade: p.cidade || '' }] : []; return { itens: so, saidas: [], gestao: [], bds: {}, periodo: q.periodo || '', importadoEm: q.importadoEm || '', equipeDe: '' }; }
@@ -317,12 +325,27 @@ async function rotaEstado(env, u) {
   const perm = await permissoesDe(env, u.perfil), ac = acessoDe(u.perfil, perm);
   const vals = await todos(env, `SELECT chave, dados FROM valores WHERE chave IN (${VALORES.map(() => '?').join(',')})`, ...VALORES);
   const rq = vals.find(x => x.chave === 'quadro');
-  const esc = await escopoDe(env, u, rq ? JSON.parse(rq.dados) : null);
+  const qTxt = rq ? await montarValorTxt(env, 'quadro', rq.dados) : null, qObj = qTxt && qTxt !== 'null' ? JSON.parse(qTxt) : null;
+  const esc = await escopoDe(env, u, qObj);
   const partes = [];
   for (const ds of DATASETS_LISTA) {
     let linhas = null;
     if (ds === 'analises') linhas = ac.ler.analises.length ? await todos(env, `SELECT dados FROM registros WHERE dataset = 'analises' AND apagado = 0 AND tipo IN (${ac.ler.analises.map(() => '?').join(',')})`, ...ac.ler.analises) : [];
     else if (ac.ler[ds]) linhas = await todos(env, 'SELECT dados FROM registros WHERE dataset = ? AND apagado = 0', ds);
+    // supervisão: formação só dos treinandos já enviados à supervisão e que não são de outra equipe, sem dados pessoais;
+    // análises e checklist de admissão só desses treinandos
+    if (esc && !esc.consultor && linhas && (ds === 'formacao' || ds === 'analises' || ds === 'admissao')) {
+      if (!esc.formIds) {
+        const outra = equipeDoNome(qObj), meu = normN(esc.supervisor || '');
+        const fs = ds === 'formacao' ? linhas : (ac.ler.formacao ? await todos(env, 'SELECT dados FROM registros WHERE dataset = ? AND apagado = 0', 'formacao') : []);
+        esc.formIds = new Set();
+        fs.forEach(r => { try { const d = JSON.parse(r.dados); const enviado = (d.etapa && d.etapa !== 'treinamento') || !!d.enviadoSupEm; const eq = outra.get(normN(d.nome)); if (enviado && (!eq || (meu && eq === meu))) esc.formIds.add(d.id); } catch (e) { /* ignora */ } });
+      }
+      linhas = linhas.map(r => { try { const d = JSON.parse(r.dados);
+        if (ds === 'formacao') return esc.formIds.has(d.id) ? { dados: JSON.stringify(semPessoais(d)) } : null;
+        if (ds === 'analises') return esc.formIds.has(d.treinandoId) ? r : null;
+        return esc.formIds.has(d.treinandoId || d.id) ? r : null; } catch (e) { return null; } }).filter(Boolean);
+    }
     // supervisor: ocorrências e treinamentos só da própria equipe; consultor: só os dele
     if (esc && linhas && (ds === 'ocorrencias' || ds === 'ativos' || ds === 'monitorias' || ds === 'ajustes')) {
       const idsVistos = new Set(), soDig = v => String(v ?? '').replace(/\.0+$/, '').replace(/\D/g, '').replace(/^0+/, '');
@@ -352,6 +375,12 @@ async function rotaEstado(env, u) {
     const r = vals.find(x => x.chave === v);
     let txt = ac.ler[v] && r ? await montarValorTxt(env, v, r.dados) : 'null';
     if (v === 'quadro' && esc && txt !== 'null') txt = JSON.stringify(quadroDaEquipe(JSON.parse(txt), esc));
+    // qualidade e consulta veem o BD sem dados pessoais (nascimento, endereço, contatos)
+    if (v === 'quadro' && !esc && txt !== 'null' && (u.perfil === 'Qualidade' || u.perfil === 'Consulta')) { const q = JSON.parse(txt); q.itens = (q.itens || []).map(semPessoais); q.saidas = (q.saidas || []).map(semPessoais); q.bds = {}; txt = JSON.stringify(q); }
+    // desligamentos: motivo só das pessoas da equipe
+    if (v === 'motivos' && esc && txt !== 'null') { const mo = JSON.parse(txt), q2 = quadroDaEquipe(qObj, esc) || {}, ks = new Set(((q2.saidas) || []).map(c => c.chave).filter(Boolean)); txt = JSON.stringify(Object.fromEntries(Object.entries(mo || {}).filter(([k]) => ks.has(k)))); }
+    // cadastro único: apelidos só das pessoas da equipe
+    if (v === 'pessoas' && esc && txt !== 'null') { const pe = JSON.parse(txt) || {}; pe.apelidos = Object.fromEntries(Object.entries(pe.apelidos || {}).filter(([, m]) => esc.mats.has(String(m)))); pe.ignorar = []; txt = JSON.stringify(pe); }
     if (v === 'desempenho' && esc && txt !== 'null') { const d = JSON.parse(txt); d.dados = (d.dados || []).filter(x => esc.daEquipe(x)); if (esc.consultor) { d.importacoes = []; d.grupos = {}; delete d.metasMon; } txt = JSON.stringify(d); }
     partes.push(JSON.stringify(v) + ':' + txt);
   }
@@ -418,6 +447,10 @@ async function rotaSincronizar(env, u, req) {
     if (!ac.escrever[v]) { recusados.push({ ds: v, motivo: 'sem permissão' }); continue; }
     let dados = corpo.valores[v];
     if (v === 'desempenho') { const atual = await lerValor(env, 'desempenho', null); if (atual) dados = mesclarDes(dados, atual); }
+    if (v === 'pessoas') { const atual = await lerValor(env, 'pessoas', {}) || {}; const ap = { ...(atual.apelidos || {}) }; const ig = new Set(atual.ignorar || []);
+      Object.entries((dados && dados.apelidos) || {}).forEach(([k, m]) => { if (typeof k === 'string' && k.length <= 120 && /^[\w.-]{1,30}$/.test(String(m))) ap[k] = String(m); });
+      ((dados && dados.remover) || []).forEach(k => { delete ap[k]; ig.delete(k); }); ((dados && dados.ignorar) || []).forEach(k => { if (typeof k === 'string' && k.length <= 120) ig.add(k); });
+      dados = { apelidos: ap, ignorar: [...ig].slice(0, 5000), atualizadoEm: agora() }; }
     if (v === 'bairros') { const atual = await lerValor(env, 'bairros', {}); for (const [c, bs] of Object.entries(dados || {})) atual[c] = [...new Set([...(atual[c] || []), ...(Array.isArray(bs) ? bs : [])])].slice(0, 2000); dados = atual; }
     const txt = JSON.stringify(dados);
     if (txt.length > (v === 'desempenho' ? 40e6 : 5e6)) { recusados.push({ ds: v, motivo: 'grande demais' }); continue; }
@@ -494,12 +527,185 @@ async function rotaAdmin(env, u, req, partes) {
     }
   }
   if (partes[1] === 'log' && m === 'GET') return { log: await todos(env, 'SELECT quando, usuario, acao, detalhe FROM log ORDER BY quando DESC LIMIT 200') };
+  if (partes[1] === 'saude' && m === 'GET') return await rotaSaude(env);
+  if (partes[1] === 'retencao' && m === 'PUT') {
+    const b = await req.json().catch(() => ({})), r = {};
+    Object.keys(RETENCAO_PADRAO).forEach(k => { const v = Math.round(+b[k]); r[k] = isFinite(v) && v >= 0 ? Math.min(v, k === 'logDias' ? 3650 : 240) : RETENCAO_PADRAO[k]; });
+    if (r.logDias && r.logDias < 30) r.logDias = 30; // o registro de acessos precisa de pelo menos 30 dias
+    await gravarValor(env, 'retencao', r, u.usuario); await registrar(env, u.usuario, 'alterou retenção', JSON.stringify(r));
+    return { ok: true, retencao: r };
+  }
+  if (partes[1] === 'retencao' && partes[2] === 'aplicar' && m === 'POST') { const res = await aplicarRetencao(env, u.usuario); await registrar(env, u.usuario, 'aplicou retenção', JSON.stringify(res)); return { ok: true, res }; }
+  if (partes[1] === 'backup' && partes[2] === 'r2' && m === 'POST') { const info = await copiaR2(env); if (!info) throw new Erro(400, 'O armazenamento R2 (ligação BACKUP) não está configurado.'); return { ok: true, info }; }
+  if (partes[1] === 'backup' && partes[2] === 'baixado' && m === 'POST') { const b = await req.json().catch(() => ({})); const info = { em: agora(), onde: 'Arquivo baixado por ' + u.usuario, linhas: b.linhas || {} }; await gravarValor(env, 'ultimo_backup', info, u.usuario); await registrar(env, u.usuario, 'baixou cópia de segurança', ''); return { ok: true }; }
   throw new Erro(404, 'Rota não encontrada.');
+}
+
+/* ---------------- importações: histórico e desfazer ----------------
+   Antes de gravar uma importação, o site chama /importacao/iniciar com os registros (ou o valor) que vão mudar.
+   O servidor guarda uma cópia do que existe agora ("desfazer:<id>") e o histórico ("importacoes").
+   Desfazer devolve a cópia (e apaga o que a importação criou). Só a última importação de cada tipo pode ser desfeita. */
+const TIPOS_IMP = { monitorias: { ds: 'monitorias' }, feedbacks: { ds: 'monitorias' }, auditoria: { ds: 'monitorias' }, desempenho: { valores: ['desempenho'] }, bd: { valores: ['quadro', 'gestao', 'supervisores'] } };
+async function lerRegistros(env, ds, ids) {
+  const out = []; for (let i = 0; i < ids.length; i += 90) { const pd = ids.slice(i, i + 90); out.push(...await todos(env, `SELECT id, tipo, dados, atualizado_em, apagado FROM registros WHERE dataset = ? AND id IN (${pd.map(() => '?').join(',')})`, ds, ...pd)); }
+  return out;
+}
+async function rotaImportacao(env, u, req, partes) {
+  const perm = await permissoesDe(env, u.perfil), ac = acessoDe(u.perfil, perm);
+  const podeTipo = t => { const c = TIPOS_IMP[t]; return !!c && (c.ds ? !!ac.escrever[c.ds] : !!ac.escrever[c.valores[0]]); };
+  const hist = async () => (await lerValor(env, 'importacoes', [])) || [];
+  if (partes[1] === undefined || partes[1] === '') {
+    if (req.method !== 'GET') throw new Erro(405, 'Método não permitido.');
+    const h = (await hist()).filter(x => u.perfil === 'Administrador' || podeTipo(x.tipo));
+    const ultima = {}; h.forEach(x => { if (!x.desfeitaEm && !ultima[x.tipo]) ultima[x.tipo] = x.id; });
+    return { importacoes: h.map(x => ({ ...x, podeDesfazer: !x.desfeitaEm && ultima[x.tipo] === x.id && x.temCopia && (u.perfil === 'Administrador' || x.por === u.usuario) })) };
+  }
+  if (partes[1] === 'iniciar' && req.method === 'POST') {
+    const c = await req.json().catch(() => ({})); const t = String(c.tipo || '');
+    if (!podeTipo(t)) throw new Erro(403, 'Sem permissão para esta importação.');
+    const cfg = TIPOS_IMP[t], id = 'imp-' + Date.now().toString(36) + '-' + hex(crypto.getRandomValues(new Uint8Array(3)));
+    let copia = null, tam = 0;
+    if (cfg.ds) {
+      const ids = [...new Set((Array.isArray(c.ids) ? c.ids : []).filter(x => typeof x === 'string' && x.length <= 80))].slice(0, 3000);
+      const ex = await lerRegistros(env, cfg.ds, ids); const tem = new Set(ex.filter(r => !r.apagado).map(r => r.id));
+      copia = { ds: cfg.ds, antes: ex.filter(r => !r.apagado).map(r => ({ id: r.id, tipo: r.tipo, dados: r.dados, atualizado_em: r.atualizado_em })), novos: ids.filter(x => !tem.has(x)) };
+    } else {
+      copia = { valores: {} };
+      for (const v of cfg.valores) { const r = await um(env, 'SELECT dados FROM valores WHERE chave = ?', v); copia.valores[v] = r ? await montarValorTxt(env, v, r.dados) : 'null'; }
+    }
+    const txt = JSON.stringify(copia); tam = txt.length;
+    const temCopia = tam <= 60e6;
+    const st = temCopia ? escritasValor(env, 'desfazer:' + id, txt, u.usuario) : [];
+    const h = await hist();
+    const item = { id, tipo: t, arquivo: String(c.arquivo || '').slice(0, 200), resumo: String(c.resumo || '').slice(0, 400), meses: (Array.isArray(c.meses) ? c.meses : []).map(String).slice(0, 36), linhas: +c.linhas || 0, por: u.usuario, nome: u.nome, em: agora(), temCopia, tamanho: tam };
+    const nova = [item, ...h].slice(0, 60);
+    // só as 8 cópias mais recentes ficam guardadas (o histórico continua)
+    const manter = new Set(nova.filter(x => x.temCopia && !x.desfeitaEm).slice(0, 8).map(x => x.id));
+    nova.forEach(x => { if (x.temCopia && !manter.has(x.id)) x.temCopia = false; });
+    st.push(...escritasValor(env, 'importacoes', JSON.stringify(nova), u.usuario));
+    for (const x of h) if (!manter.has(x.id)) st.push(env.DB.prepare("DELETE FROM valores WHERE chave = ? OR chave LIKE ?").bind('desfazer:' + x.id, 'desfazer:' + x.id + '::%'));
+    await env.DB.batch(st);
+    await registrar(env, u.usuario, 'importou', t + ' · ' + item.arquivo);
+    return { id };
+  }
+  if (partes[2] === 'desfazer' && req.method === 'POST') {
+    const id = String(partes[1] || ''), h = await hist(), it = h.find(x => x.id === id);
+    if (!it) throw new Erro(404, 'Importação não encontrada.');
+    if (!podeTipo(it.tipo) || (u.perfil !== 'Administrador' && it.por !== u.usuario)) throw new Erro(403, 'Só quem importou (ou o administrador) pode desfazer.');
+    const ultima = h.find(x => x.tipo === it.tipo && !x.desfeitaEm);
+    if (!ultima || ultima.id !== id) throw new Erro(400, 'Só a importação mais recente deste tipo pode ser desfeita.');
+    const copia = await lerValor(env, 'desfazer:' + id, null); if (!copia) throw new Erro(400, 'A cópia desta importação não está mais guardada.');
+    const st = []; let n = 0;
+    if (copia.ds) {
+      // o que a importação criou sai; o que existia antes volta como era
+      const voltam = new Set(copia.antes.map(r => r.id));
+      // registros gravados pela importação que não existiam antes (inclui os que ela criou com outro id no mesmo pacote)
+      for (const nid of copia.novos || []) { st.push(env.DB.prepare("UPDATE registros SET apagado = 1, dados = '{}', atualizado_em = ?, por = ? WHERE dataset = ? AND id = ?").bind(agora(), u.usuario, copia.ds, nid)); n++; }
+      for (const r of copia.antes) { st.push(env.DB.prepare('INSERT INTO registros (dataset, id, tipo, dados, atualizado_em, apagado, por) VALUES (?,?,?,?,?,0,?) ON CONFLICT(dataset, id) DO UPDATE SET tipo = excluded.tipo, dados = excluded.dados, atualizado_em = excluded.atualizado_em, apagado = 0, por = excluded.por').bind(copia.ds, r.id, r.tipo, r.dados, agora(), u.usuario)); n++; }
+      void voltam;
+    } else for (const [valor, txt0] of Object.entries(copia.valores || {})) {
+      let txt = txt0 || 'null';
+      if (valor === 'desempenho' && txt !== 'null') { const d = JSON.parse(txt); const t0 = agora(); d.grupos = d.grupos || {}; // tudo o que a cópia tem passa a valer como "mais novo"
+        const atual = await lerValor(env, 'desempenho', null); const kOf = x => x.fonte + '|' + x.mes + '|' + (x.op || '');
+        const tem = new Set((d.dados || []).map(kOf)); Object.keys(d.grupos).forEach(k => { d.grupos[k] = t0; }); tem.forEach(k => { d.grupos[k] = t0; });
+        ((atual && atual.dados) || []).forEach(x => { const k = kOf(x); if (!tem.has(k)) d.grupos[k] = t0; }); // grupo criado pela importação: vazio = apagado de propósito
+        txt = JSON.stringify(d); }
+      if (txt === 'null') st.push(env.DB.prepare('DELETE FROM valores WHERE chave = ? OR chave LIKE ?').bind(valor, valor + '::%'));
+      else st.push(...escritasValor(env, valor, txt, u.usuario));
+      n++;
+    }
+    it.desfeitaEm = agora(); it.desfeitaPor = u.usuario; it.temCopia = false;
+    st.push(...escritasValor(env, 'importacoes', JSON.stringify(h), u.usuario));
+    st.push(env.DB.prepare('DELETE FROM valores WHERE chave = ? OR chave LIKE ?').bind('desfazer:' + id, 'desfazer:' + id + '::%'));
+    const ver = (await versao(env)) + 1;
+    st.push(env.DB.prepare('INSERT INTO valores (chave, dados, atualizado_em, por) VALUES (?,?,?,?) ON CONFLICT(chave) DO UPDATE SET dados = excluded.dados, atualizado_em = excluded.atualizado_em').bind('versao', String(ver), agora(), ''));
+    for (let i = 0; i < st.length; i += 80) await env.DB.batch(st.slice(i, i + 80));
+    await registrar(env, u.usuario, 'desfez importação', it.tipo + ' · ' + it.arquivo);
+    return { ok: true, alterados: n };
+  }
+  throw new Erro(404, 'Rota não encontrada.');
+}
+
+/* ---------------- erros da tela (para o administrador ver o que quebrou) ---------------- */
+const errosPorUsuario = new Map();
+async function rotaErro(env, u, req) {
+  const hora = Math.floor(Date.now() / 36e5), k = u.usuario + '|' + hora, n = (errosPorUsuario.get(k) || 0) + 1; errosPorUsuario.set(k, n);
+  if (errosPorUsuario.size > 2000) errosPorUsuario.clear();
+  if (n > 20) return { ok: true, ignorado: true }; // no máximo 20 por pessoa por hora
+  const c = await req.json().catch(() => ({}));
+  const limpa = t => String(t || '').replace(/[\r\n\t]+/g, ' ').replace(/\d{11}/g, '***').slice(0, 220); // sem números longos (CPF, telefone)
+  await registrar(env, u.usuario, c.tipo === 'sinc' ? 'falha-sinc' : 'erro-tela', `${limpa(c.msg)} · ${limpa(c.onde).slice(0, 60)} · ${limpa(c.versao).slice(0, 20)}`);
+  return { ok: true };
+}
+
+/* ---------------- retenção (LGPD), saúde e cópia de segurança ---------------- */
+const RETENCAO_PADRAO = { monitoriasMeses: 24, desempenhoMeses: 24, desligadosMeses: 24, logDias: 365, formacaoContatoMeses: 0 };
+const mesesAtras = n => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7); };
+async function aplicarRetencao(env, por) {
+  const r = { ...RETENCAO_PADRAO, ...((await lerValor(env, 'retencao', {})) || {}) }, res = { log: 0, monitorias: 0, desempenho: 0, desligados: 0, formacao: 0 };
+  let mudou = false;
+  if (r.logDias > 0) { const corte = new Date(Date.now() - r.logDias * 864e5).toISOString(); const x = await um(env, 'SELECT COUNT(*) AS n FROM log WHERE quando < ?', corte); res.log = (x && x.n) || 0; if (res.log) await exec(env, 'DELETE FROM log WHERE quando < ?', corte); }
+  if (r.monitoriasMeses > 0) {
+    const corte = mesesAtras(r.monitoriasMeses), st = [];
+    const regs = await todos(env, "SELECT id, dados FROM registros WHERE dataset = 'monitorias' AND apagado = 0");
+    for (const x of regs) {
+      let d; try { d = JSON.parse(x.dados); } catch (e) { continue; }
+      const velho = d.tipo === 'lote' ? (d.mes && d.mes < corte) : d.tipo === 'lotefb' || d.tipo === 'loteia' ? (String(d.importadoEm || '').slice(0, 7) < corte) : (d.data && String(d.data).slice(0, 7) < corte);
+      if (velho) { st.push(env.DB.prepare("UPDATE registros SET apagado = 1, dados = '{}', atualizado_em = ?, por = ? WHERE dataset = 'monitorias' AND id = ?").bind(agora(), por, x.id)); res.monitorias++; }
+    }
+    for (let i = 0; i < st.length; i += 80) await env.DB.batch(st.slice(i, i + 80));
+    if (st.length) mudou = true;
+  }
+  if (r.desempenhoMeses > 0) {
+    const d = await lerValor(env, 'desempenho', null);
+    if (d && Array.isArray(d.dados)) { const corte = mesesAtras(r.desempenhoMeses), t0 = agora(), kOf = x => x.fonte + '|' + x.mes + '|' + (x.op || ''); const fora = d.dados.filter(x => x.mes && x.mes < corte);
+      if (fora.length) { d.grupos = d.grupos || {}; fora.forEach(x => { d.grupos[kOf(x)] = t0; }); d.dados = d.dados.filter(x => !(x.mes && x.mes < corte)); res.desempenho = fora.length; const st = escritasValor(env, 'desempenho', JSON.stringify(d), por); await env.DB.batch(st); mudou = true; } }
+  }
+  if (r.desligadosMeses > 0) {
+    const q = await lerValor(env, 'quadro', null);
+    if (q && Array.isArray(q.saidas)) { const corte = mesesAtras(r.desligadosMeses); const sai = q.saidas.filter(c => (c.desligamento || c.detectadoEm || '9999').slice(0, 7) < corte);
+      if (sai.length) { const ks = new Set(sai.map(c => c.chave)); q.saidas = q.saidas.filter(c => !ks.has(c.chave)); res.desligados = sai.length; await env.DB.batch(escritasValor(env, 'quadro', JSON.stringify(q), por));
+        const mo = await lerValor(env, 'motivos', null); if (mo) { ks.forEach(k => { delete mo[k]; }); await gravarValor(env, 'motivos', mo, por); } mudou = true; } }
+  }
+  if (r.formacaoContatoMeses > 0) {
+    const corte = mesesAtras(r.formacaoContatoMeses), st = [];
+    const regs = await todos(env, "SELECT id, dados FROM registros WHERE dataset = 'formacao' AND apagado = 0");
+    for (const x of regs) { let d; try { d = JSON.parse(x.dados); } catch (e) { continue; } const fim = String(d.dataFim || d.dataInicio || '').slice(0, 7);
+      if (fim && fim < corte && !d.anonimizadoEm) { const c = semPessoais(d); c.anonimizadoEm = agora(); st.push(env.DB.prepare('UPDATE registros SET dados = ?, atualizado_em = ?, por = ? WHERE dataset = ? AND id = ?').bind(JSON.stringify(c), agora(), por, 'formacao', x.id)); res.formacao++; } }
+    for (let i = 0; i < st.length; i += 80) await env.DB.batch(st.slice(i, i + 80));
+    if (st.length) mudou = true;
+  }
+  if (mudou) await subirVersao(env);
+  await gravarValor(env, 'retencao_ultima', { em: agora(), por, res }, por);
+  return res;
+}
+// cópia de segurança diária no Cloudflare R2 (ligação "BACKUP"); guarda as 14 mais recentes
+async function copiaR2(env) {
+  if (!env.BACKUP || typeof env.BACKUP.put !== 'function') return null;
+  const dump = { servico: 'treinamento-inovacao-casa', em: agora(), tabelas: {} };
+  for (const t of TABELAS_MIG) dump.tabelas[t] = await todos(env, `SELECT * FROM ${t}`);
+  const corpo = new Blob([JSON.stringify(dump)]).stream().pipeThrough(new CompressionStream('gzip'));
+  const nome = 'backup-' + agora().slice(0, 10) + '.json.gz';
+  await env.BACKUP.put(nome, await new Response(corpo).arrayBuffer());
+  const lista = await env.BACKUP.list({ prefix: 'backup-' }); const velhos = (lista.objects || []).map(o => o.key).sort().slice(0, -14);
+  for (const k of velhos) await env.BACKUP.delete(k);
+  const info = { em: agora(), onde: 'Cloudflare R2', arquivo: nome, linhas: Object.fromEntries(Object.entries(dump.tabelas).map(([k, v]) => [k, v.length])) };
+  await gravarValor(env, 'ultimo_backup', info, 'sistema');
+  return info;
+}
+async function rotaSaude(env) {
+  const desde = new Date(Date.now() - 864e5).toISOString(), c = {};
+  for (const t of TABELAS_MIG) c[t] = ((await um(env, `SELECT COUNT(*) AS n FROM ${t}`)) || {}).n || 0;
+  const cont = async a => ((await um(env, 'SELECT COUNT(*) AS n FROM log WHERE acao = ? AND quando >= ?', a, desde)) || {}).n || 0;
+  return { contagem: c, logins24h: await cont('login'), falhasLogin24h: await cont('login-falhou'), errosTela24h: await cont('erro-tela'), falhasSinc24h: await cont('falha-sinc'),
+    erros: await todos(env, "SELECT quando, usuario, acao, detalhe FROM log WHERE acao IN ('erro-tela','falha-sinc') ORDER BY quando DESC LIMIT 60"),
+    ultimoBackup: await lerValor(env, 'ultimo_backup', null), retencao: { ...RETENCAO_PADRAO, ...((await lerValor(env, 'retencao', {})) || {}) }, retencaoUltima: await lerValor(env, 'retencao_ultima', null),
+    r2: !!(env.BACKUP && env.BACKUP.put), interno: !!env.INTERNO };
 }
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v19', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v20', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {
@@ -572,8 +778,9 @@ async function rotaMigracao(env, u, req, partes) {
     return { linhas, proximo: linhas.length === lim ? linhas[linhas.length - 1]._r : null };
   }
   if (acao === 'importar' && m === 'POST') {
-    if (!env.INTERNO) throw new Erro(404, 'Rota não encontrada.');
-    const c = await req.json().catch(() => ({})), t = c.tabela; if (!TABELAS_MIG.includes(t)) throw new Erro(400, 'Tabela inválida.');
+    const c = await req.json().catch(() => ({})), t = c.tabela;
+    // no externo só serve para restaurar uma cópia de segurança (com a confirmação escrita)
+    if (!env.INTERNO && c.restaurar !== 'RESTAURAR') throw new Erro(404, 'Rota não encontrada.'); if (!TABELAS_MIG.includes(t)) throw new Erro(400, 'Tabela inválida.');
     const COLS = { usuarios: ['usuario', 'nome', 'perfil', 'ativo', 'sal', 'hash', 'trocar_senha', 'sessao', 'criado_em', 'atualizado_em'], registros: ['dataset', 'id', 'tipo', 'dados', 'atualizado_em', 'apagado', 'por'], valores: ['chave', 'dados', 'atualizado_em', 'por'], log: ['quando', 'usuario', 'acao', 'detalhe'] }[t];
     if (c.limpar) await exec(env, t === 'usuarios' ? 'DELETE FROM usuarios WHERE usuario <> ?' : `DELETE FROM ${t}`, ...(t === 'usuarios' ? [u.usuario] : []));
     const st = [];
@@ -605,6 +812,11 @@ async function rotaMigracao(env, u, req, partes) {
 }
 
 export default {
+  // tarefa diária (Cron Trigger do Cloudflare ou relógio do servidor interno): cópia de segurança e retenção
+  async scheduled(evento, env, ctx) {
+    const tarefa = (async () => { await garantirTabelas(env); try { await copiaR2(env); } catch (e) { await registrar(env, 'sistema', 'falha-backup', String(e.message || e)); } try { await aplicarRetencao(env, 'sistema'); } catch (e) { await registrar(env, 'sistema', 'falha-retencao', String(e.message || e)); } })();
+    if (ctx && ctx.waitUntil) ctx.waitUntil(tarefa); else await tarefa;
+  },
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, req) });
     try {
@@ -631,6 +843,8 @@ export default {
       if (rota === 'admin') return resposta(env, req, await rotaAdmin(env, u, req, partes));
       if (rota === 'migracao') return resposta(env, req, await rotaMigracao(env, u, req, partes));
       if (rota === 'ia-plano' && req.method === 'POST') return resposta(env, req, await rotaIAPlano(env, u, req));
+      if (rota === 'importacao' || rota === 'importacoes') return resposta(env, req, await rotaImportacao(env, u, req, partes));
+      if (rota === 'erro' && req.method === 'POST') return resposta(env, req, await rotaErro(env, u, req));
       throw new Erro(404, 'Rota não encontrada.');
     } catch (e) {
       const status = e.status || 500;

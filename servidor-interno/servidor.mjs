@@ -21,8 +21,9 @@ const cfg = JSON.parse(fs.readFileSync(cfgArq, 'utf8'));
 for (const k of ['segredoSessao', 'pimenta']) if (!cfg[k] || String(cfg[k]).length < 20) { console.error(`config.json: "${k}" precisa ter pelo menos 20 caracteres.`); process.exit(1); }
 
 /* ---- banco: SQLite em arquivo, com a mesma interface do D1 ---- */
-const db = new DatabaseSync(path.resolve(AQUI, cfg.banco || 'dados.sqlite'));
-db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+const ARQ_BANCO = cfg.banco === ':memory:' ? ':memory:' : path.resolve(AQUI, cfg.banco || 'dados.sqlite');
+const db = new DatabaseSync(ARQ_BANCO);
+if (ARQ_BANCO !== ':memory:') db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
 class Stmt {
   constructor(sql) { this.sql = sql; this.p = []; }
   bind(...p) { this.p = p.map(v => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v); return this; }
@@ -46,8 +47,8 @@ if (cfg.resetarAdmin) {
 
 /* ---- site estático (mesma origem: sem bloqueio de conteúdo misto nem CORS) ---- */
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.pdf': 'application/pdf', '.webmanifest': 'application/manifest+json' };
-const PROIBIDO = /(^|\/)(\.|worker\/|servidor-interno\/|node_modules\/)/;
-const ROTAS_API = new Set(['saude', 'login', 'senha', 'acesso-ficha', 'renovar', 'versao', 'estado', 'sincronizar', 'admin', 'ia-plano', 'migracao']);
+const PROIBIDO = /(^|\/)(\.|worker\/|servidor-interno\/|tests\/|node_modules\/)/;
+const ROTAS_API = new Set(['saude', 'login', 'senha', 'acesso-ficha', 'renovar', 'versao', 'estado', 'sincronizar', 'admin', 'ia-plano', 'migracao', 'importacao', 'importacoes', 'erro']);
 function estatico(req, res) {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p === '/' || p === '') p = '/index.html';
@@ -56,7 +57,7 @@ function estatico(req, res) {
   if (PROIBIDO.test(rel.replace(/\\/g, '/'))) { res.writeHead(404); res.end(); return; }
   const arq = path.join(SITE, rel);
   if (!arq.startsWith(SITE + path.sep) || !fs.existsSync(arq) || !fs.statSync(arq).isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Não encontrado'); return; }
-  res.writeHead(200, { 'Content-Type': TIPOS[path.extname(arq).toLowerCase()] || 'application/octet-stream', 'Cache-Control': /\.html$/.test(arq) ? 'no-cache' : 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
+  res.writeHead(200, { 'Content-Type': TIPOS[path.extname(arq).toLowerCase()] || 'application/octet-stream', 'Cache-Control': /\.html$/.test(arq) ? 'no-cache' : 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
   fs.createReadStream(arq).pipe(res);
 }
 
@@ -73,6 +74,30 @@ async function tratar(req, res, proto) {
     res.writeHead(out.status, h); res.end(Buffer.from(await out.arrayBuffer()));
   } catch (e) { console.error(e); res.writeHead(500, { 'Content-Type': 'application/json' }); res.end('{"erro":"Erro no servidor."}'); }
 }
+
+/* ---- cópia de segurança diária do banco + retenção (LGPD) ----
+   Uma cópia por dia em "backups/" (ou cfg.pastaBackup), guardando as 14 mais recentes (cfg.backupsGuardados).
+   Copie também essa pasta para outro computador ou para a nuvem da empresa. */
+const PASTA_BKP = path.resolve(AQUI, cfg.pastaBackup || 'backups'), GUARDAR = Math.max(3, +cfg.backupsGuardados || 14);
+async function rotinaDiaria(forcar) {
+  if (ARQ_BANCO === ':memory:') return;
+  try {
+    fs.mkdirSync(PASTA_BKP, { recursive: true });
+    const hoje = new Date().toISOString().slice(0, 10), alvo = path.join(PASTA_BKP, `dados-${hoje}.sqlite`);
+    if (!forcar && fs.existsSync(alvo)) return;
+    if (fs.existsSync(alvo)) fs.unlinkSync(alvo);
+    db.exec(`VACUUM INTO '${alvo.replace(/'/g, "''")}'`);
+    const velhos = fs.readdirSync(PASTA_BKP).filter(f => /^dados-\d{4}-\d{2}-\d{2}\.sqlite$/.test(f)).sort().slice(0, -GUARDAR);
+    velhos.forEach(f => fs.unlinkSync(path.join(PASTA_BKP, f)));
+    const linhas = {}; for (const t of ['usuarios', 'registros', 'valores', 'log']) { try { linhas[t] = db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n; } catch (e) { linhas[t] = 0; } }
+    const info = JSON.stringify({ em: new Date().toISOString(), onde: 'Servidor interno · ' + PASTA_BKP, arquivo: path.basename(alvo), linhas, tamanho: fs.statSync(alvo).size });
+    db.prepare("INSERT INTO valores (chave, dados, atualizado_em, por) VALUES ('ultimo_backup', ?, ?, 'sistema') ON CONFLICT(chave) DO UPDATE SET dados = excluded.dados, atualizado_em = excluded.atualizado_em").run(info, new Date().toISOString());
+    console.log('Cópia de segurança:', alvo);
+    await worker.scheduled({}, { ...envBase, ORIGENS: '' }, null); // retenção (o R2 não existe aqui)
+  } catch (e) { console.error('Falha na cópia de segurança:', e.message); }
+}
+setTimeout(() => rotinaDiaria(false), 5000);
+setInterval(() => rotinaDiaria(false), 36e5); // confere a cada hora; faz uma por dia
 
 const porta = +cfg.porta || 8080;
 if (cfg.https && cfg.https.cert && cfg.https.chave) {

@@ -52,8 +52,8 @@ function restaurarDaCopia() {
   toast(`${falta.length} relatório(s) de desempenho recuperado(s) da cópia deste navegador; enviando ao servidor…`);
 }
 const pode = x => !window.NUVEM || !NUVEM.pode || NUVEM.pode(x);
-const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const mesTxt = m => m ? `${MESES[+m.slice(5, 7) - 1]}/${m.slice(0, 4)}` : '';
+const MESES = COMUM.MESES_CURTOS;
+const mesTxt = m => COMUM.mes(m, 'curto');
 const TIPOS = [['contar', 'Contar linhas'], ['contarSe', 'Contar linhas com valor…'], ['somar', 'Somar números'], ['media', 'Média dos números'], ['tempo', 'Somar tempo (hh:mm:ss)'], ['tempoMedio', 'Tempo médio (hh:mm:ss)'], ['pct', 'Percentual (linhas com valor ÷ total)']];
 
 /* ---------------- consultores (BD) e identificação ---------------- */
@@ -73,7 +73,9 @@ function indice() {
   m.delete('m:'); m.delete('o:'); m.delete('h:');
   return m;
 }
-function identificar(v, idx) {
+// cadastro único (pessoas.js): matrícula, ligações manuais, nome e variações; o índice antigo fica de reserva
+function identificar(v, idx) { const c = window.PESSOAS ? PESSOAS.achar(v) : null; return c || identificarAntigo(v, idx); }
+function identificarAntigo(v, idx) {
   if (v === null || v === undefined) return null;
   const t = String(v).trim(); if (!t) return null;
   const n = norm(t);
@@ -130,7 +132,7 @@ function processar(linhas, iCab, modelo, mesPadrao) {
     const bruto = l[iC]; if (bruto === null || bruto === undefined || String(bruto).trim() === '') continue;
     total++;
     const c = identificar(bruto, idx);
-    if (!c) { naoAchados.set(String(bruto).trim(), (naoAchados.get(String(bruto).trim()) || 0) + 1); continue; }
+    if (!c) { if (!(window.PESSOAS && PESSOAS.ignorado(bruto))) naoAchados.set(String(bruto).trim(), (naoAchados.get(String(bruto).trim()) || 0) + 1); continue; }
     const mes = (iD >= 0 && mesDe(l[iD])) || mesPadrao;
     const k = (c.mat || norm(c.nome)) + '|' + mes;
     if (!grupos.has(k)) grupos.set(k, { c, mes, linhas: [] });
@@ -315,13 +317,14 @@ function processarConsolidado(aba, iCab, info, mes) {
     if (!nome && !mat) continue;
     if (/^(total|geral)/i.test(nome || mat)) continue;
     total++;
-    const c = (mat && identificar(mat, idx)) || (id && idx.get('o:' + id)) || (nome && identificar(nome, idx)) || null;
+    const c = (window.PESSOAS && PESSOAS.achar({ mat, idOlos: id, nome })) || (mat && identificar(mat, idx)) || (id && idx.get('o:' + id)) || (nome && identificar(nome, idx)) || null;
+    if (!c && window.PESSOAS && PESSOAS.ignorado(nome || mat)) { total--; continue; }
     const reg = { mat: (c && c.mat) || mat, nome: c ? c.nome : nome.toUpperCase(), supervisor: String(cel(l, 'supervisor') ?? '').trim().toUpperCase() || (c && c.supervisor) || '', ies: String(cel(l, 'ies') ?? '').trim(), status: String(cel(l, 'status') ?? '').trim(), mes, op: info.op || (c ? opNorm(c.operacao || c.grupo) : ''), v: {} };
     if (!c) reg.foraBD = true;
     const k = reg.mat || norm(reg.nome);
     // o mesmo consultor pode aparecer em mais de uma linha (ex.: Serviços traz a retenção num bloco à parte): junta os valores
     const alvo = vistos.has(k) ? dados.find(x => (x.mat || norm(x.nome)) === k) : reg;
-    if (!vistos.has(k)) { vistos.add(k); if (!c) fora.push(reg.nome); }
+    if (!vistos.has(k)) { vistos.add(k); if (!c) fora.push({ texto: nome || mat, mat: nome && mat ? mat : '' }); }
     info.mets.forEach(mt => { let v = converter(mt.tipo, l[mt.coluna]); if (typeof v === 'number' && isFinite(v)) v = +v.toPrecision(7); /* menos dígitos: o histórico ocupa menos espaço */ if (v !== null && (alvo.v[mt.rotulo] === undefined || alvo.v[mt.rotulo] === null)) alvo.v[mt.rotulo] = v; });
     if (alvo === reg) dados.push(reg);
   }
@@ -349,6 +352,7 @@ function passoConsolidado(partes, op, avisos) {
   const TT = { tempo: 'tempo', tempoMedio: 'tempo', pct: '%', quartil: 'quartil', texto: 'texto', somar: 'nº' };
   const lerUI = () => partes.forEach((p, i) => { const m = document.getElementById('dsMes' + i); if (m) p.mes = m.value; });
   const processar = () => partes.map(p => { p.info.op = op; const r = p.mes ? processarConsolidado(p.aba, p.det.iCab, p.info, p.mes) : { dados: [], fora: [], total: 0 }; return { ...p, r }; });
+  let uiPes = null;
   const desenhar = () => {
     lerUI(); const rs = processar();
     rs.forEach((x, i) => { const el = document.getElementById('dsN' + i); if (el) el.textContent = x.mes ? x.r.dados.length : '—'; });
@@ -356,7 +360,11 @@ function passoConsolidado(partes, op, avisos) {
     const meses = [...new Set(ok.map(x => x.mes))].sort(), ja = meses.filter(m => D.dados.some(d => d.fonte === fonte && d.mes === m && opDaLinha(d) === op));
     document.getElementById('dsResumo').innerHTML = `<div class="an-chips"><span><small>Arquivos</small><b>${ok.length}</b></span><span><small>Meses</small><b>${meses.map(mesTxt).join(', ') || '—'}</b></span><span><small>Consultores</small><b>${tot}</b></span><span><small>Fora do BD</small><b>${fora}</b></span></div>
       ${ja.length ? `<p class="dica"><b>${op} já tem:</b> ${ja.map(mesTxt).join(', ')} — estes meses de ${op} serão substituídos. ${op === 'Admissão' ? 'Serviços' : 'Admissão'} não é alterado.</p>` : `<p class="dica">Entra só em ${op}. ${op === 'Admissão' ? 'Serviços' : 'Admissão'} não é alterado.</p>`}
-      ${partes.some(p => !p.mes) ? '<p class="aviso-fluxo">Informe o mês dos arquivos sem mês no nome.</p>' : ''}`;
+      ${partes.some(p => !p.mes) ? '<p class="aviso-fluxo">Informe o mês dos arquivos sem mês no nome.</p>' : ''}
+      ${fora ? `<div class="ps-box"><p class="aviso-fluxo">${G.ic('alert', '')} <b>${fora} consultor(es) do relatório não foram encontrados no BD.</b> Escolha a pessoa de cada um — a ligação fica guardada para as próximas importações.</p><div id="dsPessoas"></div></div>` : ''}`;
+    G.icones(document.getElementById('dsResumo'));
+    const itensF = []; const vf = new Set(); ok.forEach(x => x.r.fora.forEach(o => { const k = o.texto + '|' + o.mat; if (!vf.has(k)) { vf.add(k); itensF.push(o); } }));
+    uiPes = itensF.length && window.PESSOAS ? PESSOAS.resolverUI(document.getElementById('dsPessoas'), itensF, falta => { const m_ = document.getElementById('dsMsg'); if (m_) { m_.textContent = falta ? `Falta escolher ${falta} pessoa(s).` : ''; m_.className = 'msg' + (falta ? ' erro' : ''); } }) : null;
     document.getElementById('dsSalvarC').disabled = !tot || partes.some(p => !p.mes);
     return ok;
   };
@@ -374,9 +382,14 @@ function passoConsolidado(partes, op, avisos) {
   partes.forEach((_, i) => { document.getElementById('dsMes' + i).onchange = desenhar; });
   document.getElementById('dsVoltar').onclick = passo1;
   desenhar();
-  document.getElementById('dsSalvarC').onclick = () => {
+  document.getElementById('dsSalvarC').onclick = async () => {
     const nomeF = fonte, msg = document.getElementById('dsMsg');
-    const rs = desenhar(); if (!rs.length) { msg.textContent = 'Nenhum arquivo com consultores para importar.'; msg.className = 'msg erro'; return; }
+    if (uiPes && uiPes.faltando()) { msg.textContent = `Escolha a pessoa dos ${uiPes.faltando()} consultor(es) não encontrado(s) antes de salvar.`; msg.className = 'msg erro'; document.getElementById('dsPessoas').scrollIntoView({ block: 'center' }); return; }
+    if (uiPes) { uiPes.gravar(); uiPes = null; }
+    let rs = desenhar(); if (!rs.length) { msg.textContent = 'Nenhum arquivo com consultores para importar.'; msg.className = 'msg erro'; return; }
+    const btS = document.getElementById('dsSalvarC'); btS.disabled = true;
+    if (A.registrarImport) await A.registrarImport('desempenho', rs.map(x => x.arq.nome).join(', '), [], [...new Set(rs.map(x => x.mes))].sort(), rs.reduce((a, x) => a + x.r.total, 0), `${op} · ${[...new Set(rs.map(x => x.mes))].sort().map(mesTxt).join(', ')}`);
+    btS.disabled = false; rs = desenhar();
     D = Object.assign(vazio(), ler(KEY, {}) || {});
     const uniao = [], vistos = new Set(); rs.forEach(x => x.info.mets.forEach(m => { if (!vistos.has(m.rotulo)) { vistos.add(m.rotulo); uniao.push(m); } }));
     const meses = [...new Set(rs.map(x => x.mes))].sort();
@@ -1388,10 +1401,10 @@ function passo2(iAba) {
     if (!metricas.length || ruim) { msg.textContent = ruim ? `Complete o indicador "${ruim.rotulo}" (coluna${['contarSe', 'pct'].includes(ruim.tipo) ? ' e valores' : ''}).` : 'Adicione ao menos um indicador.'; msg.className = 'msg erro'; return; }
     const modelo = { fonte: arq.fonte, colConsultor: document.getElementById('dsCons').value, colData: document.getElementById('dsData').value, metricas };
     const r = processar(aba.linhas, iCab, modelo, arq.mes);
-    passo3(modelo, r);
+    passo3(modelo, r, () => processar(aba.linhas, iCab, modelo, arq.mes));
   };
 }
-function passo3(modelo, r) {
+function passo3(modelo, r, reprocessar) {
   const f = document.getElementById('desForm');
   const meses = [...new Set(r.dados.map(d => d.mes))].sort();
   const casados = new Set(r.dados.map(d => d.mat || d.nome)).size;
@@ -1401,8 +1414,12 @@ function passo3(modelo, r) {
     <p class="dica">Os dados de <b>${esc(modelo.fonte)}</b> dos meses acima serão substituídos por estes. O modelo de colunas fica salvo para a próxima vez.</p>
     <div class="dlg-rod"><small class="msg" id="dsMsg"></small><span><button type="button" class="btn btn-sec" id="dsVoltar2">Voltar</button> <button type="button" class="btn btn-pri" id="dsSalvar"${casados ? '' : ' disabled'}>${G.ic('check')}Salvar</button></span></div>`;
   G.icones(f);
+  if (r.naoAchados.length && window.PESSOAS) { const box = document.createElement('div'); box.className = 'ps-box'; box.innerHTML = `<p class="aviso-fluxo"><b>Escolha a pessoa do BD de cada nome não encontrado</b> — a ligação fica guardada para as próximas importações.</p><div></div>`; f.querySelector('.dlg-rod').before(box); f._uiP = PESSOAS.resolverUI(box.lastElementChild, r.naoAchados.map(([t, n]) => ({ texto: t, n })), falta => { const m_ = document.getElementById('dsMsg'); m_.textContent = falta ? `Falta escolher ${falta} pessoa(s).` : ''; m_.className = 'msg' + (falta ? ' erro' : ''); }); }
   document.getElementById('dsVoltar2').onclick = () => passo2(0);
-  document.getElementById('dsSalvar').onclick = () => {
+  document.getElementById('dsSalvar').onclick = async () => {
+    if (f._uiP && f._uiP.faltando()) { const m_ = document.getElementById('dsMsg'); m_.textContent = `Escolha a pessoa dos ${f._uiP.faltando()} nome(s) antes de salvar.`; m_.className = 'msg erro'; return; }
+    if (f._uiP) { f._uiP.gravar(); f._uiP = null; if (reprocessar) r = reprocessar(); }
+    if (A.registrarImport) await A.registrarImport('desempenho', arq.nome, [], meses, r.total, `${modelo.fonte} · ${meses.map(mesTxt).join(', ')}`);
     D = Object.assign(vazio(), ler(KEY, {}) || {});
     D.modelos[modelo.fonte] = modelo;
     marcarGrupos(D.dados.filter(d => d.fonte === modelo.fonte && meses.includes(d.mes)), r.dados.map(d => ({ fonte: modelo.fonte, ...d })));

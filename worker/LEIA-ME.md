@@ -2,9 +2,29 @@
 
 O servidor confere usuário e senha, entrega a cada perfil **só** os dados que ele pode ver e recusa gravações sem permissão. Nenhum dado fica no GitHub.
 
-## Atualizar o Worker (versão 2026-12-07-v19)
+## Atualizar o Worker (versão 2026-12-07-v20)
 
-Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-12-07-v19`.
+Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-12-07-v20`.
+
+### Cópia de segurança diária e limpeza automática (recomendado)
+
+A versão v20 faz, uma vez por dia, a cópia de segurança de todo o banco e a limpeza dos dados que passaram do prazo (Configuração → Retenção de dados).
+
+1. **R2** (armazenamento de arquivos da Cloudflare): R2 → **Create bucket** → nome `painel-backups`.
+2. No Worker → **Settings → Bindings → Add → R2 bucket**: nome da variável **`BACKUP`**, bucket `painel-backups`. Ficam guardadas as 14 cópias mais recentes (`backup-AAAA-MM-DD.json.gz`).
+3. No Worker → **Settings → Triggers → Cron Triggers → Add**: `0 6 * * *` (todo dia às 03:00 de Brasília).
+
+Sem o R2, a limpeza continua rodando pelo Cron Trigger e a cópia pode ser baixada à mão em Configuração → Cópia de segurança (arquivo protegido por senha). O D1 também guarda 30 dias de histórico próprio (Time Travel), que pode ser restaurado pelo painel da Cloudflare.
+
+### Aviso se o servidor cair (opcional)
+
+Cadastre o endereço `https://<seu-worker>.workers.dev/saude` num monitor gratuito (ex.: UptimeRobot, a cada 5 minutos, aviso por e-mail). Se o servidor parar de responder, você recebe o aviso antes dos usuários reclamarem.
+
+### O que mudou na v20
+- Separação por perfil mais rígida no servidor: a Supervisão só recebe os treinandos já enviados a ela (sem e-mail, telefone, nascimento e endereço), as análises e o checklist só desses treinandos e o motivo de desligamento só da própria equipe; a Qualidade e a Consulta veem o BD sem dados pessoais.
+- Cadastro único de pessoas (`pessoas`): ligações feitas à mão entre o nome de um relatório e a matrícula do BD.
+- Histórico de importações com cópia do que mudou e **desfazer** (rotas `/importacoes`, `/importacao/iniciar`, `/importacao/<id>/desfazer`).
+- Registro de erros das telas (`/erro`), saúde do sistema, retenção (LGPD) e restauração de cópia de segurança.
 
 ### IA para avaliar os planos de ação da coordenação (opcional)
 
@@ -54,4 +74,4 @@ Plano gratuito: até 100 mil pedidos por dia no Worker e 5 GB no D1.
 
 ### Servidor interno
 
-Para levar o site e os dados para um computador da rede da empresa, veja `servidor-interno/LEIA-ME.md`. O worker v19 tem as rotas de migração (copiar, direcionar e apagar os dados daqui depois da mudança).
+Para levar o site e os dados para um computador da rede da empresa, veja `servidor-interno/LEIA-ME.md`. O worker v20 tem as rotas de migração (copiar, direcionar e apagar os dados daqui depois da mudança).

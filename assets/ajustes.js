@@ -14,7 +14,7 @@ const KEY_AJ = 'inovacao_treinamento_ajustes_v1', KEY_QUADRO = 'inovacao_treinam
 const CAMPOS = [['nome', 'Nome completo'], ['nascimento', 'Data de nascimento', 'date'], ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['turno', 'Turno'], ['escala', 'Escala'], ['login', 'Login'], ['idOlos', 'ID Olos'], ['outro', 'Outro dado (descreva)']];
 const SO_LEITURA = [['mat', 'Matrícula'], ['supervisor', 'Supervisor'], ['gerente', 'Gerente'], ['operacao', 'Operação'], ['ies', 'Instituição'], ['admissao', 'Admissão', 'date'], ['status', 'Situação']];
 const rotCampo = k => (CAMPOS.find(c => c[0] === k) || [k, k])[1];
-const tit = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase());
+const tit = COMUM.tit;
 const val = (k, v) => v ? (/^\d{4}-\d{2}-\d{2}/.test(String(v)) ? dataBR(String(v).slice(0, 10)) : String(v)) : '—';
 const perfil = () => (window.NUVEM && NUVEM.usuario && NUVEM.usuario() || {}).perfil || 'Administrador';
 const usuario = () => window.NUVEM && NUVEM.usuario ? NUVEM.usuario() : null;

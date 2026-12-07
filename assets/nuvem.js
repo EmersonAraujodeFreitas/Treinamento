@@ -13,9 +13,9 @@ const API = String(window.TREINAMENTO_API || localStorage.getItem('inovacao_api_
 const VERSAO_APP = document.currentScript ? (document.currentScript.src.split('?v=')[1] || '') : '';
 const DS = {
   formacao: 'inovacao_treinamento_registros_v1', ativos: 'inovacao_treinamento_ativos_v1', analises: 'inovacao_treinamento_analises_v1', ocorrencias: 'inovacao_treinamento_ocorrencias_v1', monitorias: 'inovacao_treinamento_monitorias_v1', agenda: 'inovacao_treinamento_agenda_v1', admissao: 'inovacao_treinamento_admissao_v1', desempenho: 'inovacao_treinamento_desempenho_v1', acoes: 'inovacao_treinamento_acoes_v1', ajustes: 'inovacao_treinamento_ajustes_v1', motivos: 'inovacao_treinamento_motivos_v1',
-  quadro: 'inovacao_treinamento_quadro_v1', gestao: 'inovacao_treinamento_gestao_v1', supervisores: 'inovacao_treinamento_supervisores_v1', bairros: 'inovacao_treinamento_bairros_v1', meta: 'inovacao_treinamento_meta_v1'
+  pessoas: 'inovacao_treinamento_pessoas_v1', quadro: 'inovacao_treinamento_quadro_v1', gestao: 'inovacao_treinamento_gestao_v1', supervisores: 'inovacao_treinamento_supervisores_v1', bairros: 'inovacao_treinamento_bairros_v1', meta: 'inovacao_treinamento_meta_v1'
 };
-const LISTAS = ['formacao', 'ativos', 'analises', 'ocorrencias', 'monitorias', 'agenda', 'admissao', 'acoes', 'ajustes'], VALORES = ['quadro', 'gestao', 'supervisores', 'bairros', 'meta', 'desempenho', 'motivos'];
+const LISTAS = ['formacao', 'ativos', 'analises', 'ocorrencias', 'monitorias', 'agenda', 'admissao', 'acoes', 'ajustes'], VALORES = ['quadro', 'gestao', 'supervisores', 'bairros', 'meta', 'desempenho', 'motivos', 'pessoas'];
 const CHAVE_DS = Object.fromEntries(Object.entries(DS).map(([k, v]) => [v, k]));
 const K_SESSAO = 'inovacao_sessao_v2', K_PEND = 'inovacao_pendentes_v2', K_MIGRADO = 'inovacao_migrado_v2';
 const PERFIS = ['Treinamento', 'Supervisão', 'Qualidade', 'Coordenação', 'Gerência', 'Consulta', 'Consultor', 'Administrador'];
@@ -196,7 +196,7 @@ async function enviar() {
   } catch (e) {
     if (!sessao) return false;
     if (contarPendentes() && (pendentes().valores || {}).desempenho) logN('erro ao enviar', { erro: e.message, status: e.status || null });
-    setStatus('erro', e.message); return false;
+    setStatus('erro', e.message); if (!e.rede) avisarErro('sinc', e.message, 'envio'); return false;
   } finally { enviando = false; if (contarPendentes()) agendarEnvio(); }
 }
 function aplicarEstado(est) {
@@ -215,6 +215,7 @@ function aplicarEstado(est) {
       setOrig.call(localStorage, DS[ds], JSON.stringify([...mapa.values()]));
     }
     for (const v of VALORES) {
+      if (!Object.prototype.hasOwnProperty.call(est.datasets, v)) { servidorDesatualizado = true; continue; } // servidor antigo sem este conjunto: mantém o do navegador
       if (v === 'desempenho' && Object.prototype.hasOwnProperty.call(p.valores || {}, v)) { const val = est.datasets[v]; diagDes = { em: new Date().toISOString(), servidor: val && Array.isArray(val.dados) ? val.dados.length : null, pendente: true }; logN('servidor lido (navegador com envio pendente: mantido)', { servidor: diagDes.servidor }); }
       if (Object.prototype.hasOwnProperty.call(p.valores || {}, v)) continue;
       const val = est.datasets[v];
@@ -368,7 +369,7 @@ function encerrar(msg) {
 }
 
 /* ---------------- carregar o site ---------------- */
-const SCRIPTS = ['assets/graficos.js', 'assets/app.js', 'assets/xlsx-leitor.js', 'assets/ativos.js', 'assets/analises.js', 'assets/buscar.js', 'assets/painel.js', 'assets/dash.js', 'assets/desempenho.js', 'assets/monitorias.js', 'assets/resumo.js', 'assets/meu.js', 'assets/ajustes.js', 'assets/plano.js', 'assets/planocoord.js', 'assets/configuracao.js', 'assets/agenda.js', 'assets/relatorio.js'];
+const SCRIPTS = ['assets/comum.js', 'assets/pessoas.js', 'assets/graficos.js', 'assets/app.js', 'assets/xlsx-leitor.js', 'assets/ativos.js', 'assets/analises.js', 'assets/buscar.js', 'assets/painel.js', 'assets/dash.js', 'assets/desempenho.js', 'assets/monitorias.js', 'assets/resumo.js', 'assets/meu.js', 'assets/ajustes.js', 'assets/plano.js', 'assets/planocoord.js', 'assets/configuracao.js', 'assets/agenda.js', 'assets/relatorio.js'];
 function carregarApp() {
   return new Promise(res => {
     let i = 0;
@@ -732,11 +733,24 @@ async function importarAntigo(usuario, senha) {
 }
 
 /* ---------------- API para os outros módulos ---------------- */
+/* erros da tela vão para o registro do servidor (o administrador vê em Configuração → Saúde do sistema).
+   Só a mensagem e o lugar; nunca dados da tela. No máximo 10 por sessão. */
+let errosEnviados = 0; const errosVistos = new Set();
+function avisarErro(tipo, msg, onde) {
+  try {
+    if (!sessao || modoLocal() || errosEnviados >= 10) return;
+    const k = tipo + '|' + String(msg).slice(0, 80); if (errosVistos.has(k)) return; errosVistos.add(k); errosEnviados++;
+    const v = ((document.querySelector('script[src*="nuvem.js"]') || {}).src || '').split('v=')[1] || '';
+    api('POST', '/erro', { tipo, msg: String(msg || '').slice(0, 220), onde: String(onde || '').slice(0, 120), versao: v.slice(0, 20) }).catch(() => {});
+  } catch (e) { /* nunca atrapalha a tela */ }
+}
+window.addEventListener('error', e => { if (e && e.message && !/ResizeObserver|Script error/i.test(e.message)) avisarErro('tela', e.message, (String(e.filename || '').split('/').pop() || '') + ':' + (e.lineno || '')); });
+window.addEventListener('unhandledrejection', e => { const r = e && e.reason; if (r && !r.rede && !r.status) avisarErro('tela', (r && r.message) || String(r), 'promessa'); });
 window.NUVEM = {
   usuario: () => sessao && { ...sessao.usuario }, ehAdmin, pode, permissoes,
   apiUrl: () => API, api: (metodo, caminho, corpo) => api(metodo, caminho, corpo), dispositivo: () => dispositivo(),
   avaliarPlano: corpo => (modoLocal() || !API) ? Promise.reject(Object.assign(new Error('Sem servidor.'), { status: 501 })) : api('POST', '/ia-plano', corpo),
-  equipe: () => sessao && sessao.equipe || null, registrarAcesso: nome => { if (!modoLocal() && sessao) api('POST', '/acesso-ficha', { nome }).catch(() => {}); }, publicarAgora: () => enviar(), status: () => statusSinc, diagDesempenho: () => diagDes,
+  equipe: () => sessao && sessao.equipe || null, registrarAcesso: nome => { if (!modoLocal() && sessao) api('POST', '/acesso-ficha', { nome }).catch(() => {}); }, publicarAgora: () => enviar(), sincronizarAgora: () => puxar(true).catch(() => false), status: () => statusSinc, diagDesempenho: () => diagDes,
   versaoServidor: async () => { if (versaoSrv !== null || modoLocal() || !API) return versaoSrv; try { const r = await fetch(API + '/saude'); const j = await r.json(); versaoSrv = j.versao_codigo || ''; } catch (e) { versaoSrv = ''; } return versaoSrv; }, ativo: () => !modoLocal(), abrirAdmin, servidorDesatualizado: () => servidorDesatualizado
 };
 

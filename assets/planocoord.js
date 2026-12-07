@@ -16,7 +16,7 @@ const STATUS = ['Em análise', 'Em andamento', 'Concluído', 'Cancelado'];
 const DECISOES = [['', 'Aguardando gerência'], ['Aprovado', 'Aprovado'], ['Ajustar', 'Ajustar'], ['Reprovado', 'Reprovado']];
 const perfil = () => { const u = window.NUVEM && NUVEM.ativo && NUVEM.ativo() && NUVEM.usuario ? NUVEM.usuario() : null; return u ? u.perfil : 'Administrador'; };
 const usuario = () => { const u = window.NUVEM && NUVEM.usuario ? NUVEM.usuario() : null; return u || { usuario: 'local', nome: 'Você' }; };
-const tit = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase());
+const tit = COMUM.tit;
 const planos = () => (ler(KEY, []) || []).filter(r => r && r.id && r.tipo === 'coord');
 const salvarPlano = rec => { const l = (ler(KEY, []) || []).filter(r => r.id !== rec.id); l.push(rec); gravar(KEY, l); };
 const corTaxa = t => t === null || t === undefined ? '#8a96a8' : t >= 70 ? '#12a150' : t >= 50 ? '#2a78d6' : t >= 35 ? '#c98700' : '#d03b3b';

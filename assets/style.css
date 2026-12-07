@@ -875,7 +875,7 @@ button.quem:hover{background:rgba(255,255,255,.08)}
 .sai-meses{justify-content:flex-start}.sai-mes{flex:0 0 64px}.sai-mes span{width:34px}
 
 /* ---------- Gestão da operação: painel ---------- */
-.contador-alerta{background:#ec835a;color:#fff}
+.contador-alerta{background:#c4501f;color:#fff}
 .pn-kpis{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
 .pn-pend{display:flex;flex-direction:column;gap:8px}
 .pn-item{border:1px solid var(--borda);border-left:4px solid var(--c,#9aa8b8);border-radius:10px;background:var(--superficie)}
@@ -2518,3 +2518,20 @@ details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:non
 .pc-meses .pj-esc,.qd-mesq .pj-esc{color:var(--tinta-3)}
 [data-tema="escuro"] .btn-ia{color:#b3a6ff!important;border-color:#5a4bb0!important}
 .g-linha,.rx3-linha,.db-spark path{stroke-linecap:round;stroke-linejoin:round}
+/* cadastro único: escolha da pessoa do BD */
+.ps-box{margin:10px 0}
+.ps-res{display:flex;flex-direction:column;gap:6px;max-height:380px;overflow:auto;padding-right:4px}
+.ps-lin{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,1.2fr);gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--borda);border-left:4px solid #d03b3b;border-radius:10px;background:var(--sup-2)}
+.ps-lin.ok{border-left-color:#1baf7a}
+.ps-txt{display:flex;flex-direction:column;min-width:0}.ps-txt b{font-size:13px;color:var(--tinta);overflow-wrap:anywhere}.ps-txt small{font-size:11.5px;color:var(--tinta-3)}
+.ps-lin select{width:100%;min-width:0}
+@media (max-width:700px){.ps-lin{grid-template-columns:1fr}}
+.mi-comp span.alerta b,.an-chips span.alerta b{color:#c0362f}
+.cfg-desfeita td{color:var(--tinta-3);text-decoration:line-through}.cfg-desfeita td:last-child{text-decoration:none}
+.btn-mini{padding:4px 10px;font-size:12px;min-height:0}
+.cfg-ret-in{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--tinta-3)}.cfg-ret-in input{width:90px}
+.cfg-srv-req{border:1px solid var(--borda);border-radius:10px;padding:10px 14px;margin:8px 0 12px;background:var(--sup-2);font-size:13px}
+.cfg-srv-req ul{margin:6px 0 10px;padding-left:18px}.cfg-srv-req li{margin:3px 0}
+#cfgBackup p{margin:2px 0;font-size:12.5px}#cfgBackup .ok{color:#1b8a5a}#cfgBackup .erro{color:#c0362f}
+[data-tema="escuro"] .mi-comp span.alerta b,[data-tema="escuro"] .an-chips span.alerta b{color:#ff8a80}
+.cfg-ret-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px;align-items:end}

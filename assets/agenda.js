@@ -11,7 +11,7 @@ const { $, $$, norm, num, esc, uid, hoje, dataBR, cmpTxt, toast, ler, gravar } =
 const KEY = 'inovacao_treinamento_agenda_v1', KEY_ADM = 'inovacao_treinamento_admissao_v1', KEY_AT = 'inovacao_treinamento_ativos_v1', KEY_Q = 'inovacao_treinamento_quadro_v1';
 const TIPOS = { 'Turma de formação': ['#0f3a6b', 'users'], 'Reciclagem': ['#2a78d6', 'clock'], 'Alinhamento': ['#1baf7a', 'target'], 'Novo conteúdo': ['#6250d6', 'exam'], 'Novo produto': ['#eb6834', 'rocket'] };
 const STATUS = ['Planejado', 'Confirmado', 'Realizado', 'Cancelado'];
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const MESES = COMUM.MESES;
 const pode = x => !window.NUVEM || !NUVEM.pode || NUVEM.pode(x);
 let eventos = ler(KEY, []) || [];
 const salvar = () => gravar(KEY, eventos);

@@ -8,8 +8,8 @@
 const A = window.APP;
 const { norm, fmt, pct, esc, hoje, dataBR, cmpTxt, toast, ler, gravar } = A;
 const K = { quadro: 'inovacao_treinamento_quadro_v1', oc: 'inovacao_treinamento_ocorrencias_v1', mon: 'inovacao_treinamento_monitorias_v1', at: 'inovacao_treinamento_ativos_v1', des: 'inovacao_treinamento_desempenho_v1', mot: 'inovacao_treinamento_motivos_v1', an: 'inovacao_treinamento_analises_v1' };
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const mesTxt = m => `${MESES[+m.slice(5, 7) - 1]} de ${m.slice(0, 4)}`;
+const MESES = COMUM.MESES;
+const mesTxt = m => COMUM.mes(m, 'extenso');
 const VOL = ['Pedido de demissão', 'Abandono de emprego'];
 const media = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 

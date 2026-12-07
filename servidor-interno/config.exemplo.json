@@ -5,5 +5,10 @@
   "pimenta": "COLE-aqui-o-mesmo-valor-do-segredo-PIMENTA-do-Cloudflare",
   "adminSenhaInicial": "TroqueEssaSenha2026",
   "origensExtras": [],
-  "https": { "cert": "", "chave": "" }
+  "https": {
+    "cert": "",
+    "chave": ""
+  },
+  "pastaBackup": "backups",
+  "backupsGuardados": 14
 }

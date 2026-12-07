@@ -10,14 +10,14 @@ const A = window.APP;
 const { norm, fmt, esc, dataBR, ler } = A;
 const raiz = document.getElementById('meuRaiz');
 if (!raiz) return;
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const mesTxt = m => m ? `${MESES[+m.slice(5, 7) - 1]}/${m.slice(0, 4)}` : '';
+const MESES = COMUM.MESES;
+const mesTxt = m => COMUM.mes(m, 'longo');
 const mesCurto = m => m ? `${MESES[+m.slice(5, 7) - 1].slice(0, 3)}/${m.slice(2, 4)}` : '';
-const tit = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase());
-const fp = (v, d = 1) => v === null || v === undefined || !isFinite(v) ? '—' : fmt(v, d) + '%';
-const corNota = n => n === null || n === undefined ? '#8a96a8' : n >= 95 ? '#1b8a5a' : n >= 85 ? '#2a78d6' : n >= 70 ? '#b26b00' : '#c0362f';
+const tit = COMUM.tit;
+const fp = COMUM.fp;
+const corNota = COMUM.corNota;
 const corQ = q => ['#8a96a8', '#0f9d58', '#7cb342', '#f2a900', '#d32f2f'][q] || '#8a96a8';
-const media = xs => { const v = xs.filter(x => x !== null && x !== undefined && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+const media = COMUM.media;
 
 // o próprio consultor vê só o dele; a gestão escolhe um consultor e vê exatamente a mesma tela
 const ehConsultor = () => { const us = window.NUVEM && NUVEM.ativo && NUVEM.ativo() && NUVEM.usuario ? NUVEM.usuario() : null; return !!us && us.perfil === 'Consultor'; };

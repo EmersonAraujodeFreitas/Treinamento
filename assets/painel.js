@@ -14,7 +14,7 @@ const EXP_TOTAL = 90, EXP_MARCO = 45, BD_VELHO = 35;
 const somaDias = (iso, d) => { const x = new Date(iso + 'T12:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
 const diasAte = iso => Math.round((new Date(iso + 'T12:00') - new Date(hoje() + 'T12:00')) / 864e5);
 const desde = d => somaDias(hoje(), -d);
-const mesTxt = m => { const [a, mm] = m.split('-'); return ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+mm - 1] + '/' + a.slice(2); };
+const mesTxt = m => COMUM.mes(m, 'abrev');
 const podeVer = aba => (!window.NUVEM || !NUVEM.pode || NUVEM.pode(aba)) && (!A.abaVisivel || A.abaVisivel(aba));
 const raiz = document.getElementById('painelRaiz');
 
@@ -255,7 +255,7 @@ function render() {
   document.getElementById('pnRel').onclick = () => A.relatorioMensal && A.relatorioMensal();
   raiz.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => A.abrirAba(b.dataset.ir));
 }
-const tit = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase());
+const tit = COMUM.tit;
 const z = v => v ? v : '<span class="zero">0</span>';
 // atalhos de cada perfil (só aparecem se a guia estiver liberada)
 const ATALHOS = [

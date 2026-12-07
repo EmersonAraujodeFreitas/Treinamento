@@ -977,6 +977,8 @@ F('atImpBD').addEventListener('change', async e => {
   const lista = fs.map(f => `• ${f.name} → ${periodoDoArquivo(f.name).doNome ? rotuloPeriodo(periodoDoArquivo(f.name).periodo) : 'sem mês no nome: ' + rotuloPeriodo(periodoDoArquivo(f.name).periodo)}${(quadro.bds || {})[chaveArq(f.name)] ? ' (já importado: só atualiza os dados)' : ''}`).join('\n');
   if ((quadro.itens.length || fs.length > 1) && !confirm(`Importar ${fs.length} BD(s)?\n\n${lista}\n\nO quadro mostra sempre o BD mais recente. Os BDs são comparados mês a mês para guardar quem saiu e quem foi desligado. Arquivo com o mesmo nome de um já importado só atualiza os dados.\nOs registros de treinamento não são alterados.`)) return;
   const res = [];
+  // histórico (Configuração → Importações): o servidor guarda o BD atual para poder desfazer
+  if (A.registrarImport) await A.registrarImport('bd', fs.map(f => f.name).join(', '), [], [...new Set(fs.map(f => periodoDoArquivo(f.name).periodo))].sort(), 0, `${fs.length} BD(s)`);
   try {
     for (const [i, f] of fs.entries()) { toast(`Lendo ${f.name} (${i + 1} de ${fs.length})…`); res.push(await importarBD(f)); }
   } catch (err) { console.error(err); alert(`Não foi possível importar${res.length ? ` (os ${res.length} primeiros foram importados)` : ''}: ` + err.message); }
