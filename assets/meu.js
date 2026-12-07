@@ -52,6 +52,61 @@ function ligarSeletor() {
   ul.addEventListener('mousedown', e => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); escolher(itens[+li.dataset.i]); } });
   inp.addEventListener('blur', () => setTimeout(() => { ul.hidden = true; }, 150));
 }
+/* ---------- 7 troféus: o consultor que é destaque (Q1, os 25% melhores da operação) acende o troféu ---------- */
+const TROFEU_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><path class="tf-copa" d="M18 8h28v10c0 9.5-5.6 17-14 18.6C23.6 35 18 27.5 18 18V8z"/><path class="tf-alca" d="M18 12H9c0 9 4 14 10.5 15M46 12h9c0 9-4 14-10.5 15" fill="none" stroke-width="3.2" stroke-linecap="round"/><path class="tf-pe" d="M28 36.4h8v7.6h-8zM21 44h22l2.5 7h-27z"/><rect class="tf-base" x="16" y="51" width="32" height="6" rx="2"/><path class="tf-brilho" d="M24 12c0 7 1.5 12 5 16" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>';
+/* símbolo de cada troféu (SVG com partes animadas quando conquistado) */
+const SIMB = {
+  coroa: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M10 46 7 20l14 11 11-17 11 17 14-11-3 26z"/><rect class="sb-f2" x="10" y="47" width="44" height="7" rx="2"/><circle class="sb-j j1" cx="7" cy="19" r="3.6"/><circle class="sb-j j2" cx="32" cy="13" r="4"/><circle class="sb-j j3" cx="57" cy="19" r="3.6"/></svg>',
+  estrela: '<svg viewBox="0 0 64 64"><g class="sb-gira"><path class="sb-f" d="M32 6l7.6 16.2 17.6 2.1-13 12.1 3.4 17.4L32 45.1 16.4 53.8l3.4-17.4-13-12.1 17.6-2.1z"/></g><path class="sb-r" d="M32 1v4M60 30h-4M8 30H4M52 9l-3 3M12 9l3 3" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  aceite: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M32 5l6 5 8-1 3 7 7 4-1 8 5 6-5 6 1 8-7 4-3 7-8-1-6 5-6-5-8 1-3-7-7-4 1-8-5-6 5-6-1-8 7-4 3-7 8 1z"/><path class="sb-v" d="M21 33l8 8 15-17" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  capelo: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M32 12 3 25l29 13 29-13z"/><path class="sb-f2" d="M15 31v11c0 5 8 9 17 9s17-4 17-9V31l-17 8z"/><g class="sb-borla"><path class="sb-linha" d="M54 27v14" fill="none" stroke-width="2.4"/><path class="sb-j" d="M50.5 40h7l-1 9h-5z"/></g></svg>',
+  relogio: '<svg viewBox="0 0 64 64"><rect class="sb-f2" x="27" y="3" width="10" height="6" rx="2"/><circle class="sb-f" cx="32" cy="36" r="23"/><circle class="sb-mostr" cx="32" cy="36" r="17"/><path class="sb-pont p1" d="M32 36V24" fill="none" stroke-width="3.4" stroke-linecap="round"/><path class="sb-pont p2" d="M32 36h9" fill="none" stroke-width="3.4" stroke-linecap="round"/><circle class="sb-j" cx="32" cy="36" r="2.6"/></svg>',
+  alvo: '<svg viewBox="0 0 64 64"><circle class="sb-f" cx="30" cy="34" r="25"/><circle class="sb-mostr" cx="30" cy="34" r="17"/><circle class="sb-f" cx="30" cy="34" r="9.5"/><circle class="sb-mostr" cx="30" cy="34" r="3.5"/><g class="sb-flecha"><path class="sb-linha" d="M31 33 58 6" fill="none" stroke-width="3.2" stroke-linecap="round"/><path class="sb-j" d="M52 4h8v8l-4-1-3-3z"/></g></svg>',
+  cem: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M32 4 56 18v28L32 60 8 46V18z"/><text class="sb-txt" x="32" y="39" text-anchor="middle">100</text><path class="sb-brilho" d="M18 20l6-4" fill="none" stroke-width="3" stroke-linecap="round"/></svg>',
+  escudo: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M32 4 54 12v18c0 15-9 25-22 30C19 55 10 45 10 30V12z"/><path class="sb-v" d="M22 32l7 7 13-15" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  foguete: '<svg viewBox="0 0 64 64"><g class="sb-sobe"><path class="sb-f" d="M32 4c10 8 13 20 10 33H22C19 24 22 12 32 4z"/><circle class="sb-mostr" cx="32" cy="22" r="5"/><path class="sb-f2" d="M22 30l-8 10 9 1zM42 30l8 10-9 1z"/><path class="sb-chama" d="M25 40h14l-7 17z"/></g></svg>',
+  balao: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M8 12h48v30H26l-12 11V42H8z"/><circle class="sb-d d1" cx="22" cy="27" r="3.6"/><circle class="sb-d d2" cx="32" cy="27" r="3.6"/><circle class="sb-d d3" cx="42" cy="27" r="3.6"/></svg>',
+  taca: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M18 8h28v10c0 9.5-5.6 17-14 18.6C23.6 35 18 27.5 18 18V8z"/><path class="sb-linha" d="M18 12H9c0 9 4 14 10.5 15M46 12h9c0 9-4 14-10.5 15" fill="none" stroke-width="3.2" stroke-linecap="round"/><path class="sb-f" d="M28 36.4h8v7.6h-8zM21 44h22l2.5 7h-27z"/><rect class="sb-f2" x="16" y="51" width="32" height="6" rx="2"/><path class="sb-brilho" d="M24 12c0 7 1.5 12 5 16" fill="none" stroke-width="2.6" stroke-linecap="round"/><path class="sb-gira sb-estrelinha" d="M32 14l2 4.5 5 .5-3.7 3.3 1 4.9L32 24.8l-4.3 2.4 1-4.9L25 19l5-.5z"/></svg>'
+};
+function trofeus(atual, ant, monsMes) {
+  const qs = (atual && atual.quartis) || [], usado = new Set(['Geral']);
+  const q1 = re => { const q = qs.find(x => !usado.has(x.rot) && re.test(norm(x.rot))); if (q) usado.add(q.rot); return q; };
+  const mesT = atual ? mesTxt(atual.mes) : '';
+  const def = (nome, q, alt) => q ? { nome, crit: `Q1 em ${q.rot}${mesT ? ' · ' + mesT : ''}`, ativo: q.q === 1, valor: 'Q' + q.q } : alt;
+  const g = qs.find(x => x.rot === 'Geral');
+  const notaM = media(monsMes.map(m => m.nota)), cem = monsMes.some(m => m.nota >= 99.95), limpo = monsMes.length && monsMes.every(m => !m.falhas.length);
+  const gAnt = ant && ant.quartis.find(x => x.rot === 'Geral');
+  const reservas = [
+    { nome: 'Nota máxima', crit: 'Uma monitoria com 100% no mês', ativo: cem, ic: 'cem' },
+    { nome: 'Zero apontamentos', crit: 'Nenhum ponto sinalizado nas monitorias do mês', ativo: !!limpo, ic: 'escudo' },
+    { nome: 'Maior evolução', crit: 'Subiu de quartil geral em relação ao mês anterior', ativo: !!(g && gAnt && g.q < gAnt.q), ic: 'foguete' },
+    { nome: 'Feedback em dia', crit: 'Todas as monitorias do mês com feedback', ativo: monsMes.length > 0 && monsMes.every(m => m.feedbacks.length), ic: 'balao' }
+  ];
+  const comIc = (t, ic) => t ? { ...t, ic: t.ic || ic } : t;
+  const lado = [
+    comIc(def('Melhor no geral', g, { nome: 'Melhor no geral', crit: 'Q1 no quartil geral', ativo: false }), 'coroa'),
+    comIc(def('Melhor em qualidade', q1(/qualid/), { nome: 'Melhor em qualidade', crit: 'Nota de qualidade de 95% ou mais no mês', ativo: notaM !== null && notaM >= 95 }), 'estrela'),
+    comIc(def('Melhor em aceite', q1(/aceit|retenc/), null), 'aceite'), comIc(def('Melhor em matrícula', q1(/matric|reingres/), null), 'capelo'),
+    comIc(def('Mais pontual', q1(/ponto|pontual/), null), 'relogio'), comIc(def('Melhor aderência', q1(/ader/), null), 'alvo')
+  ];
+  // indicador que a operação não tem: entra outro quartil ou uma conquista das monitorias
+  const sobra = qs.filter(x => !usado.has(x.rot)); let r = 0;
+  for (let i = 0; i < lado.length; i++) if (!lado[i]) { const q = sobra.shift(); lado[i] = q ? { nome: 'Destaque em ' + q.rot, crit: `Q1 em ${q.rot}${mesT ? ' · ' + mesT : ''}`, ativo: q.q === 1, valor: 'Q' + q.q, ic: ['aceite', 'capelo', 'relogio', 'alvo'][i - 2] || 'estrela' } : reservas[r++]; }
+  const n = lado.filter(t => t.ativo).length;
+  const centro = { nome: 'Destaque do mês', crit: '4 ou mais troféus no mês', ativo: n >= 4, centro: true, ic: 'taca' };
+  return { lado, centro, n };
+}
+function htmlTrofeus(t, mesRot) {
+  const pos = [-90, -30, 30, 90, 150, 210].map(a => ({ x: 50 + 33 * Math.cos(a * Math.PI / 180), y: 47 + 33 * Math.sin(a * Math.PI / 180) }));
+  const hex = [-90, -30, 30, 90, 150, 210].map(a => `${50 + 47 * Math.cos(a * Math.PI / 180)},${50 + 47 * Math.sin(a * Math.PI / 180)}`).join(' ');
+  const no = (tf, p, i) => `<div class="tf${tf.ativo ? ' on' : ''}${tf.centro ? ' centro' : ''}" style="left:${p.x}%;top:${p.y}%;--i:${i}" tabindex="0" title="${esc(tf.nome)} · ${esc(tf.crit)}${tf.ativo ? ' · conquistado!' : ''}">
+      <span class="tf-medalha">${tf.centro && tf.ativo ? '<i class="tf-raios"></i>' : ''}${(SIMB[tf.ic] || SIMB.taca).replace('<svg ', `<svg class="sb sb-${tf.ic || 'taca'}" aria-hidden="true" `)}${tf.ativo ? '<i class="tf-s s1">✦</i><i class="tf-s s2">✦</i><i class="tf-s s3">✦</i>' : ''}</span>
+      <b>${esc(tf.nome)}</b><small>${tf.ativo ? 'conquistado' : esc(tf.crit)}</small></div>`;
+  return `<section class="rx2-p rx2-full tf-sec"><header><span class="icb">${G.ic('trophy')}</span><div><h2>Meus troféus</h2><p>${mesRot ? esc(mesRot) + ' · ' : ''}${t.n ? `${t.n} de 6 conquistado(s)${t.centro.ativo ? ' e o troféu de Destaque do mês!' : ''}` : 'Fique entre os 25% melhores (Q1) de um indicador para acender o troféu'}</p></div></header>
+    <div class="tf-hex"><svg class="tf-fundo" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="tfG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--marca)"/><stop offset="1" stop-color="var(--marca-acento)"/></linearGradient></defs>
+      <polygon class="tf-poli" points="${hex}"/>${pos.map(p => `<line class="tf-raio" x1="50" y1="47" x2="${p.x}" y2="${p.y}"/>`).join('')}</svg>
+      ${t.lado.map((tf, i) => no(tf, pos[i], i + 1)).join('')}${no(t.centro, { x: 50, y: 47 }, 7)}</div></section>`;
+}
 function render() {
   const eu = quem();
   if (!eu.nome) { raiz.innerHTML = seletor() + (ehConsultor() ? '<div class="vazio"><b>Não encontrei o seu cadastro no BD da operação.</b><p>Fale com a sua supervisão para conferir o seu usuário.</p></div>' : `<div class="vazio"><b>${alvo ? 'Consultor não encontrado no BD.' : 'Escolha um consultor.'}</b><p>Digite o nome ou a matrícula acima para ver o resultado individual como ele vê.</p></div>`); ligarSeletor(); return; }
@@ -104,6 +159,31 @@ function render() {
   const rep = {}; mons.forEach(m => m.falhas.forEach(f => { const k = f.pec + '|' + f.item; (rep[k] = rep[k] || { ...f, n: 0 }).n++; }));
   const foco = Object.values(rep).sort((a, b) => b.n - a.n).slice(0, 5);
 
+  // troféus do mês do relatório
+  const tf = trofeus(atual, ant, monsMes.length ? monsMes : mons.filter(m => String(m.data).startsWith(mesDes)));
+  // pontos fortes: indicadores em Q1 e itens de monitoria sempre atendidos
+  const fortesQ = atual ? atual.quartis.filter(q => q.q === 1 && q.rot !== 'Geral') : [];
+  const atend = {}; mons.forEach(m => (m.atendidos || []).forEach(a => { const k = a.pec + '|' + a.item; (atend[k] = atend[k] || { ...a, n: 0 }).n++; }));
+  const sinal = new Set(Object.keys(rep));
+  const fortesI = Object.entries(atend).filter(([k, a]) => !sinal.has(k) && a.n >= 2).sort((a, b) => b[1].n - a[1].n).slice(0, 6).map(([, a]) => a);
+  const melhorou = atual && ant ? atual.quartis.filter(q => { const a = ant.quartis.find(x => x.rot === q.rot); return a && q.q < a.q; }) : [];
+  // evolução: até 6 meses
+  const des6 = (des0.meses || []).slice(0, 6).reverse();
+  const meses6 = [...new Set([...des6.map(x => x.mes), ...mons0.map(m => String(m.data).slice(0, 7))])].sort().slice(-6);
+  const notaPorMes = meses6.map(k => media(mons0.filter(m => String(m.data).startsWith(k)).map(m => m.nota)));
+  const qPorMes = meses6.map(k => { const x = des6.find(d => d.mes === k); const g = x && x.quartis.find(q => q.rot === 'Geral'); return g ? g.q : null; });
+  const indEvo = (atual ? atual.ind : []).filter(i => typeof i.v === 'number' && !ehVolume(i) && !semDado(i)).slice(0, 6);
+  const nq = notaPorMes.filter(v => v !== null), frase = nq.length >= 2 ? (nq[nq.length - 1] - nq[0] >= .5 ? `Sua nota de qualidade subiu ${fmt(nq[nq.length - 1] - nq[0], 1)} p.p. desde ${mesTxt(meses6[notaPorMes.findIndex(v => v !== null)])}. Continue assim!` : nq[nq.length - 1] - nq[0] <= -.5 ? `Sua nota de qualidade caiu ${fmt(nq[0] - nq[nq.length - 1], 1)} p.p. desde ${mesTxt(meses6[notaPorMes.findIndex(v => v !== null)])} — veja "Onde focar".` : 'Sua nota de qualidade está estável nos últimos meses.') : '';
+  // treinamentos e convocações
+  const cAt = ler('inovacao_treinamento_ativos_v1', []) || [], cAg = ler('inovacao_treinamento_agenda_v1', []) || [];
+  const meuNome = norm(eu.nome), meuMat = String(eu.mat || '');
+  const ehEu = r => (meuMat && String(r.matricula || r.mat || '') === meuMat) || norm(r.nome) === meuNome;
+  const treinos = cAt.filter(ehEu).sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 12);
+  const hojeD = new Date().toISOString().slice(0, 10);
+  const agenda = cAg.filter(e => (e.dataFim || e.dataInicio || '') >= hojeD && e.status !== 'Cancelado' && (e.convocados || []).some(c => ehEu(typeof c === 'string' ? { nome: c } : c))).sort((a, b) => String(a.dataInicio).localeCompare(String(b.dataInicio))).slice(0, 6);
+  // elogios dos avaliadores (6 meses)
+  const vistosP = new Set(), elogios = mons0.filter(m => String(m.data).slice(0, 7) >= (meses6[0] || '')).map(m => ({ t: String(m.positivos || '').trim(), data: m.data, tipo: m.tipo })).filter(x => { const k = norm(x.t); if (x.t.length < 8 || /^(n[aã]o se aplica|na|n\/a|-)$/i.test(x.t) || vistosP.has(k)) return false; vistosP.add(k); return true; }).slice(0, 8);
+
   const primeiro = tit(eu.nome).split(' ')[0];
   const fbMes = monsMes.filter(m => m.feedbacks.length).length;
   raiz.innerHTML = seletor() + `
@@ -117,12 +197,35 @@ function render() {
       <div class="rx2-hk"><span>Pontos sinalizados</span><b>${monsMes.reduce((a, m) => a + m.falhas.length, 0)}</b><small>nas monitorias${mesQ ? ' de ' + mesCurto(mesQ) : ''}</small></div>
     </div>
   </section>
+  ${atual || monsMes.length ? htmlTrofeus(tf, mesDes ? mesTxt(mesDes) : '') : ''}
   ${atual && atual.quartis.length > 1 ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('trophy')}</span><div><h2>Meus quartis</h2><p>Posição em cada indicador em ${mesTxt(atual.mes)} (Q1 = melhores, Q4 = precisa de atenção)${ant ? ' · comparado com ' + mesTxt(ant.mes) : ''}</p></div></header><div class="meu-qs">${atual.quartis.map(q => { const qa = ant && ant.quartis.find(x => x.rot === q.rot); return `<div style="--c:${corQ(q.q)}"><b>Q${q.q}</b><span>${esc(q.rot)}</span>${qa ? `<small class="${q.q < qa.q ? 'sobe' : q.q > qa.q ? 'desce' : ''}">${q.q < qa.q ? '▲' : q.q > qa.q ? '▼' : '='} era Q${qa.q}</small>` : ''}</div>`; }).join('')}</div></section>` : ''}
   <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('chart')}</span><div><h2>Meus indicadores</h2><p>${atual ? `${mesTxt(atual.mes)}${ant ? ' × ' + mesTxt(ant.mes) : ''}${andamento ? ' · volumes do mês em andamento ainda vão crescer até o fechamento' : ''}` : 'Ainda não há relatório de desempenho com o seu nome'}</p></div>${ant ? `<span class="meu-leg"><i></i>${mesCurto(ant.mes)} <i class="at"></i>${mesCurto(atual.mes)}</span>` : ''}</header>${tiles ? `<div class="rx2-tiles meu-tiles">${tiles}</div>` : '<p class="rx-vazio">Sem indicadores no momento.</p>'}</section>
+  ${meses6.length >= 2 ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('activity')}</span><div><h2>Minha evolução</h2><p>Últimos ${meses6.length} meses</p></div>${indEvo.length ? `<select id="meuEvoInd" class="meu-evo-sel" aria-label="Indicador"><option value="">Nota de qualidade</option>${indEvo.map((i, k) => `<option value="${k}">${esc(i.rot)}</option>`).join('')}</select>` : ''}</header>
+    ${frase ? `<p class="meu-frase">${esc(frase)}</p>` : ''}
+    <div class="meu-evo"><div id="meuEvoG" class="meu-evo-g"></div><div class="meu-evo-q"><small>Quartil geral</small>${meses6.map((k, i) => `<span><i style="--c:${qPorMes[i] ? corQ(qPorMes[i]) : '#c9d3df'}">${qPorMes[i] ? 'Q' + qPorMes[i] : '—'}</i><em>${mesCurto(k)}</em></span>`).join('')}</div></div></section>` : ''}
+  ${fortesQ.length || fortesI.length || melhorou.length ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('star')}</span><div><h2>Meus pontos fortes</h2><p>O que você já faz muito bem — continue!</p></div></header><div class="meu-fortes">
+    ${fortesQ.map(q => `<div class="mf q"><b>Q1</b><span><i>Indicador</i>${esc(q.rot)}</span></div>`).join('')}
+    ${melhorou.filter(q => q.q !== 1).map(q => `<div class="mf up"><b>▲</b><span><i>Melhorou</i>${esc(q.rot)} · agora Q${q.q}</span></div>`).join('')}
+    ${fortesI.map(a => `<div class="mf ok"><b>✓</b><span><i>${esc(a.pec)}</i>${esc(a.item)} <small>atendido em ${a.n} monitoria(s)</small></span></div>`).join('')}</div></section>` : ''}
   ${foco.length ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('target')}</span><div><h2>Onde focar</h2><p>Pontos que mais apareceram nas suas monitorias de ${mesTxt(mesAntB)} e ${mesTxt(mesBase)}</p></div></header><div class="meu-foco">${foco.map(f => `<div><b>${f.n}×</b><span><i>${esc(f.pec)}</i>${esc(f.item)}</span></div>`).join('')}</div></section>` : ''}
+  ${elogios.length ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('sparkles')}</span><div><h2>O que os avaliadores elogiam em você</h2><p>Pontos positivos das suas monitorias nos últimos meses</p></div></header><div class="meu-elogios">${elogios.map(e => `<blockquote><p>“${esc(e.t.length > 260 ? e.t.slice(0, 250) + '…' : e.t)}”</p><cite>${dataBR(e.data)}${e.tipo ? ' · ' + esc(e.tipo.toLowerCase()) : ''}</cite></blockquote>`).join('')}</div></section>` : ''}
+  <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('exam')}</span><div><h2>Meus treinamentos</h2><p>Reciclagens e treinamentos feitos e os próximos em que você foi convocado</p></div></header>
+    ${agenda.length ? `<div class="meu-prox">${agenda.map(e => `<div><b>${dataBR(e.dataInicio)}${e.dataFim && e.dataFim !== e.dataInicio ? ' a ' + dataBR(e.dataFim) : ''}</b><span>${esc(e.titulo || e.tipo)}</span><small>${esc([e.tipo, e.modalidade, e.horario, e.local].filter(Boolean).join(' · '))}</small><em>próximo</em></div>`).join('')}</div>` : ''}
+    ${treinos.length ? `<ul class="meu-trein">${treinos.map(r => `<li><b>${dataBR(r.data)}</b><span>${esc(r.tema || r.tipo || 'Treinamento')}<small>${esc([r.tipo, r.modalidade, r.carga ? r.carga + ' h' : '', r.instrutor ? 'com ' + tit(r.instrutor) : ''].filter(Boolean).join(' · '))}</small></span><i class="${/realiz|conclu/i.test(r.status || '') || /presente/i.test(r.presenca || '') ? 'ok' : ''}">${esc(r.status || r.presenca || 'registrado')}</i></li>`).join('')}</ul>` : agenda.length ? '' : '<p class="rx-vazio">Nenhum treinamento registrado ainda.</p>'}</section>
   <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('headset')}</span><div><h2>Minhas monitorias</h2><p>${mons.length} em ${mesTxt(mesBase)}${mesAntB ? ' e ' + mesTxt(mesAntB) : ''} · as mais recentes primeiro</p></div></header>
     ${mons.length ? `<div class="meu-mons">${mons.slice(0, 30).map(cartaoMon).join('')}</div>` : '<p class="rx-vazio">Nenhuma monitoria registrada ainda.</p>'}</section>`;
   G.icones(raiz); ligarSeletor();
+  // gráfico da evolução (nota de qualidade ou o indicador escolhido)
+  const gEl = document.getElementById('meuEvoG');
+  if (gEl && window.DB) {
+    const piso = vs => { const v = vs.filter(x => x !== null && isFinite(x)); if (!v.length) return 0; const mn = Math.min(...v), mx = Math.max(...v), folga = Math.max((mx - mn) * .6, Math.abs(mx) * .08); return Math.max(0, mn - folga); };
+    const desenhar = () => { const k = (document.getElementById('meuEvoInd') || {}).value;
+      if (k === '' || k === undefined) { DB.linhasCat(gEl, meses6.map(mesCurto), [{ nome: 'Nota de qualidade', cor: 'var(--g-atual)', valores: notaPorMes }], { altura: 200, rotFora: true, min: piso(notaPorMes), fmt: v => fmt(v, 1) + '%', curto: v => fmt(v, 1) }); return; }
+      const ind = indEvo[+k], pctI = ind.tipo === 'pct' || /%$/.test(String(ind.txt));
+      const vals = meses6.map(m => { const x = des6.find(d => d.mes === m); const i = x && x.ind.find(y => y.rot === ind.rot); return i && typeof i.v === 'number' && !semDado(i) ? (pctI ? i.v * 100 : i.v) : null; });
+      DB.linhasCat(gEl, meses6.map(mesCurto), [{ nome: ind.rot, cor: 'var(--g-atual)', valores: vals }], { altura: 200, rotFora: true, min: piso(vals), fmt: v => pctI ? fmt(v, 1) + '%' : fmt(v, 1), curto: v => pctI ? fmt(v, 1) : fmt(v, v >= 100 ? 0 : 1) }); };
+    const sel = document.getElementById('meuEvoInd'); if (sel) sel.onchange = desenhar; desenhar();
+  }
 }
 
 document.addEventListener('aba-aberta', e => { if (e.detail === 'meu') render(); });

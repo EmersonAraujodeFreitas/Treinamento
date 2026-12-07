@@ -845,8 +845,10 @@ window.MON_PESSOA = quem => {
     return tudo.filter(daPessoa).map(m => {
       const fonte = Object.assign({}, m.campos || {}, m.crit || {});
       const falhas = Object.keys(fonte).filter(k => { const v = fonte[k]; return (v === 1 || v === 'Sim' || (typeof v === 'number' && v >= .5 && v <= 1)) && pecDoItem(k); }).map(k => ({ item: k, pec: pecDoItem(k) }));
+      // itens avaliados e atendidos (respondidos com Não = sem falha) — base dos pontos fortes
+      const atendidos = Object.keys(fonte).filter(k => { const v = fonte[k]; return (v === 0 || v === 'Não' || v === 'Nao') && pecDoItem(k); }).map(k => ({ item: k, pec: pecDoItem(k) }));
       const fx = fbDaMonitoria(m) || [];
-      return { data: m.data, nota: m.nota, tipo: P.tipoDe(m) || '', canal: m.canal || '', id: m.atendimento || '', positivos: m.positivos || '', melhorias: m.melhorias || '', falhas,
+      return { data: m.data, nota: m.nota, tipo: P.tipoDe(m) || '', canal: m.canal || '', id: m.atendimento || '', positivos: m.positivos || '', melhorias: m.melhorias || '', falhas, atendidos,
         feedbacks: fx.map(f => ({ data: f.dataFeedback, concorda: f.concorda, comentario: f.comentario })) };
     }).sort((a, b) => String(b.data).localeCompare(String(a.data)));
   } catch (e) { console.error(e); return []; }

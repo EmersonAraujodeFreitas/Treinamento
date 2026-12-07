@@ -176,7 +176,7 @@ function acessoDe(perfil, perm) {
   if (perfil === 'Consultor') {
     const nada = { formacao: false, ativos: false, quadro: false, gestao: false, supervisores: false, bairros: false, meta: false, analises: [], ocorrencias: false, monitorias: false, agenda: false, admissao: false, desempenho: false, motivos: false, acoes: false, ajustes: false, pessoas: false };
     // consultor só cria o próprio pedido de ajuste (conferido em rotaSincronizar)
-    return { ler: { ...nada, quadro: true, monitorias: true, desempenho: true, ajustes: true }, escrever: { ...nada, ajustes: true }, editar: true, excluir: false };
+    return { ler: { ...nada, quadro: true, monitorias: true, desempenho: true, ajustes: true, ativos: true, agenda: true }, escrever: { ...nada, ajustes: true }, editar: true, excluir: false };
   }
   const anLer = [], anEsc = [];
   if (tem('dashboard')) anLer.push('treinamento', 'supervisao');
@@ -346,6 +346,10 @@ async function rotaEstado(env, u) {
         if (ds === 'analises') return esc.formIds.has(d.treinandoId) ? r : null;
         return esc.formIds.has(d.treinandoId || d.id) ? r : null; } catch (e) { return null; } }).filter(Boolean);
     }
+    // consultor: só os eventos da agenda em que foi convocado (sem a lista dos outros convocados)
+    if (esc && esc.consultor && linhas && ds === 'agenda') {
+      linhas = linhas.map(r => { try { const d = JSON.parse(r.dados); const eu = (d.convocados || []).filter(c => esc.daEquipe({ nome: c.nome || c, mat: c.mat || c.matricula })); if (!eu.length) return null; return { dados: JSON.stringify({ id: d.id, tipo: d.tipo, titulo: d.titulo, dataInicio: d.dataInicio, dataFim: d.dataFim, horario: d.horario || '', local: d.local || '', modalidade: d.modalidade || '', status: d.status, instrutor: d.instrutor || '', convocados: eu, atualizadoEm: d.atualizadoEm }) }; } catch (e) { return null; } }).filter(Boolean);
+    }
     // supervisor: ocorrências e treinamentos só da própria equipe; consultor: só os dele
     if (esc && linhas && (ds === 'ocorrencias' || ds === 'ativos' || ds === 'monitorias' || ds === 'ajustes')) {
       const idsVistos = new Set(), soDig = v => String(v ?? '').replace(/\.0+$/, '').replace(/\D/g, '').replace(/^0+/, '');
@@ -364,6 +368,8 @@ async function rotaEstado(env, u) {
           return r;
         } catch (e) { return null; }
       }).filter(Boolean);
+      // consultor: o próprio treinamento sem observações internas nem dados pessoais
+      if (esc.consultor && ds === 'ativos') linhas = linhas.map(r => { try { const d = semPessoais(JSON.parse(r.dados)); delete d.obs; delete d.qualAntes; delete d.qualDepois; return { dados: JSON.stringify(d) }; } catch (e) { return null; } }).filter(Boolean);
       fbs.forEach(d => {
         if (d.tipo === 'feedback') { if (idsVistos.has(soDig(d.idMonitoria)) || esc.daEquipe(d)) linhas.push({ dados: JSON.stringify(d) }); return; }
         d.linhas = (d.linhas || []).filter(l => idsVistos.has(soDig(l[0]))); if (d.linhas.length) linhas.push({ dados: JSON.stringify(d) });
@@ -707,7 +713,7 @@ async function rotaSaude(env) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v20', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v21', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {

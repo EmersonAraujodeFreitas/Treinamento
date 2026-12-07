@@ -2535,3 +2535,112 @@ details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:non
 #cfgBackup p{margin:2px 0;font-size:12.5px}#cfgBackup .ok{color:#1b8a5a}#cfgBackup .erro{color:#c0362f}
 [data-tema="escuro"] .mi-comp span.alerta b,[data-tema="escuro"] .an-chips span.alerta b{color:#ff8a80}
 .cfg-ret-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px;align-items:end}
+/* ===== Meus troféus: hexágono com 7 troféus ===== */
+.tf-sec{overflow:hidden}
+.tf-hex{position:relative;width:min(520px,100%);aspect-ratio:1/1;margin:6px auto 22px}
+.tf-fundo{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tf-poli{fill:color-mix(in srgb,var(--marca) 6%,transparent);stroke:url(#tfG);stroke-width:.9;stroke-linejoin:round;stroke-dasharray:300;stroke-dashoffset:300;animation:tfDesenha 1.4s ease-out forwards}
+.tf-raio{stroke:var(--borda);stroke-width:.35;stroke-dasharray:1.2 1.2}
+@keyframes tfDesenha{to{stroke-dashoffset:0}}
+.tf{position:absolute;transform:translate(-50%,-50%);width:min(118px,23%);display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;z-index:1;outline:none}
+.tf-medalha{position:relative;display:grid;place-items:center;width:clamp(52px,15vw,78px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f3f5f8,#d3d9e1);border:3px solid #c3cbd6;box-shadow:inset 0 -4px 8px rgba(0,0,0,.08);filter:grayscale(1);opacity:.42;transition:transform .25s,opacity .3s}
+.tf-medalha svg{width:58%;height:58%}
+.tf-medalha .tf-copa,.tf-medalha .tf-pe,.tf-medalha .tf-base{fill:#9aa6b6}.tf-medalha .tf-alca{stroke:#9aa6b6}.tf-medalha .tf-brilho{stroke:rgba(255,255,255,.7)}
+.tf b{font-size:clamp(10.5px,1.6vw,12.5px);color:var(--tinta-2);line-height:1.15}
+.tf small{font-size:clamp(9.5px,1.3vw,10.5px);color:var(--tinta-3);line-height:1.2;max-width:120px}
+.tf:hover .tf-medalha,.tf:focus-visible .tf-medalha{transform:scale(1.07)}
+.tf.centro{width:min(150px,30%)}.tf.centro .tf-medalha{width:clamp(70px,21vw,108px)}
+.tf.centro b{font-size:clamp(12px,1.9vw,14px)}
+/* conquistado */
+.tf.on .tf-medalha{filter:none;opacity:1;background:radial-gradient(circle at 35% 28%,#fff6cf,#ffd45a 45%,#e9a400 100%);border-color:#f7c531;box-shadow:0 0 0 4px rgba(247,197,49,.22),0 6px 22px rgba(233,164,0,.45),inset 0 -6px 10px rgba(160,92,0,.25);animation:tfEntra .7s cubic-bezier(.2,1.6,.4,1) both,tfBrilha 2.6s ease-in-out infinite;animation-delay:calc(var(--i) * .12s + .5s),calc(var(--i) * .12s + 1.2s)}
+.tf.on .tf-copa,.tf.on .tf-pe{fill:#fff}.tf.on .tf-base{fill:#8a5a00}.tf.on .tf-alca{stroke:#fff}.tf.on .tf-brilho{stroke:#ffe9a8}
+.tf.on .tf-medalha::after{content:'';position:absolute;inset:0;border-radius:50%;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.75) 50%,transparent 65%);background-size:250% 100%;animation:tfReflexo 3.4s ease-in-out infinite;animation-delay:calc(var(--i) * .3s)}
+.tf.on b{color:var(--marca-escura)}.tf.on small{color:#b07800;font-weight:700}
+.tf-s{position:absolute;font-style:normal;color:#ffc61a;font-size:13px;opacity:0;animation:tfFaisca 2.2s ease-in-out infinite;text-shadow:0 0 6px rgba(255,198,26,.8)}
+.tf-s.s1{top:-6px;right:2px;animation-delay:calc(var(--i) * .2s)}.tf-s.s2{bottom:4px;left:-6px;font-size:10px;animation-delay:calc(var(--i) * .2s + .7s)}.tf-s.s3{top:30%;right:-9px;font-size:9px;animation-delay:calc(var(--i) * .2s + 1.3s)}
+.tf.centro.on .tf-medalha{background:radial-gradient(circle at 35% 28%,#fffbe6,#ffd45a 40%,#e08a00 100%);box-shadow:0 0 0 6px rgba(247,197,49,.25),0 0 34px rgba(255,190,40,.65),inset 0 -8px 12px rgba(160,92,0,.25)}
+.tf-raios{position:absolute;inset:-26%;border-radius:50%;background:repeating-conic-gradient(rgba(255,205,60,.38) 0 7deg,transparent 7deg 22deg);-webkit-mask:radial-gradient(circle,transparent 45%,#000 47%,transparent 72%);mask:radial-gradient(circle,transparent 45%,#000 47%,transparent 72%);animation:tfGira 14s linear infinite;z-index:-1}
+@keyframes tfEntra{0%{transform:scale(.2) rotate(-25deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+@keyframes tfBrilha{0%,100%{box-shadow:0 0 0 4px rgba(247,197,49,.22),0 6px 22px rgba(233,164,0,.4),inset 0 -6px 10px rgba(160,92,0,.25)}50%{box-shadow:0 0 0 8px rgba(247,197,49,.12),0 8px 30px rgba(233,164,0,.6),inset 0 -6px 10px rgba(160,92,0,.25)}}
+@keyframes tfReflexo{0%,60%{background-position:150% 0}100%{background-position:-60% 0}}
+@keyframes tfFaisca{0%,100%{opacity:0;transform:scale(.4)}40%{opacity:1;transform:scale(1.15)}70%{opacity:.6;transform:scale(.8)}}
+@keyframes tfGira{to{transform:rotate(360deg)}}
+[data-tema="escuro"] .tf-medalha{background:radial-gradient(circle at 35% 30%,#3a4a5f,#243246);border-color:#3c4c62}
+[data-tema="escuro"] .tf-medalha .tf-copa,[data-tema="escuro"] .tf-medalha .tf-pe,[data-tema="escuro"] .tf-medalha .tf-base{fill:#6b7c92}[data-tema="escuro"] .tf-medalha .tf-alca{stroke:#6b7c92}
+[data-tema="escuro"] .tf.on small{color:#ffd36b}
+@media (prefers-reduced-motion:reduce){.tf-poli,.tf.on .tf-medalha,.tf.on .tf-medalha::after,.tf-s,.tf-raios{animation:none!important}.tf-poli{stroke-dashoffset:0}.tf-s{opacity:1}}
+/* evolução, pontos fortes, elogios, treinamentos */
+.meu-evo-sel{margin-left:auto;width:auto;max-width:240px}
+.meu-frase{margin:0 0 8px;font-size:13.5px;font-weight:600;color:var(--marca-escura)}
+.meu-evo{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.meu-evo-q{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.meu-evo-q>small{font-size:11px;font-weight:700;color:var(--tinta-3);text-transform:uppercase;letter-spacing:.04em;margin-right:4px}
+.meu-evo-q span{display:flex;flex-direction:column;align-items:center;gap:2px}.meu-evo-q i{font-style:normal;font-size:11.5px;font-weight:800;color:#fff;background:var(--c);border-radius:20px;padding:2px 9px}.meu-evo-q em{font-style:normal;font-size:10.5px;color:var(--tinta-3)}
+.meu-fortes{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.mf{display:flex;align-items:center;gap:10px;border:1px solid var(--borda);border-radius:10px;padding:9px 12px;background:var(--sup-2)}
+.mf b{display:grid;place-items:center;min-width:34px;height:34px;border-radius:50%;font-size:13px;color:#fff;background:#1b8a5a}.mf.q b{background:linear-gradient(135deg,#f7c531,#e09a00)}.mf.up b{background:var(--marca-forte)}
+.mf span{display:flex;flex-direction:column;font-size:13px;color:var(--tinta)}.mf i{font-style:normal;font-size:10.5px;font-weight:700;color:var(--tinta-3);text-transform:uppercase;letter-spacing:.03em}.mf small{font-size:11px;color:var(--tinta-3)}
+.meu-elogios{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.meu-elogios blockquote{margin:0;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,#1baf7a 9%,var(--superficie));border:1px solid color-mix(in srgb,#1baf7a 30%,var(--borda));position:relative}
+.meu-elogios p{margin:0 0 6px;font-size:13px;line-height:1.45;color:var(--tinta)}.meu-elogios cite{font-style:normal;font-size:11px;color:var(--tinta-3)}
+.meu-prox{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-bottom:10px}
+.meu-prox div{position:relative;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--marca) 35%,var(--borda));background:color-mix(in srgb,var(--marca) 7%,var(--superficie))}
+.meu-prox b{font-size:12px;color:var(--marca-escura)}.meu-prox span{font-size:13.5px;font-weight:700;color:var(--tinta)}.meu-prox small{font-size:11.5px;color:var(--tinta-3)}
+.meu-prox em{position:absolute;top:8px;right:10px;font-style:normal;font-size:10.5px;font-weight:800;color:#fff;background:var(--marca-forte);border-radius:20px;padding:1px 8px}
+.meu-trein{list-style:none;margin:0;padding:0}
+.meu-trein li{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid var(--borda);font-size:13px}
+.meu-trein li>b{color:var(--tinta-2);font-size:12.5px}.meu-trein span{display:flex;flex-direction:column;color:var(--tinta)}.meu-trein small{font-size:11.5px;color:var(--tinta-3)}
+.meu-trein i{font-style:normal;font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px;background:var(--sup-2);color:var(--tinta-3);border:1px solid var(--borda)}.meu-trein i.ok{background:color-mix(in srgb,#1baf7a 16%,transparent);color:#1b8a5a;border-color:transparent}
+.tf b,.tf small{background:color-mix(in srgb,var(--superficie) 82%,transparent);border-radius:6px;padding:0 4px}
+[data-tema="escuro"] .tf.on .tf-copa,[data-tema="escuro"] .tf.on .tf-pe{fill:#fff}[data-tema="escuro"] .tf.on .tf-alca{stroke:#fff}[data-tema="escuro"] .tf.on .tf-base{fill:#8a5a00}
+[data-tema="escuro"] .tf.on .tf-medalha{background:radial-gradient(circle at 35% 28%,#fff6cf,#ffd45a 45%,#e9a400 100%);border-color:#f7c531}
+/* ===== símbolos dos troféus ===== */
+.tf-medalha .sb{width:60%;height:60%;overflow:visible}
+.sb .sb-f,.sb .sb-f2{fill:#9aa6b6}.sb .sb-mostr{fill:#e9edf2}.sb .sb-j,.sb .sb-d,.sb .sb-chama,.sb .sb-estrelinha{fill:#b6c0cc}
+.sb .sb-linha,.sb .sb-v,.sb .sb-r,.sb .sb-pont,.sb .sb-brilho{stroke:#9aa6b6}
+.sb .sb-txt{fill:#e9edf2;font:800 15px system-ui,sans-serif}
+[data-tema="escuro"] .sb .sb-f,[data-tema="escuro"] .sb .sb-f2{fill:#6b7c92}[data-tema="escuro"] .sb .sb-mostr,[data-tema="escuro"] .sb .sb-txt{fill:#2a3a4f}
+[data-tema="escuro"] .sb .sb-linha,[data-tema="escuro"] .sb .sb-v,[data-tema="escuro"] .sb .sb-r,[data-tema="escuro"] .sb .sb-pont{stroke:#6b7c92}
+/* conquistado: cores */
+.tf.on .sb .sb-f{fill:#fff}.tf.on .sb .sb-f2{fill:#fff1bd}.tf.on .sb .sb-mostr{fill:#fff8e1}
+.tf.on .sb .sb-linha,.tf.on .sb .sb-pont{stroke:#8a5a00}.tf.on .sb .sb-v{stroke:#c47f00}.tf.on .sb .sb-r{stroke:#fff}.tf.on .sb .sb-brilho{stroke:#ffe08a}
+.tf.on .sb .sb-txt{fill:#b86e00}.tf.on .sb .sb-d{fill:#c47f00}.tf.on .sb .sb-estrelinha{fill:#ffb300}
+.tf.on .sb-coroa .j1{fill:#e53935}.tf.on .sb-coroa .j2{fill:#1e88e5}.tf.on .sb-coroa .j3{fill:#43a047}
+.tf.on .sb-alvo .sb-mostr{fill:#e8503a}.tf.on .sb-alvo .sb-j{fill:#c62828}
+.tf.on .sb-capelo .sb-j{fill:#f4b400}.tf.on .sb-capelo .sb-f{fill:#fff}.tf.on .sb-relogio .sb-j{fill:#8a5a00}
+.tf.on .sb-foguete .sb-mostr{fill:#64b5f6}.tf.on .sb-foguete .sb-f2{fill:#ff7043}.tf.on .sb-foguete .sb-chama{fill:#ff9800}
+.tf.on .sb-taca .sb-linha{stroke:#fff}.tf.on .sb-taca .sb-f2{fill:#8a5a00}
+.sb *{transform-box:fill-box;transform-origin:center}
+/* conquistado: animações (cada símbolo do seu jeito) */
+.tf.on .sb-coroa{animation:sbFlutua 3s ease-in-out infinite}
+.tf.on .sb-coroa .sb-j{animation:sbPisca 1.8s ease-in-out infinite}.tf.on .sb-coroa .j2{animation-delay:.3s}.tf.on .sb-coroa .j3{animation-delay:.6s}
+.tf.on .sb-estrela .sb-gira{animation:sbGiraPulsa 6s linear infinite}.tf.on .sb-estrela .sb-r{animation:sbPisca 1.4s ease-in-out infinite}
+.tf.on .sb-aceite .sb-f{animation:sbGira 12s linear infinite}
+.tf.on .sb-aceite .sb-v,.tf.on .sb-escudo .sb-v{stroke-dasharray:40;stroke-dashoffset:40;animation:sbTraca 2.8s ease-in-out infinite}
+.tf.on .sb-capelo .sb-borla{transform-box:view-box;transform-origin:54px 27px;animation:sbBalanca 1.6s ease-in-out infinite}
+.tf.on .sb-capelo{animation:sbFlutua 3.4s ease-in-out infinite}
+.tf.on .sb-relogio .p2{transform-box:view-box;transform-origin:32px 36px;animation:sbGira 2s linear infinite}
+.tf.on .sb-relogio .p1{transform-box:view-box;transform-origin:32px 36px;animation:sbGira 24s linear infinite}
+.tf.on .sb-alvo .sb-flecha{animation:sbFlecha 2.6s cubic-bezier(.3,1.4,.5,1) infinite}
+.tf.on .sb-cem{animation:sbPulsa 2s ease-in-out infinite}.tf.on .sb-cem .sb-brilho{animation:sbPisca 1.2s ease-in-out infinite}
+.tf.on .sb-escudo{animation:sbFlutua 3s ease-in-out infinite}
+.tf.on .sb-foguete .sb-sobe{animation:sbDecola 1.6s ease-in-out infinite}.tf.on .sb-foguete .sb-chama{transform-origin:top;animation:sbChama .18s ease-in-out infinite alternate}
+.tf.on .sb-balao .sb-d{animation:sbDigita 1.2s ease-in-out infinite}.tf.on .sb-balao .d2{animation-delay:.15s}.tf.on .sb-balao .d3{animation-delay:.3s}
+.tf.on .sb-taca .sb-estrelinha{animation:sbGiraPulsa 4s linear infinite}.tf.on .sb-taca .sb-brilho{animation:sbPisca 1.6s ease-in-out infinite}
+.tf.on .sb-taca{animation:sbFlutua 3.2s ease-in-out infinite}
+@keyframes sbFlutua{0%,100%{transform:translateY(0)}50%{transform:translateY(-6%)}}
+@keyframes sbPisca{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+@keyframes sbGira{to{transform:rotate(360deg)}}
+@keyframes sbGiraPulsa{0%{transform:rotate(0) scale(1)}50%{transform:rotate(180deg) scale(1.12)}100%{transform:rotate(360deg) scale(1)}}
+@keyframes sbTraca{0%{stroke-dashoffset:40}40%,80%{stroke-dashoffset:0}100%{stroke-dashoffset:-40}}
+@keyframes sbBalanca{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}
+@keyframes sbFlecha{0%{transform:translate(40%,-40%);opacity:0}25%{transform:translate(0,0);opacity:1}32%{transform:translate(3%,-3%)}38%,85%{transform:translate(0,0);opacity:1}100%{transform:translate(0,0);opacity:0}}
+@keyframes sbPulsa{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes sbDecola{0%,100%{transform:translateY(4%)}50%{transform:translateY(-8%)}}
+@keyframes sbChama{from{transform:scaleY(.75);opacity:.8}to{transform:scaleY(1.2);opacity:1}}
+@keyframes sbDigita{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-30%);opacity:1}}
+@media (prefers-reduced-motion:reduce){.tf.on .sb,.tf.on .sb *{animation:none!important}.tf.on .sb .sb-v{stroke-dashoffset:0}}
+.tf.on .tf-medalha,[data-tema="escuro"] .tf.on .tf-medalha{background:radial-gradient(circle at 35% 28%,#ffe58a,#ffc933 45%,#e29400 100%)}
+.tf.centro.on .tf-medalha{background:radial-gradient(circle at 35% 28%,#ffe9a0,#ffc933 40%,#d98300 100%)}
+.tf.on .sb{filter:drop-shadow(0 2px 1.6px rgba(120,70,0,.6))}
+.tf.on .sb-relogio .sb-f{fill:#b86e00}.tf.on .sb-relogio .sb-f2{fill:#8a5a00}.tf.on .sb-relogio .sb-mostr{fill:#fff}
+.tf.on .sb-coroa .sb-f2{fill:#b86e00}
