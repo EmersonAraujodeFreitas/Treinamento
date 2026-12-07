@@ -2760,3 +2760,4 @@ details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:non
 .pj-qdet li em{font-style:normal;font-weight:700;color:var(--tinta-2);font-variant-numeric:tabular-nums}
 .pj-qsg .pj-ql{grid-template-columns:200px minmax(0,1fr) 44px 64px 74px 60px}
 @media (max-width:820px){.pj-qdet{grid-template-columns:1fr 1fr}.pj-qsg .pj-ql{grid-template-columns:110px minmax(0,1fr) 34px 54px}.pj-qsg .pj-ql>em:nth-child(n+5){display:none}}
+.pj-qdet h5 b{color:var(--t,#fff)}
