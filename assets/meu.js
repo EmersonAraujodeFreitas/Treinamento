@@ -99,16 +99,18 @@ function trofeus(atual, ant, monsMes) {
   const centro = { nome: 'Destaque do mês', crit: '4 ou mais troféus no mês', ativo: n >= 4, centro: true, ic: 'taca' };
   return { lado, centro, n };
 }
+/* troféus compactos no canto do topo: só as medalhas; o nome e o que falta aparecem ao passar o mouse (ou tocar) */
 function htmlTrofeus(t, mesRot) {
-  const pos = [-90, -30, 30, 90, 150, 210].map(a => ({ x: 50 + 33 * Math.cos(a * Math.PI / 180), y: 47 + 33 * Math.sin(a * Math.PI / 180) }));
-  const hex = [-90, -30, 30, 90, 150, 210].map(a => `${50 + 47 * Math.cos(a * Math.PI / 180)},${50 + 47 * Math.sin(a * Math.PI / 180)}`).join(' ');
-  const no = (tf, p, i) => `<div class="tf tf-${tf.ic || 'taca'}${tf.ativo ? ' on' : ''}${tf.centro ? ' centro' : ''}" style="left:${p.x}%;top:${p.y}%;--i:${i}" tabindex="0" title="${esc(tf.nome)} · ${esc(tf.crit)}${tf.ativo ? ' · conquistado!' : ''}">
-      <span class="tf-medalha">${tf.centro && tf.ativo ? '<i class="tf-raios"></i>' : ''}${(SIMB[tf.ic] || SIMB.taca).replace('<svg ', `<svg class="sb sb-${tf.ic || 'taca'}" aria-hidden="true" `)}${tf.ativo ? '<i class="tf-s s1">✦</i><i class="tf-s s2">✦</i><i class="tf-s s3">✦</i>' : ''}</span>
-      <b>${esc(tf.nome)}</b><small>${tf.ativo ? 'conquistado' : esc(tf.crit)}</small></div>`;
-  return `<section class="rx2-p rx2-full tf-sec"><header><span class="icb">${G.ic('trophy')}</span><div><h2>Meus troféus</h2><p>${mesRot ? esc(mesRot) + ' · ' : ''}${t.n ? `${t.n} de 6 conquistado(s)${t.centro.ativo ? ' e o troféu de Destaque do mês!' : ''}` : 'Fique entre os 25% melhores (Q1) de um indicador para acender o troféu'}</p></div></header>
-    <div class="tf-hex"><svg class="tf-fundo" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="tfG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--marca)"/><stop offset="1" stop-color="var(--marca-acento)"/></linearGradient></defs>
-      <polygon class="tf-poli" points="${hex}"/>${pos.map(p => `<line class="tf-raio" x1="50" y1="47" x2="${p.x}" y2="${p.y}"/>`).join('')}</svg>
-      ${t.lado.map((tf, i) => no(tf, pos[i], i + 1)).join('')}${no(t.centro, { x: 50, y: 47 }, 7)}</div></section>`;
+  const ang = [-90, -30, 30, 90, 150, 210].map(a => a * Math.PI / 180);
+  const pos = ang.map(a => ({ x: 50 + 29 * Math.cos(a), y: 50 + 29 * Math.sin(a) }));
+  const hex = ang.map(a => `${50 + 47 * Math.cos(a)},${50 + 47 * Math.sin(a)}`).join(' ');
+  const no = (tf, p, i) => `<button type="button" class="tf tf-${tf.ic || 'taca'}${tf.ativo ? ' on' : ''}${tf.centro ? ' centro' : ''}" style="left:${p.x}%;top:${p.y}%;--i:${i}" data-nome="${esc(tf.nome)}" data-sub="${tf.ativo ? 'Conquistado!' : 'Para ganhar: ' + esc(tf.crit)}" aria-label="${esc(tf.nome)}: ${tf.ativo ? 'conquistado' : 'para ganhar, ' + esc(tf.crit)}">
+      <span class="tf-medalha">${tf.centro && tf.ativo ? '<i class="tf-raios"></i>' : ''}${(SIMB[tf.ic] || SIMB.taca).replace('<svg ', `<svg class="sb sb-${tf.ic || 'taca'}" aria-hidden="true" `)}${tf.ativo ? '<i class="tf-s s1">✦</i><i class="tf-s s2">✦</i>' : '<i class="tf-cad">?</i>'}</span></button>`;
+  const total = t.n + (t.centro.ativo ? 1 : 0);
+  return `<div class="tfm"><div class="tf-hex"><svg class="tf-fundo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="tfG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fb3ff"/><stop offset=".5" stop-color="#c79bff"/><stop offset="1" stop-color="#f5c542"/></linearGradient></defs>
+      <polygon class="tf-poli" points="${hex}"/>${pos.map(p => `<line class="tf-raio" x1="50" y1="50" x2="${p.x}" y2="${p.y}"/>`).join('')}</svg>
+      ${t.lado.map((tf, i) => no(tf, pos[i], i + 1)).join('')}${no(t.centro, { x: 50, y: 50 }, 7)}</div>
+    <div class="tfm-leg"><b>${total} de 7 troféus</b><small>${total === 7 ? 'Coleção completa!' : total ? 'Passe o mouse para ver como ganhar os outros' : 'Passe o mouse e descubra como ganhar'}</small>${mesRot ? `<small>${esc(mesRot)}</small>` : ''}</div></div>`;
 }
 function render() {
   const eu = quem();
@@ -191,8 +193,9 @@ function render() {
   const fbMes = monsMes.filter(m => m.feedbacks.length).length;
   raiz.innerHTML = seletor() + `
   <section class="rx2-hero meu-hero">
-    <div class="rx2-hero-top"><div><small>Meu resultado</small><h1>Olá, ${esc(primeiro)}!</h1><p>${esc(tit(eu.nome))}${eu.operacao ? ' · ' + esc(eu.operacao) : ''}${eu.supervisor ? ' · supervisão ' + esc(tit(eu.supervisor.replace(/\s+-\s+.*$/, ''))) : ''}</p></div>
+    <div class="rx2-hero-top"><div><small>Meu resultado</small><h1>Olá, ${esc(primeiro)}!</h1><p>${esc(tit(eu.nome))}${eu.operacao ? ' · ' + esc(eu.operacao) : ''}${eu.supervisor ? ' · supervisão ' + esc(tit(eu.supervisor.replace(/\s+-\s+.*$/, ''))) : ''}</p>
       <div class="meu-ref">${mesRef ? `Resultado de <b>${mesTxt(mesRef)}</b>${andamento ? ' · <span class="meu-and">mês em andamento</span>' : ''}` : 'Sem resultado importado ainda'}</div></div>
+      ${atual || monsMes.length ? htmlTrofeus(tf, mesDes ? mesTxt(mesDes) : '') : ''}</div>
     <div class="rx2-hks meu-hks">
       <div class="rx2-hk"><span>Quartil geral</span><b>${qGeral ? 'Q' + qGeral.q : '—'}</b><small>${qGeral ? ['', 'entre os melhores', 'acima da média', 'abaixo da média', 'precisa de atenção'][qGeral.q] : 'sem quartil no mês'}</small>${qGeral ? setaQ(qGeral.q, qGeralAnt && qGeralAnt.q) : ''}</div>
       <div class="rx2-hk"><span>Nota de qualidade${mesQ && mesQ !== mesDes ? ' · ' + mesCurto(mesQ) : ''}</span><b>${fp(notaMes)}</b><small>${monsMes.length} monitoria(s)${mesQ && mesQ !== mesDes ? ` · ainda sem monitoria em ${mesCurto(mesDes)}` : ' no mês'}</small>${notaMes !== null && notaAnt !== null ? `<em class="meu-qd ${notaMes > notaAnt ? 'sobe' : notaMes < notaAnt ? 'desce' : ''}">${notaMes > notaAnt ? '▲' : notaMes < notaAnt ? '▼' : '='} ${fmt(Math.abs(notaMes - notaAnt), 1)} p.p. (${mesCurto(mesQAnt)}: ${fp(notaAnt)})</em>` : ''}</div>
@@ -200,7 +203,6 @@ function render() {
       <div class="rx2-hk"><span>Pontos sinalizados</span><b>${monsMes.reduce((a, m) => a + m.falhas.length, 0)}</b><small>nas monitorias${mesQ ? ' de ' + mesCurto(mesQ) : ''}</small></div>
     </div>
   </section>
-  ${atual || monsMes.length ? htmlTrofeus(tf, mesDes ? mesTxt(mesDes) : '') : ''}
   ${atual && atual.quartis.length > 1 ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('trophy')}</span><div><h2>Meus quartis</h2><p>Posição em cada indicador em ${mesTxt(atual.mes)} (Q1 = melhores, Q4 = precisa de atenção)${ant ? ' · comparado com ' + mesTxt(ant.mes) : ''}</p></div></header><div class="meu-qs">${atual.quartis.map(q => { const qa = ant && ant.quartis.find(x => x.rot === q.rot); return `<div style="--c:${corQ(q.q)}"><b>Q${q.q}</b><span>${esc(q.rot)}</span>${qa ? `<small class="${q.q < qa.q ? 'sobe' : q.q > qa.q ? 'desce' : ''}">${q.q < qa.q ? '▲' : q.q > qa.q ? '▼' : '='} era Q${qa.q}</small>` : ''}</div>`; }).join('')}</div></section>` : ''}
   <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('chart')}</span><div><h2>Meus indicadores</h2><p>${atual ? `${mesTxt(atual.mes)}${ant ? ' × ' + mesTxt(ant.mes) : ''}${andamento ? ' · volumes do mês em andamento ainda vão crescer até o fechamento' : ''}` : 'Ainda não há relatório de desempenho com o seu nome'}</p></div>${ant ? `<span class="meu-leg"><i></i>${mesCurto(ant.mes)} <i class="at"></i>${mesCurto(atual.mes)}</span>` : ''}</header>${tiles ? `<div class="rx2-tiles meu-tiles">${tiles}</div>` : '<p class="rx-vazio">Sem indicadores no momento.</p>'}</section>
   ${meses6.length >= 2 ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('activity')}</span><div><h2>Minha evolução</h2><p>Últimos ${meses6.length} meses</p></div>${indEvo.length ? `<select id="meuEvoInd" class="meu-evo-sel" aria-label="Indicador"><option value="">Nota de qualidade</option>${indEvo.map((i, k) => `<option value="${k}">${esc(i.rot)}</option>`).join('')}</select>` : ''}</header>
@@ -218,6 +220,12 @@ function render() {
   <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('headset')}</span><div><h2>Minhas monitorias</h2><p>${mons.length} em ${mesTxt(mesBase)}${mesAntB ? ' e ' + mesTxt(mesAntB) : ''} · as mais recentes primeiro</p></div></header>
     ${mons.length ? `<div class="meu-mons">${mons.slice(0, 30).map(cartaoMon).join('')}</div>` : '<p class="rx-vazio">Nenhuma monitoria registrada ainda.</p>'}</section>`;
   G.icones(raiz); ligarSeletor();
+  // troféus: ao passar o mouse (ou tocar), a legenda conta o que é e como ganhar
+  const tfm = raiz.querySelector('.tfm');
+  if (tfm) { const leg = tfm.querySelector('.tfm-leg'), orig = leg.innerHTML;
+    const mostra = b => { tfm.querySelectorAll('.tf').forEach(x => x.classList.toggle('sel', x === b)); leg.style.setProperty('--b', getComputedStyle(b).getPropertyValue('--b') || '#fff'); leg.innerHTML = `<span class="tfm-nome">${b.dataset.nome}</span><small class="${b.classList.contains('on') ? 'tfm-ok' : ''}">${b.dataset.sub}</small>`; };
+    const volta = () => { tfm.querySelectorAll('.tf.sel').forEach(x => x.classList.remove('sel')); leg.innerHTML = orig; leg.style.removeProperty('--b'); };
+    tfm.querySelectorAll('.tf').forEach(b => { b.addEventListener('mouseenter', () => mostra(b)); b.addEventListener('focus', () => mostra(b)); b.addEventListener('click', () => mostra(b)); b.addEventListener('mouseleave', volta); b.addEventListener('blur', volta); }); }
   // gráfico da evolução (nota de qualidade ou o indicador escolhido)
   const gEl = document.getElementById('meuEvoG');
   if (gEl && window.DB) {
