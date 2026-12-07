@@ -2010,12 +2010,36 @@ function verImportada(m) {
 
 /* bloco da ficha (Buscar) */
 A.blocoMonitorias = p => {
-  const xs = todas().filter(m => (p.matricula && m.matricula && String(m.matricula) === String(p.matricula)) || norm(m.nome) === norm(p.nome)).sort((a, b) => b.data.localeCompare(a.data));
+  const xs = window.MON_PESSOA ? MON_PESSOA({ nome: p.nome, mat: p.matricula }) : [];
   if (!xs.length) return '';
-  const md = xs.slice(0, 5).map(x => x.nota).filter(v => v !== null);
-  const pior = CRITERIOS.map(([k, t]) => { const v = xs.map(m => FATOR[(m.respostas || {})[k]]).filter(x => x !== null && x !== undefined); return { t, pct: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null }; }).filter(c => c.pct !== null).sort((a, b) => a.pct - b.pct)[0];
-  return `<article class="cartao"><header class="cab-card"><span class="icb">${G.ic('headset')}</span><div><h2>Monitorias</h2><p>${xs.length} avaliação(ões) · média das últimas ${md.length}: ${md.length ? fmt(md.reduce((a, b) => a + b, 0) / md.length, 1) + '%' : '—'}${pior ? ` · ponto mais fraco: <b>${esc(pior.t)}</b>` : ''}</p></div></header>
-    <div class="mon-evol">${xs.slice(0, 12).reverse().map(x => `<div title="${dataBR(x.data)} · ${fmt(x.nota, 1)}%"><i style="height:${Math.max(4, x.nota || 0)}%;--c:${x.nota >= META ? '#1baf7a' : x.nota >= 70 ? '#eda100' : '#d03b3b'}"></i><small>${dataBR(x.data).slice(0, 5)}</small></div>`).join('')}</div></article>`;
+  const med = a => { const v = a.filter(x => x !== null && x !== undefined && isFinite(x)); return v.length ? v.reduce((s, b) => s + b, 0) / v.length : null; };
+  const cor = v => v === null ? '#8a96a8' : v >= META ? '#1b8a5a' : v >= 70 ? '#b26b00' : '#c0362f';
+  const fp = v => v === null ? '—' : fmt(v, 1) + '%';
+  // por mês (últimos 6 com monitoria)
+  const pm = {}; xs.forEach(m => { const k = String(m.data).slice(0, 7); (pm[k] = pm[k] || []).push(m); });
+  const meses = Object.keys(pm).sort().slice(-6);
+  const serie = meses.map(k => ({ k, n: pm[k].length, v: med(pm[k].map(m => m.nota)) }));
+  const ult = serie[serie.length - 1], ant = serie[serie.length - 2];
+  const mUlt = pm[ult.k], fbOk = mUlt.filter(m => m.feedbacks.length).length;
+  const dl = ult.v !== null && ant && ant.v !== null ? ult.v - ant.v : null;
+  const lo = Math.max(0, Math.floor((Math.min(...serie.map(x => x.v ?? 100), META) - 10) / 10) * 10);
+  const h = v => v === null ? 0 : Math.max(4, (v - lo) / (100 - lo) * 100);
+  // pontos que mais se repetem (6 meses)
+  const rep = {}; meses.forEach(k => pm[k].forEach(m => m.falhas.forEach(f => { const c = f.pec + '|' + f.item; (rep[c] = rep[c] || { ...f, n: 0 }).n++; })));
+  const foco = Object.values(rep).sort((a, b) => b.n - a.n).slice(0, 4);
+  const linha = m => `<li><span class="fm-d">${dataBR(m.data)}</span><b class="fm-n" style="--c:${cor(m.nota)}">${fp(m.nota)}</b><span class="fm-t">${m.tipo ? 'por ' + esc(m.tipo.toLowerCase()) : ''}</span><span class="fm-f">${m.falhas.length ? m.falhas.map(f => `<em>${esc(f.item)}</em>`).join('') : '<small>sem pontos sinalizados</small>'}</span><span class="fm-fb ${m.feedbacks.length ? 'ok' : ''}">${m.feedbacks.length ? 'feedback ✓' : 'sem feedback'}</span></li>`;
+  return `<article class="cartao fm"><header class="cab-card"><span class="icb">${G.ic('headset')}</span><div><h2>Monitorias</h2><p>${xs.length} monitoria(s) · última em ${dataBR(xs[0].data)}</p></div></header>
+    <div class="fm-kpis">
+      <div><small>Nota · ${mesTxt(ult.k)}</small><b style="color:${cor(ult.v)}">${fp(ult.v)}</b><span class="${dl === null ? '' : dl >= 0 ? 'sobe' : 'desce'}">${dl === null ? `${ult.n} monitoria(s)` : `${dl >= 0 ? '▲' : '▼'} ${fmt(Math.abs(dl), 1)} p.p. vs ${mesTxt(ant.k)}`}</span></div>
+      <div><small>Monitorias no mês</small><b>${ult.n}</b><span>meta de nota ${fmt(META, 0)}%</span></div>
+      <div><small>Feedback realizado</small><b>${fbOk}<i> / ${mUlt.length}</i></b><span>${mUlt.length ? fmt(fbOk / mUlt.length * 100, 0) + '% das monitorias do mês' : ''}</span></div>
+      <div><small>Média ${serie.length} meses</small><b style="color:${cor(med(meses.flatMap(k => pm[k].map(m => m.nota))))}">${fp(med(meses.flatMap(k => pm[k].map(m => m.nota))))}</b><span>${meses.reduce((a, k) => a + pm[k].length, 0)} monitoria(s)</span></div>
+    </div>
+    <div class="fm-corpo">
+      <div class="fm-g"><h4>Nota média por mês</h4><div class="fm-barras" style="--meta:${h(META)}%"><span class="fm-meta" title="Meta ${fmt(META, 0)}%"><i>meta ${fmt(META, 0)}%</i></span>${serie.map(x => `<div title="${mesTxt(x.k)} · ${fp(x.v)} · ${x.n} monitoria(s)"><b>${x.v === null ? '—' : fmt(x.v, 1)}</b><i style="height:${h(x.v)}%;--c:${cor(x.v)}"></i><small>${mesTxt(x.k).slice(0, 3)}/${x.k.slice(2, 4)}</small><em>${x.n}</em></div>`).join('')}</div></div>
+      <div class="fm-foco"><h4>Pontos que mais se repetem</h4>${foco.length ? foco.map(f => `<div><b>${f.n}×</b><span><i>${esc(f.pec)}</i>${esc(f.item)}</span></div>`).join('') : '<p class="dica">Nenhum ponto sinalizado nos últimos meses.</p>'}</div>
+    </div>
+    <h4 class="fm-h">Últimas monitorias</h4><ul class="fm-lista">${xs.slice(0, 6).map(linha).join('')}</ul></article>`;
 };
 A.mediaMonitoria = (p, desdeISO) => { const xs = todas().filter(m => (!desdeISO || m.data >= desdeISO) && ((p.matricula && String(m.matricula) === String(p.matricula)) || norm(m.nome) === norm(p.nome))).map(m => m.nota).filter(v => v !== null); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
 
