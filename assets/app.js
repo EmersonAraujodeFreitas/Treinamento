@@ -147,7 +147,7 @@ const SECOES = [
   { id: 'treinamento', nome: 'Treinamento', ic: 'users', sub: 'Formação inicial e reciclagem dos colaboradores ativos', abas: ['agenda', 'cadastro', 'analise-trein', 'dashboard', 'base', 'admissao', 'at-cadastro', 'at-registros', 'at-dashboard'] },
   { id: 'planejamento', nome: 'Planejamento', ic: 'chart', sub: 'Indicadores do relatório gerencial em gráficos', abas: ['desempenho'] },
   { id: 'qualidade', nome: 'Qualidade', ic: 'headset', sub: 'Dashboard da qualidade', abas: ['monitorias'] },
-  { id: 'supervisao', nome: 'Supervisão', ic: 'flag', sub: 'A sua equipe · pendências, análise, qualidade e ajustes', abas: ['painel', 'analise-sup', 'monitorias', 'desempenho', 'ajustes'] },
+  { id: 'supervisao', nome: 'Supervisão', ic: 'flag', sub: 'A sua equipe · pendências, análise, qualidade e ajustes', abas: ['painel', 'analise-sup', 'ajustes'] },
   { id: 'consultor', nome: 'Consultor', ic: 'user', sub: 'O seu resultado e o seu cadastro', abas: ['meu', 'meusdados'] },
   { id: 'config', nome: 'Configuração', ic: 'settings', sub: 'Importações, metas, backups e administração do site', abas: ['config', 'at-base', 'at-gestao'] }
 ];

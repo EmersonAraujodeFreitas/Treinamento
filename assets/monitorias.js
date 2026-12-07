@@ -1140,6 +1140,11 @@ function qualDash(dq, meses, porMes, sups) {
   return { html, depois };
 }
 
+// formulários de lançamento: abrem na guia ativa (Monitorias ou a Minha área da supervisão)
+const wrapForm = () => document.querySelector('.painel.ativo #monFormWrap') || document.getElementById('monFormWrap');
+A.lancarMonitoria = () => { est.editando = null; est.form = true; formulario(); };
+A.lancarFeedback = () => formFeedback();
+A.historicoMonitorias = () => abrirHistorico();
 function render() {
   lista = ler(KEY, []) || [];
   const tudo = todas();
@@ -1326,7 +1331,7 @@ const CELULAS = ['Admissão UJ', 'Admissão Uva', 'Serviços UJ', 'Serviços Uva
 const TIPIFICACOES = ['Programado', 'Útil Positivo', 'Útil Negativo', 'Não Útil', 'Não se aplica (Mídias)', 'Incidência'];
 const notaPEC = pecs => { if ((pecs.grave || {}).r === 'Sim') return 0; let n = 100; PECS.forEach(p => { if (p.k !== 'grave' && (pecs[p.k] || {}).r === 'Sim') n -= p.peso; }); return Math.round(n * 100) / 100; };
 function formularioPEC(m) {
-  const w = document.getElementById('monFormWrap');
+  const w = wrapForm();
   const so = m && !pode('monitorar');
   const usuario = (window.NUVEM && NUVEM.usuario && NUVEM.usuario()) || {};
   const c = (m && m.campos) || {}, pecs0 = (m && m.pecs) || {};
@@ -1399,7 +1404,7 @@ function formularioPEC(m) {
     const g = document.getElementById('monGerar');
     const sinal = PECS.filter(p => P[p.k].r === 'Sim').map(p => p.nome + ': ' + P[p.k].itens.join(', ')).join(' · ');
     if (g && g.checked && A.registrarFeedback) A.registrarFeedback({ nome: reg.nome, matricula: reg.matricula, supervisor: reg.supervisor, data: reg.data, feedbackTipo: reg.nota >= META ? 'Positivo' : 'Construtivo', descricao: `Monitoria (${reg.canal}, ${campos['Célula']}) — nota ${fmt(reg.nota, 2)}%.${sinal ? ' Sinalizações: ' + sinal + '.' : ' Sem sinalizações.'}${reg.melhorias ? ' Melhoria: ' + reg.melhorias : ''}`, combinado: reg.melhorias, prazoDias: +(document.getElementById('monPrazo') || {}).value || 15 });
-    est.form = false; est.editando = null; est.mes = reg.data.slice(0, 7); render();
+    est.form = false; est.editando = null; est.mes = reg.data.slice(0, 7); w.innerHTML = ''; render();
     toast(`Monitoria de ${reg.nome.split(' ')[0]} salva: ${fmt(reg.nota, 2)}%`);
   });
   w.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1417,7 +1422,7 @@ function linhaForm1(m, P) {
     m.positivos || g('Pontos Fortes'), m.melhorias || g('Pontos de Melhoria'), g('Feedback'), dataBR(String(m.data || '').slice(0, 10)), m.matricula || '', m.nome || '', m.supervisor || '', m._t || '', P ? P.fbN(m) : '', m.nota === null || m.nota === undefined ? '' : String(Math.round(m.nota * 100) / 10000).replace('.', ','), m.origem === 'importada' ? 'Fonte importada' : 'Plataforma'];
 }
 function abrirHistorico() {
-  const w = document.getElementById('monFormWrap'); if (!w) return;
+  const w = wrapForm(); if (!w) return;
   const tudo = todas(), P = perfilBase(tudo); tudo.forEach(m => { if (m._t === undefined) { m._t = P.tipoDe(m); m._fb = P.fbDe(m); m._fbN = P.fbN(m); } });
   const fbs = feedbacks().lista;
   const monF = tudo.filter(m => m.origem === 'importada').length, monP = tudo.length - monF, fbF = fbs.filter(f => f.origem === 'importada').length, fbP = fbs.length - fbF;
@@ -1452,7 +1457,7 @@ function abrirHistorico() {
 }
 /* lançamento de feedback (modelo do formulário de feedback da Qualidade) */
 function formFeedback() {
-  const w = document.getElementById('monFormWrap'); if (!w) return;
+  const w = wrapForm(); if (!w) return;
   const usuario = (window.NUVEM && NUVEM.usuario && NUVEM.usuario()) || {};
   w.innerHTML = `<article class="cartao mon-form"><form id="fbForm" novalidate autocomplete="off">
     <header class="cab-card"><span class="icb">${G.ic('clipboard')}</span><div><h2>Lançar feedback</h2><p>O feedback cruza com a monitoria pelo ID Monitoria (o ID Ligação lançado na monitoria)</p></div></header>
@@ -1493,7 +1498,7 @@ function formFeedback() {
   w.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function formulario() {
-  const w = document.getElementById('monFormWrap'); if (!w) return;
+  const w = wrapForm(); if (!w) return;
   const m = est.editando ? (lista.find(x => x.id === est.editando) || todas().find(x => x.id === est.editando)) : null;
   if (m && m.origem === 'importada') return verImportada(m);
   if (!m || m.pecs) return formularioPEC(m); // novas monitorias no modelo das PECs; antigas abrem no modelo antigo
@@ -1544,7 +1549,7 @@ function formulario() {
     salvar();
     const g = document.getElementById('monGerar');
     if (g && g.checked && A.registrarFeedback) A.registrarFeedback({ nome: reg.nome, matricula: reg.matricula, supervisor: reg.supervisor, data: reg.data, feedbackTipo: reg.nota >= META ? 'Positivo' : 'Construtivo', descricao: `Monitoria ${reg.canal.toLowerCase()} ${dataBR(reg.data)} · nota ${fmt(reg.nota, 1)}%.${reg.positivos ? ' Positivo: ' + reg.positivos + '.' : ''}${reg.melhorias ? ' Melhorar: ' + reg.melhorias + '.' : ''}${reg.criticas.length ? ' Falha crítica: ' + reg.criticas.join(', ') + '.' : ''}`, combinado: reg.melhorias, prazoDias: +(document.getElementById('monPrazo').value || 15), origem: 'Monitoria' });
-    est.form = false; est.editando = null; est.mes = reg.data.slice(0, 7); render();
+    est.form = false; est.editando = null; est.mes = reg.data.slice(0, 7); w.innerHTML = ''; render();
     toast(`Monitoria de ${reg.nome.split(' ')[0]} salva: ${fmt(reg.nota, 1)}%`);
   });
   w.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1925,7 +1930,7 @@ function excluirImportada(m) {
   salvar();
 }
 function verImportada(m) {
-  const w = document.getElementById('monFormWrap'); if (!w) return;
+  const w = wrapForm(); if (!w) return;
   w.innerHTML = `<article class="cartao mon-form"><header class="cab-card"><span class="icb">${G.ic('headset')}</span><div><h2>Monitoria de ${esc(m.nome)}</h2><p>${dataBR(m.data)} · importada de ${esc(m.arquivo || 'planilha')}${m.avaliador ? ' · avaliador(a) ' + esc(m.avaliador) : ''}</p></div><button type="button" class="btn btn-sec" id="monFechar">Fechar</button></header>
     <div class="an-chips"><span><small>Nota</small><b>${tagNota(m.nota)}</b></span><span><small>Supervisor</small><b>${esc(m.supervisor || '—')}</b></span><span><small>Canal</small><b>${esc(m.canal || '—')}</b></span><span><small>Atendimento</small><b>${esc(m.atendimento || '—')}</b></span></div>
     ${m.positivos ? `<p><b>Pontos positivos:</b> ${esc(m.positivos)}</p>` : ''}${m.melhorias ? `<p><b>Pontos de melhoria:</b> ${esc(m.melhorias)}</p>` : ''}

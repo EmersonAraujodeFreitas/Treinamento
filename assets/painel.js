@@ -177,7 +177,7 @@ function render() {
   const u = (window.NUVEM && NUVEM.usuario && NUVEM.usuario()) || { nome: 'Emerson', perfil: 'Administrador' };
   const perfil = u.perfil, eq = window.NUVEM && NUVEM.equipe && NUVEM.equipe();
   // na seção Supervisão, só o que é da supervisão (atalhos e pendências)
-  const DA_SUP = ['analise-sup', 'buscar', 'monitorias', 'desempenho', 'ajustes'];
+  const DA_SUP = ['analise-sup', 'buscar', 'ajustes'];
   const naSup = document.body.dataset.secao === 'supervisao';
   const atalhos = ATALHOS.filter(a => a.perfis.includes(perfil) && podeVer(a.aba) && (!naSup || DA_SUP.includes(a.aba)));
   const Pv = naSup ? P.filter(p => DA_SUP.includes(p.aba)) : P;
@@ -196,6 +196,22 @@ function render() {
     return `<div class="mn-op"><h4>${esc(o.op)} <small>${mt(o.mes)} · ${o.n} consultor(es)</small></h4>
       ${qt ? `<div class="pj-qb mn-qb">${o.q.map((n, i) => n ? `<div class="pj-qf" style="flex:${n};--c:${['#12a150', '#7cb342', '#f2a900', '#e0443e'][i]}" data-tip="Q${i + 1}: ${n} consultor(es)">Q${i + 1}<em>${n}</em></div>` : '').join('')}</div><small class="mn-q4">${o.alerta.length} consultor(es) com Q4 em 2 ou mais indicadores</small>` : ''}
       <div class="mn-ks">${o.itens.map(x => `<div><small>${esc(x.r)}</small><b>${x.txt}</b>${x.delta}</div>`).join('')}</div></div>`; }).join('') : '';
+  // resumo de planejamento da equipe (relatório de desempenho do último mês; a supervisão só recebe a própria equipe)
+  const indP = A.indicadoresPlano ? A.indicadoresPlano() : [], planMes = indP.map(o => o.mes).filter(Boolean).sort().pop() || '';
+  const CHAVE = ['Efetividade', 'Aceites', 'Matrículas', 'Aceites reingresso', 'Matrículas reingresso', 'Revertidos', 'Taxa de reversão', 'ABS', 'C-SAT final', 'Nota monitor', 'Aderência'];
+  const planEq = indP.length ? indP.map(o => { const po = pd && pd.ops.find(x => x.op === o.op), qt = po ? po.q.reduce((a, b) => a + b, 0) : 0;
+    return `<div class="mn-op"><h4>${esc(o.op)} <small>${mt(o.mes)}${po ? ` · ${po.n} consultor(es)` : ''}</small></h4>
+      ${qt ? `<div class="pj-qb mn-qb">${po.q.map((n, i) => n ? `<div class="pj-qf" style="flex:${n};--c:${['#12a150', '#7cb342', '#f2a900', '#e0443e'][i]}" data-tip="Q${i + 1}: ${n} consultor(es)">Q${i + 1}<em>${n}</em></div>` : '').join('')}</div><small class="mn-q4">${po.alerta.length} consultor(es) com Q4 em 2 ou mais indicadores</small>` : ''}
+      <div class="mn-ks">${o.ind.filter(x => CHAVE.includes(x.rot)).map(x => `<div><small>${esc(x.rot)}</small><b>${x.txt}</b>${x.a !== null && x.a !== undefined ? DB.delta(x.v, x.a, x.sentido, x.tipo === 'pct' ? 'pct' : /tempo/i.test(x.tipo) ? 'tempo' : '') : ''}</div>`).join('')}</div></div>`; }).join('') : '';
+  // resumo de monitorias da equipe (último mês com monitoria)
+  const qualMes = window.MON_MESES ? (MON_MESES()[0] || '') : '', MR = qualMes && window.MON_RESUMO ? MON_RESUMO(qualMes) : null, kq = MR && MR.kpi;
+  const qualEq = kq && kq.total ? `<div class="mn-ks mn-qk">
+      <div><small>Nota média</small><b>${kq.nota === null ? '—' : fmt(kq.nota, 1) + '%'}</b>${kq.notaAnt !== null && kq.nota !== null ? DB.delta(kq.nota / 100, kq.notaAnt / 100, 1, 'pct') : ''}</div>
+      <div><small>Monitorias</small><b>${kq.total}</b>${kq.geral && kq.geral.meta ? `<span class="db-delta neutro">${fmt(kq.geral.feitas / kq.geral.meta * 100, 0)}% da meta</span>` : ''}</div>
+      <div><small>Com feedback</small><b>${fmt(kq.fb.com / kq.total * 100, 0)}%</b><span class="db-delta neutro">${kq.fb.pend} pendente(s)</span></div>
+      <div><small>Consultores sem monitoria</small><b>${kq.semMon || 0}</b><span class="db-delta neutro">de ${kq.ativos || 0} ativos</span></div></div>
+    ${kq.pecs && kq.pecs.length ? `<h5 class="mn-h5">Ofensores mais frequentes</h5>${kq.pecs.slice(0, 4).map(x => `<div class="gq-of"><span>${esc(x.pec)}</span><i style="--w:${Math.max(4, x.mons / kq.total * 100)}%"></i><b>${x.mons}</b></div>`).join('')}` : ''}
+    ${kq.ofensores && kq.ofensores.length ? `<h5 class="mn-h5">Menores notas do mês</h5><ul class="mn-exp">${kq.ofensores.slice(0, 5).map(x => `<li><b>${esc(x.nome)}</b><span class="${x.v < 70 ? 'r' : x.v < 85 ? 'a' : ''}">${fmt(x.v, 1)}% · ${x.q} monit.</span></li>`).join('')}</ul>` : ''}` : '';
   // desligamentos por mês (gráfico com as cores do tema)
   const maxD = Math.max(1, ...I.porMes.map(x => x.n));
   const desl = `<div class="mn-desl">${I.porMes.map(x => `<div><span style="--h:${Math.round(x.n / maxD * 100)}%"><b>${x.n}</b></span><small>${mesTxt(x.m)}</small></div>`).join('')}</div>`;
@@ -210,7 +226,7 @@ function render() {
     ${S.map(x => `<tr${x.fora ? ' class="pn-fora"' : ''}><td>${x.fora ? `<span class="dica">${esc(x.sup)}</span>` : esc(tit(x.sup))}</td><td>${x.hc}</td><td>${x.ferias || '—'}</td><td${cal(x.desl90, mx(y => y.desl90), true)}>${x.desl90 || '—'}</td><td${cal(x.faltas, mx(y => y.faltas), true)}>${x.faltas || '—'}</td><td${cal(x.atrasos, mx(y => y.atrasos), true)}>${x.atrasos || '—'}</td><td${cal(x.atest, mx(y => y.atest), true)}>${x.atest ? `${x.atest} (${x.diasAt})` : '—'}</td><td${cal(x.medidas, mx(y => y.medidas), true)}>${x.medidas || '—'}</td><td>${x.feedbacks || '—'}</td><td>${x.hc ? `${x.trein90} <small class="dica">${pct(Math.min(1, x.trein90 / x.hc))}</small>` : x.trein90 || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="dica">Importe o BD da operação para ver as equipes.</p>';
   raiz.innerHTML = `<section class="pj-hero">
     <div class="pj-hero-top"><div><small>Minha área · ${esc(perfil)}</small><h1>Olá, ${esc(tit(String(u.nome || u.usuario || '').split(' ')[0]))}</h1><p>${equipeTxt} · ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</p></div>
-      <div class="pj-filtros"><label>&nbsp;<span class="qd-bts"><button type="button" class="pj-btn" id="pnRel" data-perm="imprimir">${G.ic('print')} Relatório do mês</button><button type="button" class="pj-btn" id="pnAtualizar">${G.ic('clock')} Atualizar</button></span></label></div></div>
+      <div class="pj-filtros"><label>&nbsp;<span class="qd-bts">${naSup && A.lancarMonitoria && (!window.NUVEM || !NUVEM.pode || NUVEM.pode('monitorar')) ? `<button type="button" class="pj-btn" id="pnMon" data-perm="monitorar">${G.ic('plus')} Lançar monitoria</button><button type="button" class="pj-btn" id="pnFb" data-perm="monitorar">${G.ic('clipboard')} Lançar feedback</button>` : ''}<button type="button" class="pj-btn" id="pnRel" data-perm="imprimir">${G.ic('print')} Relatório do mês</button><button type="button" class="pj-btn" id="pnAtualizar">${G.ic('clock')} Atualizar</button></span></label></div></div>
     <div class="pj-kpis">
       ${k('Equipe', I.hc, D.quadro.importadoEm ? `${D.ativosBD.filter(c => !/^ativ/.test(norm(c.status))).length} férias/afast.` : 'importe o BD')}
       ${k('Pendências', urg + aten, `${urg} urgente(s)`)}
@@ -222,9 +238,11 @@ function render() {
     </div>
     ${atalhos.length ? `<div class="mn-atalhos">${atalhos.map(a => `<button type="button" class="pj-btn" data-ir="${a.aba}">${G.ic(a.ic, '')} ${esc(a.t)}</button>`).join('')}</div>` : ''}
   </section>
+  <div id="monFormWrap"></div>
   <div class="pj-g12">
-    ${perfil === 'Consulta' ? '' : card('mnPend', pulso ? 7 : 12, 'flag', 'Pendências', 'Em ordem de prioridade · clique para ver os nomes e abrir a guia certa', pend)}
-    ${pulso ? card('mnPulso', 5, 'activity', 'Pulso da equipe', 'Último relatório de desempenho', pulso, podeVer('desempenho') ? `<button type="button" class="btn btn-sec btn-mini" data-ir="desempenho">${G.ic('chart', '')}Planejamento</button>` : '') : ''}
+    ${perfil === 'Consulta' ? '' : card('mnPend', 12, 'flag', 'Pendências', 'Em ordem de prioridade · clique para ver os nomes e abrir a guia certa', pend)}
+    ${planEq ? card('mnPlan', 6, 'chart', perfil === 'Supervisão' ? 'Planejamento da equipe' : 'Planejamento', `Relatório de desempenho de ${mt(planMes)} · comparado com o mês anterior`, planEq, !naSup && podeVer('desempenho') ? `<button type="button" class="btn btn-sec btn-mini" data-ir="desempenho">${G.ic('chart', '')}Abrir</button>` : '') : ''}
+    ${qualEq ? card('mnQual', 6, 'headset', perfil === 'Supervisão' ? 'Monitorias da equipe' : 'Monitorias', `${mt(qualMes)} · nota, meta e feedback`, qualEq, !naSup && podeVer('monitorias') ? `<button type="button" class="btn btn-sec btn-mini" data-ir="monitorias">${G.ic('headset', '')}Abrir</button>` : '') : ''}
     ${card('mnEq', 12, 'users', perfil === 'Supervisão' ? 'Minha equipe' : 'Visão por supervisor', 'Equipe ativa no BD, desligamentos (90 dias), ocorrências (30 dias) e treinamentos (90 dias) · vermelho = mais ocorrências', equipes)}
     ${card('mnDesl', 6, 'down', 'Desligamentos por mês', 'Histórico guardado a cada importação do BD', I.saidas.length ? desl + '<p class="dica">Turnover do mês = desligados ÷ (ativos + desligados).</p>' : '<p class="dica">Aparece depois que o BD for importado.</p>')}
     ${card('mnExp', 6, 'headset', 'Período de experiência', 'Consultores enviados pelo treinamento', `<div class="pj-mini gp">${[['Em experiência', Fu.emExp], ['Efetivados', Fu.efetivados], ['Desligados na experiência', Fu.perdasExp], ['Retenção', Fu.efetivados + Fu.perdasExp ? pct(Fu.efetivados / (Fu.efetivados + Fu.perdasExp)) : '—']].map(([r, v]) => `<div class="pj-st"><small>${r}</small><b>${v}</b></div>`).join('')}</div>
@@ -232,6 +250,8 @@ function render() {
   </div>`;
   G.icones(raiz);
   document.getElementById('pnAtualizar').onclick = render;
+  if (document.getElementById('pnMon')) document.getElementById('pnMon').onclick = () => A.lancarMonitoria();
+  if (document.getElementById('pnFb')) document.getElementById('pnFb').onclick = () => A.lancarFeedback();
   document.getElementById('pnRel').onclick = () => A.relatorioMensal && A.relatorioMensal();
   raiz.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => A.abrirAba(b.dataset.ir));
 }

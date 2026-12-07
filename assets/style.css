@@ -2407,3 +2407,6 @@ body[data-secao="qualidade"] #aba-monitorias .q-q4,body[data-secao="qualidade"] 
 .mn-exp{list-style:none;margin:10px 0 8px;padding:0;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
 .mn-exp li{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:5px 8px;border-radius:8px;background:var(--sup-2)}
 .mn-exp span{color:var(--tinta-3)}.mn-exp span.a{color:var(--alerta);font-weight:700}.mn-exp span.r{color:var(--ruim);font-weight:700}
+.mn-h5{margin:10px 0 4px;font-size:11px;font-weight:800;color:var(--tinta-3);text-transform:uppercase;letter-spacing:.4px}
+.mn-qk{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mn-ks .db-delta{width:fit-content}
