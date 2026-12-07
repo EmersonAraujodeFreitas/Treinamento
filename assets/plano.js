@@ -19,7 +19,7 @@ const STATUS = ['Não iniciada', 'Em andamento', 'Concluída', 'Cancelada'];
 const est = { mes: '' };
 let cache = {};
 window.addEventListener('dados-atualizados', () => { cache = {}; });
-const acoes = () => (ler(KEY, []) || []).filter(r => r && r.id);
+const acoes = () => (ler(KEY, []) || []).filter(r => r && r.id && r.tipo !== 'coord'); // os planos da coordenação têm tela própria
 const podeEditar = () => !window.NUVEM || !NUVEM.ativo || !NUVEM.ativo() || ['Gerência', 'Administrador'].includes((NUVEM.usuario() || {}).perfil);
 const somaDias = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 

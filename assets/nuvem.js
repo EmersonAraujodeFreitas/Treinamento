@@ -368,7 +368,7 @@ function encerrar(msg) {
 }
 
 /* ---------------- carregar o site ---------------- */
-const SCRIPTS = ['assets/graficos.js', 'assets/app.js', 'assets/xlsx-leitor.js', 'assets/ativos.js', 'assets/analises.js', 'assets/buscar.js', 'assets/painel.js', 'assets/dash.js', 'assets/desempenho.js', 'assets/monitorias.js', 'assets/resumo.js', 'assets/meu.js', 'assets/ajustes.js', 'assets/plano.js', 'assets/configuracao.js', 'assets/agenda.js', 'assets/relatorio.js'];
+const SCRIPTS = ['assets/graficos.js', 'assets/app.js', 'assets/xlsx-leitor.js', 'assets/ativos.js', 'assets/analises.js', 'assets/buscar.js', 'assets/painel.js', 'assets/dash.js', 'assets/desempenho.js', 'assets/monitorias.js', 'assets/resumo.js', 'assets/meu.js', 'assets/ajustes.js', 'assets/plano.js', 'assets/planocoord.js', 'assets/configuracao.js', 'assets/agenda.js', 'assets/relatorio.js'];
 function carregarApp() {
   return new Promise(res => {
     let i = 0;
@@ -734,6 +734,7 @@ async function importarAntigo(usuario, senha) {
 /* ---------------- API para os outros módulos ---------------- */
 window.NUVEM = {
   usuario: () => sessao && { ...sessao.usuario }, ehAdmin, pode, permissoes,
+  avaliarPlano: corpo => (modoLocal() || !API) ? Promise.reject(Object.assign(new Error('Sem servidor.'), { status: 501 })) : api('POST', '/ia-plano', corpo),
   equipe: () => sessao && sessao.equipe || null, registrarAcesso: nome => { if (!modoLocal() && sessao) api('POST', '/acesso-ficha', { nome }).catch(() => {}); }, publicarAgora: () => enviar(), status: () => statusSinc, diagDesempenho: () => diagDes,
   versaoServidor: async () => { if (versaoSrv !== null || modoLocal() || !API) return versaoSrv; try { const r = await fetch(API + '/saude'); const j = await r.json(); versaoSrv = j.versao_codigo || ''; } catch (e) { versaoSrv = ''; } return versaoSrv; }, ativo: () => !modoLocal(), abrirAdmin, servidorDesatualizado: () => servidorDesatualizado
 };

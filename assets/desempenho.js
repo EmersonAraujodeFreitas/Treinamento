@@ -1049,6 +1049,15 @@ function opCtx(op) {
   const meses = [...new Set(linhas.map(d => d.mes))].sort();
   return { op, serv, todas, M, AC, MA, ag: ag0, linhas, meses, qg: todas.find(m => m.grupo === 'Geral' && m.tipo === 'quartil') };
 }
+// indicadores do mês por operação (para o plano de ação da coordenação)
+A.indicadoresPlano = mes => ['Admissão', 'Serviços'].map(opCtx).filter(Boolean).map(o => {
+  const M = o.M, ms = o.meses.filter(m => !mes || m <= mes), m1 = mes && o.meses.includes(mes) ? mes : ms[ms.length - 1], m0 = o.meses[o.meses.indexOf(m1) - 1];
+  const l1 = o.linhas.filter(d => d.mes === m1), l0 = m0 ? o.linhas.filter(d => d.mes === m0) : [];
+  const lista = (o.serv ? [[M('Chamadas', 'efetividade'), 'Efetividade'], [M('Aceite reingresso', 'aceites reingresso - total'), 'Aceites reingresso'], [M('Matrícula reingresso', 'matricula reingresso - total'), 'Matrículas reingresso'], [M('Aceite calouros', 'aceites calouros - total'), 'Aceites calouros'], [M('Matrícula calouros', 'matricula calouros - total'), 'Matrículas calouros'], [M('Retenção', 'revertidos'), 'Revertidos'], [M('Retenção', 'taxa de revertido'), 'Taxa de reversão'], [M('Ponto', 'abs'), 'ABS'], [M('C-SAT', 'c-sat final'), 'C-SAT final'], [M('Qualidade', 'nota monitor'), 'Nota monitor'], [M('TMA', 'outbound'), 'TMA outbound'], [M('Pausa', 'tempo em pausa'), 'Tempo em pausa']]
+    : [[M('Chamadas', 'efetividade'), 'Efetividade'], [o.AC, 'Aceites'], [o.MA, 'Matrículas'], [M('Ponto', 'abs'), 'ABS'], [M('C-SAT', 'c-sat final'), 'C-SAT final'], [M('Qualidade', 'nota monitor'), 'Nota monitor'], [M('Aderência', 'aderencia'), 'Aderência'], [M('HubSpot', 'criacao de lead'), 'Leads HubSpot'], [M('TMA', 'outbound'), 'TMA outbound'], [M('Pausa', 'tempo em pausa'), 'Tempo em pausa']]).filter(([m]) => m);
+  const tx = (m, v) => v === null || v === undefined ? '—' : m.tipo === 'tempo' ? horas(v) : ehTempo(m.tipo) ? mmss(v) : valorTxt(m, v);
+  return { op: o.op, mes: m1, ind: lista.map(([m, rot]) => { const v = o.ag(m, l1), a = l0.length ? o.ag(m, l0) : null; return { rot, tipo: m.tipo, sentido: m.sentido ?? 1, v, a, txt: tx(m, v), txtA: tx(m, a) }; }).filter(x => x.v !== null) };
+});
 A.renderGerencial = (el, extra = {}) => {
   const ops = ['Admissão', 'Serviços'].map(opCtx).filter(Boolean);
   const mesesT = [...new Set([...ops.flatMap(o => o.meses), ...(window.MON_MESES ? MON_MESES() : [])])].filter(m => /^\d{4}-\d{2}$/.test(m)).sort();
@@ -1116,11 +1125,14 @@ A.renderGerencial = (el, extra = {}) => {
   if (K.length) cards.push(`<div class="pj-s12 g-sec"><h2>Qualidade e pessoas<small>Monitorias, auditoria da IA e BD</small></h2><span>${mesTxt(mes)}</span></div>`);
   // qualidade
   if (k && k.total) { const ofs = (k.pecs || []).slice(0, 4);
-    card('gQual', 6, 'headset', 'Qualidade', `${k.total} monitoria(s) no mês${ia && ia.n ? ` · ${ia.n} auditoria(s) da IA` : ''}`, `<div class="gq">
+    card('gQual', P ? 6 : 12, 'headset', 'Qualidade', `${k.total} monitoria(s) no mês${ia && ia.n ? ` · ${ia.n} auditoria(s) da IA` : ''}`, `<div class="gq">
       <div class="gq-notas">${(k.ops || []).map(x => `<div><small>${esc(x.o)}</small><b style="color:${x.nota >= 90 ? 'var(--bom-txt)' : x.nota >= 80 ? 'var(--marca)' : 'var(--ruim)'}">${fp1(x.nota)}</b><span>${x.n} monit.</span></div>`).join('')}${ia && ia.n ? `<div class="gq-ia"><small>IA × humana</small><b>${fp1(ia.notaIA)} · ${fp1(ia.notaH)}</b><span>${ia.gap === null ? '' : (ia.gap > 0 ? '+' : '') + fmt(ia.gap, 1) + ' p.p.'}</span></div>` : ''}</div>
       ${ofs.length ? `<h4>Ofensores mais frequentes</h4>${ofs.map(x => `<div class="gq-of"><span>${esc(x.pec)}</span><i style="--w:${Math.max(4, x.mons / (k.total || 1) * 100)}%"></i><b>${x.mons}</b></div>`).join('')}` : ''}</div>`); }
   // pessoas
-  if (P) card('gPes', 6, 'users', 'Pessoas', `BD${P.periodo ? ' de ' + mesTxt(P.periodo) : ''} · movimentação e ocorrências do mês`, `<div class="pj-mini gp">${[['Ativos', P.ativos], ['Admissão', P.porOp['Admissão'] || 0], ['Serviços', P.porOp['Serviços'] || 0], ['Admitidos', P.admitidos], ['Desligados', P.desl], ['Faltas', P.faltas], ['Atestados', P.atest], ['Supervisores', P.sups]].map(([r, v]) => `<div class="pj-st"><small>${r}</small><b>${fmt(v || 0, 0)}</b></div>`).join('')}</div>`);
+  // auditoria automática da IA do mês escolhido (a mesma da Qualidade)
+  const iaHtml = window.IA_SECAO ? IA_SECAO(mes) : '';
+  if (iaHtml) cards.push(`<div class="pj-s12 g-ia">${iaHtml}</div>`);
+  if (P) card('gPes', k && k.total ? 6 : 12, 'users', 'Pessoas', `BD${P.periodo ? ' de ' + mesTxt(P.periodo) : ''} · movimentação e ocorrências do mês`, `<div class="pj-mini gp">${[['Ativos', P.ativos], ['Admissão', P.porOp['Admissão'] || 0], ['Serviços', P.porOp['Serviços'] || 0], ['Admitidos', P.admitidos], ['Desligados', P.desl], ['Faltas', P.faltas], ['Atestados', P.atest], ['Supervisores', P.sups]].map(([r, v]) => `<div class="pj-st"><small>${r}</small><b>${fmt(v || 0, 0)}</b></div>`).join('')}</div>`);
   // destaques e alertas automáticos
   const dest = [];
   K.forEach(x => { const o = x.o; [[o.AC, 'aceites'], [o.MA, 'matrículas'], [o.M('Ponto', 'abs'), 'ABS'], [o.M('C-SAT', 'c-sat final'), 'C-SAT'], [o.M('Chamadas', 'efetividade'), 'efetividade']].forEach(([m, r]) => { if (!m || !x.la.length || emAndamento) return; const v = o.ag(m, x.l), a = o.ag(m, x.la); if (v === null || a === null || !a) return;
@@ -1147,6 +1159,7 @@ A.renderGerencial = (el, extra = {}) => {
   el.querySelector('#gMes').onchange = e => { estG.mes = e.target.value; A.renderGerencial(el, extra); };
   el.querySelector('#gIesSel').onchange = e => { estG.ies = e.target.value; A.renderGerencial(el, extra); };
   el.querySelector('#gImp').onclick = () => window.print();
+  el.querySelectorAll('.ia-ficha[data-nome]').forEach(x => x.onclick = () => A.abrirFicha && A.abrirFicha(x.dataset.nome));
   el.querySelectorAll('[data-gies]').forEach(b => b.onclick = () => { estG.ies = estG.ies === b.dataset.gies ? '' : b.dataset.gies; A.renderGerencial(el, extra); });
   // linha do mapa: abre o Planejamento já filtrado no supervisor
   el.querySelectorAll('tr[data-gsup]').forEach(tr => { const ir = () => { Object.assign(estP, { op: tr.dataset.gop, sup: tr.dataset.gsup, cons: '', q: null, foco: '', pilha: ['sup'], ies: estG.ies }); est.mes = mes; if (A.abrirSecao) A.abrirSecao('planejamento'); };

@@ -186,7 +186,7 @@ function acessoDe(perfil, perm) {
       ocorrencias: tem('buscar') || tem('resumo'),
       monitorias: tem('monitorias') || tem('buscar') || tem('resumo'), agenda: tem('agenda') || tem('cadastro') || tem('at-cadastro'), admissao: tem('admissao') || tem('painel'),
       desempenho: tem('desempenho') || tem('buscar') || tem('resumo') || tem('plano'), motivos: tem('at-base') || tem('painel') || tem('buscar'),
-      acoes: tem('plano'), ajustes: tem('ajustes') || tem('buscar')
+      acoes: tem('plano') || perfil === 'Coordenação', ajustes: tem('ajustes') || tem('buscar')
     },
     escrever: {
       formacao: tem('cadastro') || (tem('base') && (bt('editar') || bt('excluir') || bt('apagar') || bt('exemplo') || bt('backup'))),
@@ -196,7 +196,7 @@ function acessoDe(perfil, perm) {
       ocorrencias: tem('buscar') && bt('ocorrencias'),
       monitorias: tem('monitorias') && bt('monitorar'), agenda: tem('agenda'), admissao: tem('admissao'),
       desempenho: tem('desempenho') && bt('importarDesempenho'), motivos: tem('at-base'),
-      acoes: tem('plano'), ajustes: tem('ajustes') && perfil === 'Supervisão'
+      acoes: tem('plano') || perfil === 'Coordenação', ajustes: tem('ajustes') && perfil === 'Supervisão'
     },
     editar: bt('editar'), excluir: bt('excluir') || bt('apagar')
   };
@@ -370,6 +370,15 @@ async function rotaSincronizar(env, u, req) {
       if (!podeEsc) { recusados.push({ ds, id: rec.id, motivo: 'sem permissão' }); continue; }
       if (esc && (ds === 'ocorrencias' || ds === 'ativos' || ds === 'monitorias' || ds === 'ajustes') && !esc.daEquipe(rec)) { recusados.push({ ds, id: rec.id, motivo: 'fora da sua equipe' }); continue; }
       const atual = existentes.get(rec.id);
+      // plano de ação da coordenação: a coordenação só cria/altera o próprio plano; a decisão é da gerência
+      if (ds === 'acoes' && (u.perfil === 'Coordenação' || rec.tipo === 'coord')) {
+        let ant = null; if (atual && !atual.apagado) { const a0 = await um(env, 'SELECT dados FROM registros WHERE dataset = ? AND id = ?', ds, rec.id); try { ant = JSON.parse(a0.dados); } catch (e) { ant = null; } }
+        if (u.perfil === 'Coordenação') {
+          if (rec.tipo !== 'coord') { recusados.push({ ds, id: rec.id, motivo: 'a coordenação só grava o próprio plano' }); continue; }
+          if (ant && ant.autor && ant.autor !== u.usuario) { recusados.push({ ds, id: rec.id, motivo: 'plano de outra pessoa' }); continue; }
+          rec.autor = u.usuario; rec.decisao = ant ? ant.decisao || '' : ''; rec.decididoPor = ant ? ant.decididoPor || '' : ''; rec.decididoEm = ant ? ant.decididoEm || '' : ''; rec.obsGerencia = ant ? ant.obsGerencia || '' : '';
+        } else if (ant) { rec.autor = ant.autor; if ((rec.decisao || '') !== (ant.decisao || '')) { rec.decididoPor = u.usuario; rec.decididoEm = agora(); } }
+      }
       // pedido de ajuste: o consultor só cria/altera o próprio pedido enquanto pendente; a supervisão decide
       if (ds === 'ajustes') {
         if (u.perfil === 'Consultor') {
@@ -482,7 +491,7 @@ async function rotaAdmin(env, u, req, partes) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-01-v17', banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v18', ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {
@@ -509,6 +518,32 @@ function cors(env, req) {
 }
 const resposta = (env, req, corpo, status = 200) => new Response(corpo && corpo.__bruto ? corpo.__bruto : JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Cross-Origin-Resource-Policy': 'cross-origin', ...cors(env, req) } });
 
+/* ---------------- IA: avaliação do plano de ação da coordenação ----------------
+   Usa o Workers AI do Cloudflare (ligação "AI" no worker). Sem a ligação, responde 501 e o site
+   usa a avaliação por regras. O texto vai só para o Workers AI da própria conta. */
+async function rotaIAPlano(env, u, req) {
+  if (!['Coordenação', 'Gerência', 'Administrador'].includes(u.perfil)) throw new Erro(403, 'Sem permissão.');
+  if (!env.AI || typeof env.AI.run !== 'function') throw new Erro(501, 'IA não configurada no servidor.');
+  const txt = await req.text(); if (txt.length > 12000) throw new Erro(413, 'Plano grande demais.');
+  let c; try { c = JSON.parse(txt); } catch (e) { throw new Erro(400, 'Dados inválidos.'); }
+  const lim = (v, n) => String(v ?? '').slice(0, n);
+  const p = c.plano || {}, ctx = c.contexto || {};
+  const prompt = `Você avalia planos de ação de uma central de atendimento educacional (captação e permanência de alunos).
+Indicador alvo: ${lim(p.indicador, 80)} · operação: ${lim(p.op, 20)} · valor atual: ${lim(ctx.atual, 30)} · valor do mês anterior: ${lim(ctx.anterior, 30)} · meta proposta: ${lim(p.meta, 30)}
+Causa raiz informada: ${lim(p.causa, 1200)}
+Ações: ${lim(p.acoes, 2500)}
+Responsável: ${lim(p.resp, 80)} · prazo: ${lim(p.prazo, 20)} (hoje ${agora().slice(0, 10)})
+Acompanhamento: ${lim(p.acomp, 800)}
+Responda SOMENTE com JSON: {"taxa": número de 0 a 100 com a chance estimada de o plano atingir a meta no prazo, "fortes": [até 3 frases curtas], "riscos": [até 3 frases curtas], "sugestoes": [até 3 frases curtas]}. Português do Brasil. Seja realista: metas muito acima do histórico, ações vagas, sem dono ou sem acompanhamento reduzem a taxa.`;
+  const r = await env.AI.run(env.MODELO_IA || '@cf/meta/llama-3.1-8b-instruct', { messages: [{ role: 'user', content: prompt }], max_tokens: 500 });
+  const bruto = String((r && (r.response || r.result || '')) || ''), m = bruto.match(/\{[\s\S]*\}/);
+  let j = null; try { j = m ? JSON.parse(m[0]) : null; } catch (e) { j = null; }
+  if (!j || !isFinite(+j.taxa)) throw new Erro(502, 'A IA não devolveu uma avaliação válida.');
+  const lista = x => (Array.isArray(x) ? x : []).slice(0, 3).map(t => lim(t, 240));
+  await registrar(env, u.usuario, 'avaliou plano com IA', lim(p.indicador, 80));
+  return { taxa: Math.max(0, Math.min(100, Math.round(+j.taxa))), fortes: lista(j.fortes), riscos: lista(j.riscos), sugestoes: lista(j.sugestoes), modelo: env.MODELO_IA || '@cf/meta/llama-3.1-8b-instruct' };
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, req) });
@@ -534,6 +569,7 @@ export default {
       if (rota === 'estado' && req.method === 'GET') return resposta(env, req, await rotaEstado(env, u));
       if (rota === 'sincronizar' && req.method === 'POST') return resposta(env, req, await rotaSincronizar(env, u, req));
       if (rota === 'admin') return resposta(env, req, await rotaAdmin(env, u, req, partes));
+      if (rota === 'ia-plano' && req.method === 'POST') return resposta(env, req, await rotaIAPlano(env, u, req));
       throw new Erro(404, 'Rota não encontrada.');
     } catch (e) {
       const status = e.status || 500;

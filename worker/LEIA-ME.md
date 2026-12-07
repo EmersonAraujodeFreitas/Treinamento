@@ -2,9 +2,13 @@
 
 O servidor confere usuário e senha, entrega a cada perfil **só** os dados que ele pode ver e recusa gravações sem permissão. Nenhum dado fica no GitHub.
 
-## Atualizar o Worker (versão 2026-12-01-v17)
+## Atualizar o Worker (versão 2026-12-07-v18)
 
-Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-12-01-v17`.
+Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-12-07-v18`.
+
+### IA para avaliar os planos de ação da coordenação (opcional)
+
+Worker → **Settings → Bindings → Add → Workers AI** → nome da variável: `AI` → **Deploy**. Em `/saude`, `ia_ligada` passa a `true`. Sem essa ligação, o site avalia os planos por regras (prazo, meta, causa, ações, responsável e acompanhamento). Para trocar o modelo, crie a variável `MODELO_IA` (padrão `@cf/meta/llama-3.1-8b-instruct`).
 
 ## Implantação pelo painel da Cloudflare (sem instalar nada)
 

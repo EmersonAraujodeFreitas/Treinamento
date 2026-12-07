@@ -25,7 +25,7 @@ let alvo = '';
 function quem() {
   const q = ler('inovacao_treinamento_quadro_v1', {}) || {};
   const eq = window.NUVEM && NUVEM.equipe ? NUVEM.equipe() : null, us = window.NUVEM && NUVEM.usuario ? NUVEM.usuario() : null;
-  if (!ehConsultor()) { const p = alvo ? (q.itens || []).find(c => norm(c.nome) === norm(alvo) || String(c.mat) === alvo.trim()) : null; return { nome: p ? p.nome : '', mat: p ? p.mat : '', supervisor: p ? p.supervisor : '', operacao: p ? (p.operacao || p.grupo) : '', ies: p ? p.ies : '', turno: p ? p.turno : '' }; }
+  if (!ehConsultor()) { const p = alvo ? (q.itens || []).concat(q.saidas || []).find(c => norm(c.nome) === norm(alvo) || String(c.mat) === alvo.trim()) : null; return { nome: p ? p.nome : '', mat: p ? p.mat : '', supervisor: p ? p.supervisor : '', operacao: p ? (p.operacao || p.grupo) : '', ies: p ? p.ies : '', turno: p ? p.turno : '' }; }
   const nome = (eq && eq.consultor) || (us && us.nome) || '';
   const p = (q.itens || []).find(c => norm(c.nome) === norm(nome)) || null;
   return { nome: p ? p.nome : nome, mat: p ? p.mat : '', supervisor: p ? p.supervisor : '', operacao: p ? (p.operacao || p.grupo) : '', ies: p ? p.ies : '', turno: p ? p.turno : '' };
@@ -33,13 +33,24 @@ function quem() {
 
 function seletor() {
   if (ehConsultor()) return '';
-  const q = ler('inovacao_treinamento_quadro_v1', {}) || {};
-  const nomes = [...new Set((q.itens || []).filter(c => c.status !== 'Desligado').map(c => c.nome))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  return `<div class="cartao meu-sel"><label class="mini">Ver como o consultor <input id="meuAlvo" list="meuAlvoL" placeholder="Digite o nome ou a matrícula do consultor" autocomplete="off" value="${esc(alvo)}"><datalist id="meuAlvoL">${nomes.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label><small>Esta é exatamente a tela que o consultor enxerga: só o resultado individual dele.</small></div>`;
+  return `<div class="cartao meu-sel"><span class="meu-sel-t">Ver como o consultor</span><div class="auto meu-auto" id="meuAuto">${G.ic('search', '')}<input id="meuAlvo" placeholder="Digite o nome, matrícula ou login do consultor…" autocomplete="off" spellcheck="false" value="${esc(alvo)}"><ul class="auto-lista" hidden></ul></div><small>Esta é exatamente a tela que o consultor enxerga: só o resultado individual dele.</small></div>`;
 }
+// mesma busca do "Buscar consultor": nome, matrícula, supervisor e situação de cada consultor do BD
 function ligarSeletor() {
-  const i = document.getElementById('meuAlvo'); if (!i) return;
-  i.onchange = () => { alvo = i.value.trim(); render(); };
+  const inp = document.getElementById('meuAlvo'); if (!inp) return;
+  const ul = document.querySelector('#meuAuto ul'), q0 = ler('inovacao_treinamento_quadro_v1', {}) || {};
+  const todos = (q0.itens || []).concat(q0.saidas || []).filter((c, i, a) => c && c.nome && a.findIndex(x => (x.mat || x.nome) === (c.mat || c.nome)) === i);
+  let itens = [], ativo = -1;
+  const escolher = c => { alvo = c.mat ? String(c.mat) : c.nome; ul.hidden = true; render(); };
+  const marcar = () => ul.querySelectorAll('li[data-i]').forEach((li, i) => { li.classList.toggle('ativo', i === ativo); if (i === ativo) li.scrollIntoView({ block: 'nearest' }); });
+  const abrir = () => { const q = norm(inp.value);
+    itens = todos.filter(c => !q || norm([c.nome, c.mat, c.login, c.supervisor].join(' ')).includes(q)).sort((a, b) => (norm(a.nome).startsWith(q) ? 0 : 1) - (norm(b.nome).startsWith(q) ? 0 : 1) || String(a.nome).localeCompare(String(b.nome), 'pt-BR')).slice(0, 80);
+    ul.innerHTML = itens.length ? itens.map((c, i) => `<li data-i="${i}"><span><b>${esc(String(c.nome).toUpperCase())}</b><br><small>${esc([c.mat && 'Mat. ' + c.mat, c.supervisor, c.status || 'Ativo'].filter(Boolean).join(' · '))}</small></span></li>`).join('') : '<li class="sem">Nenhum consultor encontrado</li>';
+    ativo = itens.length && q ? 0 : -1; marcar(); ul.hidden = false; };
+  inp.addEventListener('focus', abrir); inp.addEventListener('input', abrir);
+  inp.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); if (ul.hidden) abrir(); ativo = Math.min(ativo + 1, itens.length - 1); marcar(); } else if (e.key === 'ArrowUp') { e.preventDefault(); ativo = Math.max(ativo - 1, 0); marcar(); } else if (e.key === 'Enter') { e.preventDefault(); if (itens[ativo]) escolher(itens[ativo]); } else if (e.key === 'Escape') ul.hidden = true; });
+  ul.addEventListener('mousedown', e => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); escolher(itens[+li.dataset.i]); } });
+  inp.addEventListener('blur', () => setTimeout(() => { ul.hidden = true; }, 150));
 }
 function render() {
   const eu = quem();

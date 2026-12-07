@@ -817,10 +817,10 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
     ops: opsDQ.map(o => ({ o, sup: media_(sup.filter(m => rotOrg(P.opDe(m)) === o).map(m => m.nota)), mon: media_(mon.filter(m => rotOrg(P.opDe(m)) === o).map(m => m.nota)), n: filtro.filter(m => rotOrg(P.opDe(m)) === o).length,
       serie: mesesAsc.map(k => ({ k, v: media_((porMes[k] || []).filter(m => rotOrg(P.opDe(m)) === o).map(m => m.nota)) })),
       ano: media_(tudo.filter(m => rotOrg(P.opDe(m)) === o && (m.data || '').startsWith(ano)).map(m => m.nota)),
-      tri: mesesAsc.slice(-3).map(k => ({ k, sup: media_((porMes[k] || []).filter(m => rotOrg(P.opDe(m)) === o && m._t === 'Supervisor').map(m => m.nota)), mon: media_((porMes[k] || []).filter(m => rotOrg(P.opDe(m)) === o && m._t === 'Monitor').map(m => m.nota)) })) })),
+      tri: mesesAsc.map(k => ({ k, sup: media_((porMes[k] || []).filter(m => rotOrg(P.opDe(m)) === o && m._t === 'Supervisor').map(m => m.nota)), mon: media_((porMes[k] || []).filter(m => rotOrg(P.opDe(m)) === o && m._t === 'Monitor').map(m => m.nota)) })) })),
     pecs, sl: M.linhasSup.filter(l => l.feitas), se: M.linhasSup.filter(l => l.mediaEquipe !== null && l.mediaEquipe !== undefined), ml: M.linhasMon.filter(l => l.feitas),
     eqMon: [...new Set(mon.map(m => m.supervisor).filter(supValido))].sort(cmpTxt).map(s_ => ({ s: s_, v: media_(mon.filter(m => m.supervisor === s_).map(m => m.nota)) })),
-    top, ofe, cem: cem.length, hist: Object.values(histOf).sort((a, b) => b.n - a.n || cmpTxt(a.pec, b.pec) || cmpTxt(a.nome, b.nome)), ano
+    meses: mesesAsc, top, ofe, cem: cem.length, hist: Object.values(histOf).sort((a, b) => b.n - a.n || cmpTxt(a.pec, b.pec) || cmpTxt(a.nome, b.nome)), ano
   };
   return { html, depois, M: M0, kpi, dq };
 }
@@ -1096,7 +1096,11 @@ function qualDash(dq, meses, porMes, sups) {
     ${card('qdMonEq', 5, 'headset', 'Nota · Monitor por supervisor', 'Nota dada pelos monitores a cada equipe', `<div class="pj-gr" id="qdMonEqG"></div>`)}
     ${card('qdMon', 3, 'star', 'Nota monitor', 'Média das notas dadas', `<div class="pj-gr" id="qdMonG"></div>`)}
     ${dq.ops.filter(o => !org || o.o === org).map(o => card('qdF' + norm(o.o).replace(/[^a-z]/g, ''), 12, 'activity', 'Fechamentos · ' + esc(o.o), `Nota média por mês · nota ${dq.ano}: <b>${fp(o.ano)}</b>`, `<div class="qd-fech"><div class="pj-gr" id="qdF${norm(o.o).replace(/[^a-z]/g, '')}G"></div><div class="qd-ano">${DB.anel({ pct: Math.min(1, (o.ano || 0) / 100), titulo: 'Nota ano', centro: fp(o.ano, 1), cor: 'var(--marca-escura)' })}</div></div>`)).join('')}
-    ${card('qdComp', 12, 'layers', 'Comparativo · últimos 3 meses', 'Nota de monitor × supervisor em cada organização', `<div class="qd-comp">${['Admissão', 'Serviços'].map(g => { const os = dq.ops.filter(o => o.o.startsWith(g) && (!org || o.o === org)); if (!os.length) return ''; return `<div class="qd-comp-l"><h4>${g}</h4><div class="qd-comp-g">${(os[0].tri || []).map((t, i) => `<div><small>${mesTxt(t.k)}</small><div class="pj-gr" id="qdC${g[0]}${i}"></div></div>`).join('')}</div></div>`; }).join('')}</div>`)}
+    ${(() => { // comparativo: até 3 meses escolhidos (padrão: os 3 últimos)
+      const disp = dq.meses || []; let sel = (est.compQ || []).filter(k => disp.includes(k)); if (!sel.length) sel = disp.slice(-3); sel = sel.slice().sort();
+      est._compSel = sel;
+      return card('qdComp', 12, 'layers', 'Comparativo', 'Nota de monitor × supervisor em cada organização · escolha até 3 meses', `<div class="qd-mesq">${disp.map(k => `<button type="button" class="pj-pill${sel.includes(k) ? ' sel' : ''}" data-compm="${k}">${k.slice(0, 4)}/${+k.slice(5)}</button>`).join('')}</div>
+        <div class="qd-comp">${['Admissão', 'Serviços'].map(g => { const os = dq.ops.filter(o => o.o.startsWith(g) && (!org || o.o === org)); if (!os.length) return ''; return `<div class="qd-comp-l"><h4>${g}</h4><div class="qd-comp-g" style="grid-template-columns:repeat(${sel.length},minmax(0,1fr))">${sel.map((k, i) => `<div><small>${mesTxt(k)}</small><div class="pj-gr" id="qdC${g[0]}${i}"></div></div>`).join('')}</div></div>`; }).join('')}</div>`); })()}
     ${card('qdTop', 6, 'trophy', 'Top monitorias', `${dq.cem >= 15 ? dq.cem + ' consultores com 100% de média' : 'Maiores médias de nota final'} · clique para abrir a ficha`, rank(top))}
     ${card('qdOfe', 6, 'alert', 'Top ofensores', 'Menores médias de nota final · clique para abrir a ficha', rank(ofe, true))}
     ${dq.hist.length ? card('qdHist', 12, 'search', 'Speech analytics · histórico de ofensores', `${hist.reduce((a, x) => a + x.n, 0)} ocorrência(s)${pecF ? ' no PEC ' + esc(pecF) : ''} · clique no PEC para filtrar`, `<div class="qd-pecs">${Object.entries(pecsTot).sort((a, b) => b[1] - a[1]).map(([p_, n]) => `<button type="button" class="pj-pill${p_ === pecF ? ' sel' : ''}" data-pecq="${esc(p_)}"><i class="q-pec-dot" style="background:${COR_PEC[p_] || '#8a96a8'}"></i>${esc(p_)} <b>${n}</b></button>`).join('')}</div>
@@ -1116,7 +1120,10 @@ function qualDash(dq, meses, porMes, sups) {
     if (el('qdMonEqG')) DB.agrupadas(el('qdMonEqG'), dq.eqMon.map(x => tituloNome(x.s).split(' ')[0].toUpperCase()), [{ nome: 'Nota dos monitores', cor: '#d46fd0', valores: dq.eqMon.map(x => x.v) }], { fmt: v => fmt(v, 2) + '%', max: 110, altura: 220 });
     if (el('qdMonG')) DB.agrupadas(el('qdMonG'), primeiro(dq.ml), [{ nome: 'Nota', cor: COR_MON, valores: dq.ml.map(l => l.notaDada) }], { fmt: v => fmt(v, 2) + '%', max: 110, altura: 220 });
     dq.ops.forEach(o => { const id = 'qdF' + norm(o.o).replace(/[^a-z]/g, '') + 'G'; const s_ = o.serie.filter(x => x.v !== null); if (el(id)) DB.linhasCat(el(id), s_.map(x => x.k.slice(0, 4) + '/' + (+x.k.slice(5))), [{ nome: 'Nota', cor: /uva/i.test(o.o) ? 'var(--marca-acento)' : 'var(--marca-escura)', valores: s_.map(x => x.v) }], { altura: 170, fmt: f1, curto: v => fmt(v, 2) + '%', rotFora: true }); });
-    ['Admissão', 'Serviços'].forEach(g => { const os2 = dq.ops.filter(o => o.o.startsWith(g) && (!org || o.o === org)); if (!os2.length) return; (os2[0].tri || []).forEach((t, i) => { const box = el('qdC' + g[0] + i); if (box) DB.agrupadas(box, os2.map(o => o.o), [{ nome: 'Monitor', cor: g === 'Admissão' ? 'var(--marca-escura)' : '#1d4f91', valores: os2.map(o => (o.tri[i] || {}).mon ?? 0) }, { nome: 'Supervisor', cor: g === 'Admissão' ? COR_SUP : '#8fd14f', valores: os2.map(o => (o.tri[i] || {}).sup ?? 0) }], { fmt: v => fmt(v, 2) + '%', max: 110, altura: 190 }); }); });
+    ['Admissão', 'Serviços'].forEach(g => { const os2 = dq.ops.filter(o => o.o.startsWith(g) && (!org || o.o === org)); if (!os2.length) return; (est._compSel || []).forEach((k, i) => { const box = el('qdC' + g[0] + i); const de = o => (o.tri || []).find(t => t.k === k) || {}; if (box) DB.agrupadas(box, os2.map(o => o.o), [{ nome: 'Monitor', cor: g === 'Admissão' ? 'var(--marca-escura)' : '#1d4f91', valores: os2.map(o => de(o).mon ?? null) }, { nome: 'Supervisor', cor: g === 'Admissão' ? COR_SUP : '#8fd14f', valores: os2.map(o => de(o).sup ?? null) }], { fmt: v => fmt(v, 2) + '%', max: 110, altura: 190 }); }); });
+    raiz.querySelectorAll('[data-compm]').forEach(x => x.onclick = () => { let sel = (est._compSel || []).slice(); const k = x.dataset.compm;
+      if (sel.includes(k)) { if (sel.length === 1) return; sel = sel.filter(y => y !== k); } else { if (sel.length >= 3) { toast('Escolha no máximo 3 meses: desmarque um antes.'); return; } sel.push(k); }
+      est.compQ = sel; render(); });
     raiz.querySelectorAll('[data-ficha]').forEach(x => { const ir = () => A.abrirFicha && A.abrirFicha(x.dataset.ficha); x.onclick = ir; x.onkeydown = e => { if (e.key === 'Enter') ir(); }; });
     raiz.querySelectorAll('[data-pecq]').forEach(x => x.onclick = () => filtroQ('pecQ', x.dataset.pecq));
     raiz.querySelectorAll('[data-tiraq]').forEach(x => x.onclick = () => filtroQ(x.dataset.tiraq, ''));
@@ -1597,6 +1604,10 @@ const durTxt = s_ => { if (!s_) return '—'; const m = Math.floor(s_ / 60), x =
 const corN = n => n === null || n === undefined ? '#8a96a8' : n >= 95 ? '#1b8a5a' : n >= 85 ? '#2a78d6' : n >= 70 ? '#b26b00' : '#c0362f';
 const fpN = (v, d = 1) => v === null || v === undefined || !isFinite(v) ? '—' : fmt(v, d) + '%';
 const gapTag = g => g === null || g === undefined || !isFinite(g) ? '<span class="dica">—</span>' : `<span class="ia-gap ${Math.abs(g) <= 5 ? 'ok' : g < 0 ? 'neg' : 'pos'}">${g > 0 ? '+' : ''}${fmt(g, 1)} p.p.</span>`;
+// ligações auditadas com a justificativa da IA: só qualidade, coordenação e gerência
+const veLigacoesIA = () => { const u = window.NUVEM && NUVEM.ativo && NUVEM.ativo() && NUVEM.usuario ? NUVEM.usuario() : null; return !u || ['Qualidade', 'Coordenação', 'Gerência', 'Administrador'].includes(u.perfil); };
+// a mesma seção da IA para o Resultado gerencial (mês escolhido lá, sem filtro de equipe)
+window.IA_SECAO = mes => { const salvo = { mes: est.mes, sup: est.sup, q: est.q }; try { est.mes = mes; est.sup = ''; est.q = ''; return secaoIA(); } catch (e) { console.error(e); return ''; } finally { Object.assign(est, salvo); } };
 function secaoIA() {
   const alvo = est.q && A.identificarConsultor ? A.identificarConsultor(est.q.trim()) : null;
   const R = window.IA_RESUMO(est.mes, { sup: est.sup, alvo });
@@ -1619,9 +1630,9 @@ function secaoIA() {
       <h3 class="db-h3">Comparativo por consultor</h3>
       <div class="tabela-wrap ia-cons"><table class="tabela ia-tab"><thead><tr><th>Consultor</th><th>Supervisor</th><th class="dir">Ligações IA</th><th class="dir">Nota IA</th><th class="dir">Monitorias humanas</th><th class="dir">Nota humana</th><th class="dir">Diferença</th></tr></thead><tbody>
         ${R.cons.map(c => `<tr class="ia-ficha" data-nome="${esc(c.nome)}"><td><b>${esc(tituloNome(c.nome))}</b>${c.crit ? ' <span class="tag ruim">erro crítico</span>' : ''}</td><td>${esc(tituloNome(baseSup(c.sup || '')))}</td><td class="dir">${c.n}</td><td class="dir" style="color:${corN(c.nota)};font-weight:800">${fpN(c.nota)}</td><td class="dir">${c.nh || '—'}</td><td class="dir">${fpN(c.notaH)}</td><td class="dir">${gapTag(c.gap)}</td></tr>`).join('')}</tbody></table></div>
-      <h3 class="db-h3">Ligações auditadas · menores notas primeiro (${t}) · clique para ver a justificativa da IA</h3>
+      ${veLigacoesIA() ? `<h3 class="db-h3">Ligações auditadas · menores notas primeiro (${t}) · clique para ver a justificativa da IA</h3>
       <div class="ia-lig">${R.ia.slice().sort((a, b) => (a.nota ?? 999) - (b.nota ?? 999)).map(x => `<details class="ia-l"><summary><span class="ia-n" style="--c:${corN(x.nota)}">${x.nota === null ? '—' : fmt(x.nota, 1)}</span><div><b>${esc(tituloNome(x.nome))}</b><small>${dataBR(x.data)} · ${durTxt(x.dur)} · ${esc(tituloNome(baseSup(x.sup || '')))}${x.critico ? ' · <b class="ruim">erro crítico</b>' : ''}</small></div><span class="ia-tags">${x.pecs.slice(0, 4).map(p => `<i style="--c:${COR_PEC[p.pec] || '#8a96a8'}" title="${esc(p.pec)}">${esc(p.item)}</i>`).join('')}${x.pecs.length > 4 ? `<i class="mais">+${x.pecs.length - 4}</i>` : ''}</span></summary>
-        <div class="ia-just"><p><b>Justificativa da IA:</b> ${esc(x.just || '—')}</p><p class="dica">Arquivo ${esc(x.arquivo || '—')}${x.id ? ' · ID ' + esc(x.id) : ''}${x.modelo ? ' · ' + esc(x.modelo) : ''}</p></div></details>`).join('')}</div>
+        <div class="ia-just"><p><b>Justificativa da IA:</b> ${esc(x.just || '—')}</p><p class="dica">Arquivo ${esc(x.arquivo || '—')}${x.id ? ' · ID ' + esc(x.id) : ''}${x.modelo ? ' · ' + esc(x.modelo) : ''}</p></div></details>`).join('')}</div>` : ''}
     </div></details>`;
 }
 // arquivo da auditoria automática: guarda à parte (não mistura com as monitorias humanas); a mesma ligação (ID) importada de novo é atualizada
