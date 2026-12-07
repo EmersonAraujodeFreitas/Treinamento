@@ -1605,13 +1605,13 @@ window.DES_SERIE = (mesFim, nMeses = 6) => {
    Empate divide a posição (1, 2, 2, 4). O servidor manda pronto (d.pos) para quem só recebe a própria linha. */
 function posicoesDe(md, linhas, d) {
   const mets = comIndice(md) || [], out = {};
-  const num = v => typeof v === 'number' && isFinite(v) ? v : null;
+  const num = v => { if (typeof v === 'number') return isFinite(v) ? v : null; const t = String(v ?? '').trim().replace('%', ''); const h = t.match(/^(\d+):(\d{2}):(\d{2})$/); if (h) return +h[1] * 3600 + +h[2] * 60 + +h[3]; const n = Number(t.replace(/\./g, '').replace(',', '.')); return t && isFinite(n) ? n : null; };
   // geral sem coluna de pontuação: média do percentil em cada indicador que tem quartil (desempata quem está no mesmo quartil)
-  const refs = mets.filter(m => m.tipo === 'quartil').map(qm => mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref)).filter(Boolean);
+  const refs = mets.filter(m => m.tipo === 'quartil').filter(qm => qm.grupo !== 'Geral').map(qm => mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || mets.find(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.grupo === qm.grupo && linhas.some(x => num(V(x, m)) !== null))).filter(Boolean);
   const colunas = refs.map(r => ({ r, vs: linhas.map(x => num(V(x, r))).filter(v => v !== null) }));
   const composto = x => { const ps = colunas.map(({ r, vs }) => { const v = num(V(x, r)); if (v === null || !vs.length) return null; return vs.filter(w => r.sentido === -1 ? w > v : w < v).length / vs.length; }).filter(p => p !== null); return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null; };
   mets.filter(m => m.tipo === 'quartil').forEach(qm => {
-    let ref = mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || null;
+    let ref = (mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || (qm.grupo === 'Geral' ? null : mets.find(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.grupo === qm.grupo && linhas.some(x => num(V(x, m)) !== null))) || null);
     const valor = ref ? (x => num(V(x, ref))) : composto;
     const sentido = ref && ref.sentido === -1 ? -1 : 1;
     const meu = valor(d); if (meu === null) return;

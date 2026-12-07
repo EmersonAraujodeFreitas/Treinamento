@@ -94,7 +94,7 @@ try {
   ok(eq.quadro.itens.length === 4 && eq.quadro.itens.every(c => !c.nascimento && !c.email && !c.bairro), 'qualidade vê todas as equipes, sem dados pessoais');
   ok(eq.formacao === null, 'qualidade não recebe a formação');
 
-  /* ---------- posição no ranking (Top 3) calculada no servidor ---------- */
+  /* ---------- posição no ranking (Top 5) calculada no servidor ---------- */
   console.log('\nRanking');
   const md = { fonte: 'Rel', consolidado: true, metricas: [{ rotulo: 'Aceite · Total', grupo: 'Aceite', sub: 'Total', tipo: 'somar' }, { rotulo: 'Aceite · Quartil', grupo: 'Aceite', sub: 'Quartil', tipo: 'quartil', ref: 'Total' }, { rotulo: 'Quartil geral', grupo: 'Geral', sub: 'Quartil geral', tipo: 'quartil' }] };
   const lin = (mat, nome, sup, ac) => ({ fonte: 'Rel', mes: '2026-11', op: 'Admissão', mat, nome, supervisor: sup, v: [ac, 'Q1', 'Q1'] });

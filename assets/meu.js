@@ -79,16 +79,16 @@ function trofeus(atual, ant, monsMes, opPadrao) {
   // cada conquista: lista de condições [texto, cumprida (true/false/null = sem dado)]
   const T = (nome, ic, conds) => { const ok = conds.length && conds.every(c => c[1] === true); const falta = conds.filter(c => c[1] !== true).map(c => c[0]); return { nome, ic, ativo: ok, crit: conds.map(c => c[0]).join(' + '), falta: falta.join(' + '), semDado: conds.some(c => c[1] === null) }; };
   const Q1 = (x, re) => { const q = qDe(x, re); return q === null ? null : q === 1; };
-  // Top 3: Q1 e até a 3ª posição da operação no indicador (sem a posição, não acende)
+  // Top 5: Q1 e até a 5ª posição da operação no indicador (sem a posição, não acende)
   const pDe = (x, re) => { if (!x) return null; const q = (x.quartis || []).find(y => re.test(norm(y.rot))); return q ? q : null; };
   const posTxt = (x, re) => { const q = pDe(x, re); return q && q.pos ? ` (hoje: ${q.pos}º de ${q.tot})` : ''; };
-  const Top3 = (x, re) => { const q = pDe(x, re); if (!q) return null; if (q.q !== 1) return false; return q.pos ? q.pos <= 3 : null; };
+  const Top3 = (x, re) => { const q = pDe(x, re); if (!q) return null; if (q.q !== 1) return false; return q.pos ? q.pos <= 5 : null; };
   const RE = { geral: /^geral$/, qual: /qualid/, aceite: /^aceite(?!.*calour)/, matr: /^matric(?!.*calour)/, ponto: /ponto|pontual/, ader: /ader/, ret: /retenc/, reing: /reingres/, cal: /calour/ };
   const notas = monsMes.map(m => m.nota).filter(v => v !== null && v !== undefined), notaM = media(notas);
   const grave = monsMes.some(m => m.falhas.some(f => /grave/i.test(f.pec)));
   const abs = iDe(atual, /^abs/);
-  // cada conquista: Q1 e Top 3 da operação no próprio indicador (nada além disso)
-  const so = (nome, ic, re, rot) => T(nome, ic, [[`Q1 e Top 3 da operação em ${rot} em ${mesT}${posTxt(atual, re)}`, Top3(atual, re)]]);
+  // cada conquista: Q1 e Top 5 da operação no próprio indicador (nada além disso)
+  const so = (nome, ic, re, rot) => T(nome, ic, [[`Q1 e Top 5 da operação em ${rot} em ${mesT}${posTxt(atual, re)}`, Top3(atual, re)]]);
   const geral = so('Melhor no geral', 'coroa', RE.geral, 'Geral');
   const qq = pDe(atual, RE.qual);
   // sem quartil de qualidade no relatório: vale a nota das monitorias do mês
@@ -97,7 +97,7 @@ function trofeus(atual, ant, monsMes, opPadrao) {
   const lado = serv ? [geral, qualidade, so('Melhor em retenção', 'ancora', RE.ret, 'Retenção'), so('Melhor em reingresso', 'foguete', RE.reing, 'Reingresso'), so('Melhor em calouros', 'capelo', RE.cal, 'Calouros'), pontual]
     : [geral, qualidade, so('Melhor em aceite', 'aceite', RE.aceite, 'Aceite'), so('Melhor em matrícula', 'capelo', RE.matr, 'Matrícula'), pontual, so('Melhor aderência', 'alvo', RE.ader, 'Aderência')];
   const n = lado.filter(t => t.ativo).length;
-  const centro = { ...T('Destaque do mês', 'taca', [[`Top 3 da operação no geral (Q1)${posTxt(atual, RE.geral)}`, Top3(atual, RE.geral)], ['5 ou mais das 6 conquistas do mês', n >= 5]]), centro: true };
+  const centro = { ...T('Destaque do mês', 'taca', [[`Top 5 da operação no geral (Q1)${posTxt(atual, RE.geral)}`, Top3(atual, RE.geral)], ['5 ou mais das 6 conquistas do mês', n >= 5]]), centro: true };
   return { lado, centro, n, op: serv ? 'Serviços' : 'Admissão' };
 }
 /* troféus compactos no canto do topo: só as medalhas; o nome e o que falta aparecem ao passar o mouse (ou tocar) */

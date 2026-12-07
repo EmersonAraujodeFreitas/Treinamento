@@ -253,14 +253,14 @@ function posicoesServidor(des, d) {
   const md = (des.modelos || {})[d.fonte]; if (!md || !Array.isArray(md.metricas)) return null;
   const mets = md.metricas.map((m, i) => ({ ...m, i }));
   const V = (x, m) => !x.v ? (x.m ? x.m[m.rotulo] ?? null : null) : Array.isArray(x.v) ? x.v[m.i] ?? null : x.v[m.rotulo] ?? null;
-  const num = v => typeof v === 'number' && isFinite(v) ? v : null, op = x => x.op || 'Admissão';
+  const num = v => { if (typeof v === 'number') return isFinite(v) ? v : null; const t = String(v ?? '').trim().replace('%', ''); const h = t.match(/^(\d+):(\d{2}):(\d{2})$/); if (h) return +h[1] * 3600 + +h[2] * 60 + +h[3]; const n = Number(t.replace(/\./g, '').replace(',', '.')); return t && isFinite(n) ? n : null; }, op = x => x.op || 'Admissão';
   const linhas = (des.dados || []).filter(x => x.fonte === d.fonte && x.mes === d.mes && op(x) === op(d)), out = {};
   // geral sem coluna de pontuação: média do percentil em cada indicador que tem quartil (desempata quem está no mesmo quartil)
-  const refs = mets.filter(m => m.tipo === 'quartil').map(qm => mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref)).filter(Boolean);
+  const refs = mets.filter(m => m.tipo === 'quartil').filter(qm => qm.grupo !== 'Geral').map(qm => mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || mets.find(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.grupo === qm.grupo && linhas.some(x => num(V(x, m)) !== null))).filter(Boolean);
   const colunas = refs.map(r => ({ r, vs: linhas.map(x => num(V(x, r))).filter(v => v !== null) }));
   const composto = x => { const ps = colunas.map(({ r, vs }) => { const v = num(V(x, r)); if (v === null || !vs.length) return null; return vs.filter(w => r.sentido === -1 ? w > v : w < v).length / vs.length; }).filter(p => p !== null); return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null; };
   mets.filter(m => m.tipo === 'quartil').forEach(qm => {
-    const ref = mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || null;
+    const ref = (mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || (qm.grupo === 'Geral' ? null : mets.find(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.grupo === qm.grupo && linhas.some(x => num(V(x, m)) !== null))) || null);
     const valor = ref ? (x => num(V(x, ref))) : composto;
     const sentido = ref && ref.sentido === -1 ? -1 : 1, meu = valor(d); if (meu === null) return;
     const vals = linhas.map(valor).filter(v => v !== null);
@@ -733,7 +733,7 @@ async function rotaSaude(env) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v22', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v23', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {
