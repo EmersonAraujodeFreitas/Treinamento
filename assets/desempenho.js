@@ -1652,7 +1652,8 @@ window.DES_PESSOA = quem => {
       const ind = resumoDe(mets).filter(m => m.tipo !== 'quartil' && tem(m)).map(m => { const v = V(d, m); return { rot: rotCurto(m), grupo: m.grupo, tipo: m.tipo, sentido: m.sentido, v, txt: valorTxt(m, v), ating: atingimento(m.rotulo, v, D0.metas) }; });
       // posição: do servidor (quem só recebe a própria equipe/linha) ou calculada com o relatório inteiro
       const pos = d.pos || posicoesGrupo(D0, d);
-      const quartis = mets.filter(m => m.tipo === 'quartil' && tem(m)).map(m => ({ rot: m.grupo === 'Geral' ? 'Geral' : m.grupo, ref: m.grupo === 'Geral' ? '' : (m.ref || String(m.sOrig || m.sub || '').replace(/^quartil\s*/i, '').trim().toLowerCase().replace(/^./, c => c.toUpperCase())), chave: m.rotulo, q: +((String(V(d, m)).match(/[1-4]/) || [0])[0]), pos: (pos[m.rotulo] || [])[0] || null, tot: (pos[m.rotulo] || [])[1] || null })).filter(x => x.q);
+      // Retenção: o quartil da taxa de revertido mede o mesmo que o da retenção — fica um só
+      const quartis = mets.filter(m => m.tipo === 'quartil' && tem(m)).filter((m, i, arr) => !/retenc/i.test(norm(m.grupo)) || arr.findIndex(x => norm(x.grupo) === norm(m.grupo)) === i).map(m => ({ rot: m.grupo === 'Geral' ? 'Geral' : m.grupo, ref: m.grupo === 'Geral' ? '' : (m.ref || String(m.sOrig || m.sub || '').replace(/^quartil\s*/i, '').trim().toLowerCase().replace(/^./, c => c.toUpperCase())), chave: m.rotulo, q: +((String(V(d, m)).match(/[1-4]/) || [0])[0]), pos: (pos[m.rotulo] || [])[0] || null, tot: (pos[m.rotulo] || [])[1] || null })).filter(x => x.q);
       return { mes, op: opDaLinha(d), supervisor: d.supervisor || '', ind, quartis };
     });
     return { meses };
