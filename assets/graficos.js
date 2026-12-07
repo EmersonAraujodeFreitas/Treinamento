@@ -206,13 +206,17 @@ function linhas(el, rotulos, series, o = {}) {
   });
   el.innerHTML = `<svg class="gsvg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="${esc(o.titulo || 'Gráfico de linhas')}"><defs>${defs}</defs>${s}</svg>` + legenda(series.map(se => [se.nome, se.cor]), o.meta);
 }
+/* curva suave que passa por todos os pontos sem "inventar" picos (monotônica, Fritsch–Carlson) */
 function suave(p) {
-  if (p.length < 3) return 'M' + p.map(q => q.join(',')).join(' L');
-  let d = `M${p[0][0]},${p[0][1]}`;
-  for (let i = 0; i < p.length - 1; i++) {
-    const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2, t = .18;
-    d += ` C${p1[0] + (p2[0] - p0[0]) * t},${p1[1] + (p2[1] - p0[1]) * t} ${p2[0] - (p3[0] - p1[0]) * t},${p2[1] - (p3[1] - p1[1]) * t} ${p2[0]},${p2[1]}`;
-  }
+  const n = p.length; if (n < 2) return n ? `M${p[0][0]},${p[0][1]}` : '';
+  if (n === 2) return `M${p[0][0]},${p[0][1]} L${p[1][0]},${p[1][1]}`;
+  const dx = [], dy = [], m = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = p[i + 1][0] - p[i][0]; dy[i] = p[i + 1][1] - p[i][1]; m[i] = dx[i] ? dy[i] / dx[i] : 0; }
+  const t = [m[0]]; for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2; t[n - 1] = m[n - 2];
+  for (let i = 0; i < n - 1; i++) { if (!m[i]) { t[i] = t[i + 1] = 0; continue; } const a = t[i] / m[i], b = t[i + 1] / m[i], h = a * a + b * b; if (h > 9) { const k = 3 / Math.sqrt(h); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; } }
+  const f = v => Math.round(v * 10) / 10;
+  let d = `M${f(p[0][0])},${f(p[0][1])}`;
+  for (let i = 0; i < n - 1; i++) { const h = dx[i] / 3; d += ` C${f(p[i][0] + h)},${f(p[i][1] + t[i] * h)} ${f(p[i + 1][0] - h)},${f(p[i + 1][1] - t[i + 1] * h)} ${f(p[i + 1][0])},${f(p[i + 1][1])}`; }
   return d;
 }
 
@@ -255,5 +259,5 @@ function duelo(el, grupos, nomes, metricas, cores, icones = ['pin', 'map'], unid
   }).join('')}</div>`;
 }
 
-window.G = { ic, icones, iniciarTooltip, colunas, ranking, linhas, rosca, duelo, legenda };
+window.G = { ic, icones, iniciarTooltip, colunas, ranking, linhas, rosca, duelo, legenda, suave };
 })();

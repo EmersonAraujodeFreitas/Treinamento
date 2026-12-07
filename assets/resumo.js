@@ -71,7 +71,7 @@ function chLinhas(o) {
   const acima = (k, i) => { const v = S[k].vals[i]; return S.every((o2, k2) => k2 === k || !isFinite(o2.vals[i]) || o2.vals[i] === null || o2.vals[i] < v || (o2.vals[i] === v && k2 > k)); };
   S.forEach((se, k) => {
     const pts = se.vals.map((v, i) => v === null || v === undefined || !isFinite(v) ? null : [x(i), y(v), v, i]).filter(Boolean); if (!pts.length) return;
-    const d = 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' L');
+    const d = G.suave(pts.map(p => [p[0], p[1]]));
     if (se.area !== false && k === 0 && pts.length > 1) g += `<path d="${d} L${pts[pts.length - 1][0]},${H - pb} L${pts[0][0]},${H - pb} Z" fill="url(#${id}${k})"/>`;
     g += `<path class="rx3-linha${se.tracejada ? ' trac' : ''}" d="${d}" stroke="${se.cor}"/>`;
     pts.forEach(p => { const up = acima(k, p[3]) || p[1] + 17 > H - pb - 4; g += `<g><title>${esc(L[p[3]])} · ${esc(se.nome)}: ${esc((o.fmtTip || f)(p[2]))}</title><circle class="rx3-pt" cx="${p[0]}" cy="${p[1]}" r="${se.tracejada ? 2.5 : 4}" fill="${se.cor}"/>${se.semRotulo ? '' : `<text class="rx3-v" x="${p[0]}" y="${p[1] + (up ? -9 : 17)}" text-anchor="middle" fill="${se.cor}">${esc(f(p[2]))}</text>`}</g>`; });
@@ -95,7 +95,7 @@ function chBarras(o) {
   if (o.linha) {
     const lv = o.linha.vals.filter(v => v !== null && isFinite(v)), lmn = Math.min(...lv), lmx2 = Math.max(...lv), yl = v => pt + 10 + (H - pt - pb) * .22 * (lmx2 > lmn ? 1 - (v - lmn) / (lmx2 - lmn) : .5);
     const pts = o.linha.vals.map((v, i) => v === null || !isFinite(v) ? null : [pl + gw * i + gw / 2, yl(v), v]).filter(Boolean);
-    if (pts.length) { g += `<path class="rx3-linha" d="M${pts.map(p => p[0] + ',' + p[1]).join(' L')}" stroke="${o.linha.cor}"/>` + pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${o.linha.cor}"/><text class="rx3-v" x="${p[0]}" y="${p[1] - 8}" text-anchor="middle" fill="${o.linha.cor}">${esc(o.linha.fmt(p[2]))}</text>`).join(''); }
+    if (pts.length) { g += `<path class="rx3-linha" d="${G.suave(pts.map(p => [p[0], p[1]]))}" stroke="${o.linha.cor}"/>` + pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${o.linha.cor}"/><text class="rx3-v" x="${p[0]}" y="${p[1] - 8}" text-anchor="middle" fill="${o.linha.cor}">${esc(o.linha.fmt(p[2]))}</text>`).join(''); }
   }
   return g + `</svg><div class="rx3-leg">${S.map(se => `<span><i style="background:${se.cor}"></i>${esc(se.nome)}</span>`).join('')}${o.linha ? `<span><i class="lin" style="background:${o.linha.cor}"></i>${esc(o.linha.nome)}</span>` : ''}</div>`;
 }

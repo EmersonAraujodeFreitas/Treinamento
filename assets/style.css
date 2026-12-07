@@ -2517,3 +2517,4 @@ details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:non
 .pc-meses>small{font-size:11px;font-weight:700;color:var(--tinta-3);text-transform:uppercase;letter-spacing:.04em;margin-right:2px}
 .pc-meses .pj-esc,.qd-mesq .pj-esc{color:var(--tinta-3)}
 [data-tema="escuro"] .btn-ia{color:#b3a6ff!important;border-color:#5a4bb0!important}
+.g-linha,.rx3-linha,.db-spark path{stroke-linecap:round;stroke-linejoin:round}
