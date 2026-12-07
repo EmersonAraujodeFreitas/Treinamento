@@ -2644,3 +2644,37 @@ details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:non
 .tf.on .sb{filter:drop-shadow(0 2px 1.6px rgba(120,70,0,.6))}
 .tf.on .sb-relogio .sb-f{fill:#b86e00}.tf.on .sb-relogio .sb-f2{fill:#8a5a00}.tf.on .sb-relogio .sb-mostr{fill:#fff}
 .tf.on .sb-coroa .sb-f2{fill:#b86e00}
+/* cada troféu com a sua cor (só o Destaque do mês fica dourado) */
+.tf-coroa{--a:#d9c6ff;--b:#8e5cf0;--c:#4b2a9e}
+.tf-estrela{--a:#bfe0ff;--b:#2f8be6;--c:#174f8f}
+.tf-aceite{--a:#c4f0d6;--b:#25a866;--c:#11603a}
+.tf-capelo{--a:#bdf1ee;--b:#14a8a0;--c:#0b5e5a}
+.tf-ancora{--a:#ffcfe3;--b:#e0508f;--c:#8f2156}
+.tf-relogio{--a:#ffd9bd;--b:#f07a2b;--c:#9a4310}
+.tf-alvo{--a:#ffc9c4;--b:#e2463b;--c:#8f1f18}
+.tf-cem{--a:#c9d4ff;--b:#4a64e0;--c:#25348f}
+.tf-escudo{--a:#cdf3c4;--b:#4fae3a;--c:#2a6b1d}
+.tf-foguete{--a:#ffe0c2;--b:#f28c38;--c:#94460f}
+.tf-balao{--a:#c6eef8;--b:#2aa3c9;--c:#145e75}
+.tf-taca{--a:#fff1bd;--b:#f2b705;--c:#8a5a00}
+.tf.on .tf-medalha,[data-tema="escuro"] .tf.on .tf-medalha{background:radial-gradient(circle at 34% 28%,var(--a),var(--b) 58%,var(--c) 100%);border-color:color-mix(in srgb,var(--b) 70%,#fff);box-shadow:0 0 0 4px color-mix(in srgb,var(--b) 18%,transparent),0 6px 20px color-mix(in srgb,var(--b) 40%,transparent),inset 0 -6px 10px color-mix(in srgb,var(--c) 35%,transparent);animation:tfEntra .7s cubic-bezier(.2,1.6,.4,1) both,tfBrilhaCor 2.8s ease-in-out infinite;animation-delay:calc(var(--i) * .12s + .5s),calc(var(--i) * .12s + 1.2s)}
+.tf.centro.on .tf-medalha{background:radial-gradient(circle at 34% 28%,#fff3c4,#f4bf1f 55%,#b77800 100%);border-color:#f7cf4a}
+@keyframes tfBrilhaCor{0%,100%{box-shadow:0 0 0 4px color-mix(in srgb,var(--b) 18%,transparent),0 6px 20px color-mix(in srgb,var(--b) 38%,transparent),inset 0 -6px 10px color-mix(in srgb,var(--c) 35%,transparent)}50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--b) 10%,transparent),0 8px 28px color-mix(in srgb,var(--b) 55%,transparent),inset 0 -6px 10px color-mix(in srgb,var(--c) 35%,transparent)}}
+.tf.on small,[data-tema="escuro"] .tf.on small{color:var(--b)}
+[data-tema="escuro"] .tf.on small{color:color-mix(in srgb,var(--b) 60%,#fff)}
+.tf-s{color:var(--a);text-shadow:0 0 6px var(--b)}
+.tf.on .sb{filter:drop-shadow(0 2px 1.6px color-mix(in srgb,var(--c) 70%,transparent))}
+/* símbolos: branco com detalhes na cor do troféu */
+.tf.on .sb .sb-linha,.tf.on .sb .sb-pont,.tf.on .sb .sb-v,.tf.on .sb .sb-txt,.tf.on .sb .sb-d{stroke:var(--c)}
+.tf.on .sb .sb-txt,.tf.on .sb .sb-d{fill:var(--c);stroke:none}
+.tf.on .sb .sb-f2,.tf.on .sb-coroa .sb-f2,.tf.on .sb-relogio .sb-f2,.tf.on .sb-taca .sb-f2{fill:var(--c)}
+.tf.on .sb-relogio .sb-f{fill:var(--c)}.tf.on .sb-relogio .sb-j{fill:var(--c)}
+.tf.on .sb-alvo .sb-mostr{fill:var(--b)}.tf.on .sb-alvo .sb-j{fill:var(--c)}
+.tf.on .sb-capelo .sb-j{fill:#ffd54a}
+.tf.on .sb-ancora .sb-linha{stroke:#fff}.tf.on .sb-ancora .sb-anel{fill:none;stroke:#fff}.tf.on .sb-ancora .sb-j{fill:#fff}
+.sb-ancora .sb-anel{fill:none;stroke:#9aa6b6}
+.tf.on .sb-ancora .sb-balanco{transform-box:view-box;transform-origin:32px 8px;animation:sbBalanca 2.4s ease-in-out infinite}
+.tf.on .sb-taca .sb-linha{stroke:#fff}.tf.on .sb-taca .sb-estrelinha{fill:#fff3c4}
+.tf.on .sb-estrela .sb-r{stroke:#fff}
+.tf.on b{color:var(--tinta)}
+@media (prefers-reduced-motion:reduce){.tf.on .tf-medalha{animation:none!important}}

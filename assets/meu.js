@@ -66,6 +66,7 @@ const SIMB = {
   escudo: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M32 4 54 12v18c0 15-9 25-22 30C19 55 10 45 10 30V12z"/><path class="sb-v" d="M22 32l7 7 13-15" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   foguete: '<svg viewBox="0 0 64 64"><g class="sb-sobe"><path class="sb-f" d="M32 4c10 8 13 20 10 33H22C19 24 22 12 32 4z"/><circle class="sb-mostr" cx="32" cy="22" r="5"/><path class="sb-f2" d="M22 30l-8 10 9 1zM42 30l8 10-9 1z"/><path class="sb-chama" d="M25 40h14l-7 17z"/></g></svg>',
   balao: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M8 12h48v30H26l-12 11V42H8z"/><circle class="sb-d d1" cx="22" cy="27" r="3.6"/><circle class="sb-d d2" cx="32" cy="27" r="3.6"/><circle class="sb-d d3" cx="42" cy="27" r="3.6"/></svg>',
+  ancora: '<svg viewBox="0 0 64 64"><g class="sb-balanco"><circle class="sb-mostr sb-anel" cx="32" cy="10" r="5" stroke-width="3.4"/><path class="sb-linha" d="M32 15v38M22 24h20" fill="none" stroke-width="4.4" stroke-linecap="round"/><path class="sb-linha" d="M10 36c2 11 11 17 22 17s20-6 22-17" fill="none" stroke-width="4.4" stroke-linecap="round"/><path class="sb-j" d="M5 38l5-6 5 6zM49 38l5-6 5 6z"/></g></svg>',
   taca: '<svg viewBox="0 0 64 64"><path class="sb-f" d="M18 8h28v10c0 9.5-5.6 17-14 18.6C23.6 35 18 27.5 18 18V8z"/><path class="sb-linha" d="M18 12H9c0 9 4 14 10.5 15M46 12h9c0 9-4 14-10.5 15" fill="none" stroke-width="3.2" stroke-linecap="round"/><path class="sb-f" d="M28 36.4h8v7.6h-8zM21 44h22l2.5 7h-27z"/><rect class="sb-f2" x="16" y="51" width="32" height="6" rx="2"/><path class="sb-brilho" d="M24 12c0 7 1.5 12 5 16" fill="none" stroke-width="2.6" stroke-linecap="round"/><path class="sb-gira sb-estrelinha" d="M32 14l2 4.5 5 .5-3.7 3.3 1 4.9L32 24.8l-4.3 2.4 1-4.9L25 19l5-.5z"/></svg>'
 };
 function trofeus(atual, ant, monsMes) {
@@ -83,15 +84,17 @@ function trofeus(atual, ant, monsMes) {
     { nome: 'Feedback em dia', crit: 'Todas as monitorias do mês com feedback', ativo: monsMes.length > 0 && monsMes.every(m => m.feedbacks.length), ic: 'balao' }
   ];
   const comIc = (t, ic) => t ? { ...t, ic: t.ic || ic } : t;
-  const lado = [
+  // geral e qualidade sempre; depois os indicadores que a operação tem, nesta ordem, até completar 6
+  const fixos = [
     comIc(def('Melhor no geral', g, { nome: 'Melhor no geral', crit: 'Q1 no quartil geral', ativo: false }), 'coroa'),
-    comIc(def('Melhor em qualidade', q1(/qualid/), { nome: 'Melhor em qualidade', crit: 'Nota de qualidade de 95% ou mais no mês', ativo: notaM !== null && notaM >= 95 }), 'estrela'),
-    comIc(def('Melhor em aceite', q1(/aceit|retenc/), null), 'aceite'), comIc(def('Melhor em matrícula', q1(/matric|reingres/), null), 'capelo'),
-    comIc(def('Mais pontual', q1(/ponto|pontual/), null), 'relogio'), comIc(def('Melhor aderência', q1(/ader/), null), 'alvo')
+    comIc(def('Melhor em qualidade', q1(/qualid/), { nome: 'Melhor em qualidade', crit: 'Nota de qualidade de 95% ou mais no mês', ativo: notaM !== null && notaM >= 95 }), 'estrela')
   ];
+  const opc = [comIc(def('Melhor em aceite', q1(/aceit/), null), 'aceite'), comIc(def('Melhor em matrícula', q1(/matric|reingres/), null), 'capelo'), comIc(def('Melhor em retenção', q1(/retenc|revert/), null), 'ancora'),
+    comIc(def('Mais pontual', q1(/ponto|pontual/), null), 'relogio'), comIc(def('Melhor aderência', q1(/ader/), null), 'alvo')].filter(Boolean);
+  const lado = fixos.concat(opc.slice(0, 4)); while (lado.length < 6) lado.push(null);
   // indicador que a operação não tem: entra outro quartil ou uma conquista das monitorias
   const sobra = qs.filter(x => !usado.has(x.rot)); let r = 0;
-  for (let i = 0; i < lado.length; i++) if (!lado[i]) { const q = sobra.shift(); lado[i] = q ? { nome: 'Destaque em ' + q.rot, crit: `Q1 em ${q.rot}${mesT ? ' · ' + mesT : ''}`, ativo: q.q === 1, valor: 'Q' + q.q, ic: ['aceite', 'capelo', 'relogio', 'alvo'][i - 2] || 'estrela' } : reservas[r++]; }
+  for (let i = 0; i < lado.length; i++) if (!lado[i]) { const q = sobra.shift(); lado[i] = q ? { nome: 'Destaque em ' + q.rot, crit: `Q1 em ${q.rot}${mesT ? ' · ' + mesT : ''}`, ativo: q.q === 1, valor: 'Q' + q.q, ic: 'estrela' } : reservas[r++]; }
   const n = lado.filter(t => t.ativo).length;
   const centro = { nome: 'Destaque do mês', crit: '4 ou mais troféus no mês', ativo: n >= 4, centro: true, ic: 'taca' };
   return { lado, centro, n };
@@ -99,7 +102,7 @@ function trofeus(atual, ant, monsMes) {
 function htmlTrofeus(t, mesRot) {
   const pos = [-90, -30, 30, 90, 150, 210].map(a => ({ x: 50 + 33 * Math.cos(a * Math.PI / 180), y: 47 + 33 * Math.sin(a * Math.PI / 180) }));
   const hex = [-90, -30, 30, 90, 150, 210].map(a => `${50 + 47 * Math.cos(a * Math.PI / 180)},${50 + 47 * Math.sin(a * Math.PI / 180)}`).join(' ');
-  const no = (tf, p, i) => `<div class="tf${tf.ativo ? ' on' : ''}${tf.centro ? ' centro' : ''}" style="left:${p.x}%;top:${p.y}%;--i:${i}" tabindex="0" title="${esc(tf.nome)} · ${esc(tf.crit)}${tf.ativo ? ' · conquistado!' : ''}">
+  const no = (tf, p, i) => `<div class="tf tf-${tf.ic || 'taca'}${tf.ativo ? ' on' : ''}${tf.centro ? ' centro' : ''}" style="left:${p.x}%;top:${p.y}%;--i:${i}" tabindex="0" title="${esc(tf.nome)} · ${esc(tf.crit)}${tf.ativo ? ' · conquistado!' : ''}">
       <span class="tf-medalha">${tf.centro && tf.ativo ? '<i class="tf-raios"></i>' : ''}${(SIMB[tf.ic] || SIMB.taca).replace('<svg ', `<svg class="sb sb-${tf.ic || 'taca'}" aria-hidden="true" `)}${tf.ativo ? '<i class="tf-s s1">✦</i><i class="tf-s s2">✦</i><i class="tf-s s3">✦</i>' : ''}</span>
       <b>${esc(tf.nome)}</b><small>${tf.ativo ? 'conquistado' : esc(tf.crit)}</small></div>`;
   return `<section class="rx2-p rx2-full tf-sec"><header><span class="icb">${G.ic('trophy')}</span><div><h2>Meus troféus</h2><p>${mesRot ? esc(mesRot) + ' · ' : ''}${t.n ? `${t.n} de 6 conquistado(s)${t.centro.ativo ? ' e o troféu de Destaque do mês!' : ''}` : 'Fique entre os 25% melhores (Q1) de um indicador para acender o troféu'}</p></div></header>
