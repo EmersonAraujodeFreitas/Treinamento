@@ -179,7 +179,8 @@ function feedbacks() {
   // feedback lançado na plataforma que depois chegou pela Fonte (mesmo ID e mesma data do feedback) conta uma vez
   const imp = new Set(lista.filter(f => f.origem === 'importada').map(f => idKey(f.idMonitoria) + '|' + f.dataFeedback));
   for (let i = lista.length - 1; i >= 0; i--) if (lista[i].origem !== 'importada' && imp.has(idKey(lista[i].idMonitoria) + '|' + lista[i].dataFeedback)) lista.splice(i, 1);
-  const map = new Map(); lista.forEach(f => { const k = idKey(f.idMonitoria); if (!k) return; if (!map.has(k)) map.set(k, []); map.get(k).push(f); });
+  // a mesma devolutiva repetida na base (ou importada duas vezes) conta uma vez só
+  const map = new Map(), vistosFb = new Set(); lista.forEach(f => { const k = idKey(f.idMonitoria); if (!k) return; const d = k + '|' + (f.dataFeedback || '') + '|' + String(f.concorda || '').trim().toLowerCase() + '|' + String(f.comentario || '').trim().toLowerCase(); if (vistosFb.has(d)) return; vistosFb.add(d); if (!map.has(k)) map.set(k, []); map.get(k).push(f); });
   cacheFb = { t, map, lista }; return cacheFb;
 }
 const fbDaMonitoria = m => { const k = idKey(m && (m.atendimento || (m.campos || {})['ID Ligação'])); return k ? feedbacks().map.get(k) || null : null; };

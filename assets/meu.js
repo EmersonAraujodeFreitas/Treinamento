@@ -55,7 +55,14 @@ function ligarSeletor() {
 function render() {
   const eu = quem();
   if (!eu.nome) { raiz.innerHTML = seletor() + (ehConsultor() ? '<div class="vazio"><b>Não encontrei o seu cadastro no BD da operação.</b><p>Fale com a sua supervisão para conferir o seu usuário.</p></div>' : `<div class="vazio"><b>${alvo ? 'Consultor não encontrado no BD.' : 'Escolha um consultor.'}</b><p>Digite o nome ou a matrícula acima para ver o resultado individual como ele vê.</p></div>`); ligarSeletor(); return; }
-  const des = window.DES_PESSOA ? DES_PESSOA(eu) : { meses: [] }, mons = window.MON_PESSOA ? MON_PESSOA(eu) : [];
+  const des0 = window.DES_PESSOA ? DES_PESSOA(eu) : { meses: [] }, mons0 = window.MON_PESSOA ? MON_PESSOA(eu) : [];
+  // o consultor vê só o mês atual e o anterior
+  const des = { ...des0, meses: (des0.meses || []).slice(0, 2) };
+  const mesBase = des.meses[0] ? des.meses[0].mes : (mons0[0] ? String(mons0[0].data).slice(0, 7) : '');
+  const mesAntB = mesBase ? (() => { const d = new Date(mesBase + '-15'); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); })() : '';
+  const mons = mons0.filter(m => { const k = String(m.data).slice(0, 7); return k === mesBase || k === mesAntB; }).map(m => {
+    // o mesmo feedback pode vir repetido (site + planilha): mostra uma vez só
+    const vistos = new Set(); return { ...m, feedbacks: (m.feedbacks || []).filter(f => { const k = (f.data || '') + '|' + String(f.concorda || '').trim().toLowerCase(); if (vistos.has(k)) return false; vistos.add(k); return true; }) }; });
   const atual = des.meses[0] || null, ant = des.meses[1] || null;
   const mesRef = atual ? atual.mes : (mons[0] ? String(mons[0].data).slice(0, 7) : '');
   const monsMes = mons.filter(m => String(m.data).startsWith(mesRef)), notaMes = media(monsMes.map(m => m.nota));
@@ -96,8 +103,8 @@ function render() {
   </section>
   ${atual && atual.quartis.length > 1 ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('trophy')}</span><div><h2>Meus quartis</h2><p>Posição em cada indicador (Q1 = melhores, Q4 = precisa de atenção)</p></div></header><div class="meu-qs">${atual.quartis.map(q => `<div style="--c:${corQ(q.q)}"><b>Q${q.q}</b><span>${esc(q.rot)}</span></div>`).join('')}</div></section>` : ''}
   <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('chart')}</span><div><h2>Meus indicadores</h2><p>${atual ? `${mesTxt(atual.mes)} · comparação com o mês anterior` : 'Ainda não há relatório de desempenho com o seu nome'}</p></div></header>${tiles ? `<div class="rx2-tiles">${tiles}</div>` : '<p class="rx-vazio">Sem indicadores no momento.</p>'}</section>
-  ${evo ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('activity')}</span><div><h2>Minha evolução</h2><p>Últimos meses</p></div></header>${evo}</section>` : ''}
-  <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('headset')}</span><div><h2>Minhas monitorias</h2><p>${mons.length} no total · as mais recentes primeiro</p></div></header>
+  ${evo ? `<section class="rx2-p rx2-full"><header><span class="icb">${G.ic('activity')}</span><div><h2>Minha evolução</h2><p>Mês atual e anterior</p></div></header>${evo}</section>` : ''}
+  <section class="rx2-p rx2-full"><header><span class="icb">${G.ic('headset')}</span><div><h2>Minhas monitorias</h2><p>${mons.length} em ${mesTxt(mesBase)}${mesAntB ? ' e ' + mesTxt(mesAntB) : ''} · as mais recentes primeiro</p></div></header>
     ${mons.length ? `<div class="meu-mons">${mons.slice(0, 30).map(cartaoMon).join('')}</div>` : '<p class="rx-vazio">Nenhuma monitoria registrada ainda.</p>'}</section>`;
   G.icones(raiz); ligarSeletor();
 }
