@@ -32,8 +32,11 @@ function lev(a, b, max) {
 const tokIgual = (a, b) => a === b || (a.length >= 5 && b.length >= 5 && lev(a, b, 1) <= 1);
 
 /* ---------- índice do BD (refeito só quando o BD ou as ligações mudam) ---------- */
-let cache = null, cacheK = '';
+let cache = null, cacheK = '', conferidoEm = 0;
+// ler o BD do navegador custa caro (vários MB): confere se mudou no máximo a cada 3 s, e na hora quando os dados são atualizados
+window.addEventListener('dados-atualizados', () => { conferidoEm = 0; });
 function indice() {
+  const agora = Date.now(); if (cache && agora - conferidoEm < 3000) return cache; conferidoEm = agora;
   const tq = localStorage.getItem(KEY_Q) || '', tp = localStorage.getItem(KEY_P) || '';
   const k = tq.length + '|' + tq.slice(0, 80) + tq.slice(-80) + '|' + tp.length + tp.slice(-60);
   if (cache && k === cacheK) return cache;
@@ -111,7 +114,7 @@ function gravarLigacoes(lig, ign, remover) {
   (ign || []).forEach(txt => { const k = chave(txt); if (!p.ignorar.includes(k)) p.ignorar.push(k); });
   (remover || []).forEach(k => { delete p.apelidos[k]; p.ignorar = p.ignorar.filter(x => x !== k); });
   p.atualizadoEm = new Date().toISOString();
-  localStorage.setItem(KEY_P, JSON.stringify(p)); cache = null;
+  localStorage.setItem(KEY_P, JSON.stringify(p)); cache = null; conferidoEm = 0;
 }
 
 /* ---------- conferência geral: quem, em alguma base, não está ligado ao BD ---------- */

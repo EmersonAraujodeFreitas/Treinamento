@@ -36,14 +36,14 @@ let opConq = '';
 function renderConquistas() {
   const box = $c('cfgConquistas'); if (!box || !veConquistas() || !window.CONQUISTAS || !window.DES_CONSULTORES) return;
   const cons = DES_CONSULTORES(); if (!cons.length) { box.innerHTML = '<p class="dica">Ainda não há relatório de desempenho importado.</p>'; return; }
-  // pré-filtro: só calcula tudo para quem tem algum Top 5 ou qualidade de destaque (rápido mesmo com muitos consultores)
+  // pré-filtro: só calcula tudo para quem tem algum Top 3 ou qualidade de destaque (rápido mesmo com muitos consultores)
   const nk = t => COMUM.norm(t), mons = A.monitorias ? A.monitorias() : [], notas = new Map();
   mons.forEach(m => { const k = (m.matricula ? 'm' + String(m.matricula).trim() : 'n' + nk(m.nome)) + '|' + String(m.data).slice(0, 7); (notas.get(k) || notas.set(k, []).get(k)).push(m.nota); });
   const lista = []; let comPos = 0, emQ1 = 0, emTop = 0;
   cons.forEach(c => {
     const d = DES_PESSOA(c), at = d.meses[0]; if (!at) return;
-    if ((at.quartis || []).some(q => q.pos)) comPos++; if ((at.quartis || []).some(q => q.q === 1)) emQ1++; if ((at.quartis || []).some(q => q.q === 1 && q.pos && q.pos <= 5)) emTop++;
-    const top = (at.quartis || []).some(q => q.q === 1 && q.pos && q.pos <= 5);
+    if ((at.quartis || []).some(q => q.pos)) comPos++; if ((at.quartis || []).some(q => q.q === 1)) emQ1++; if ((at.quartis || []).some(q => q.q === 1 && q.pos && q.pos <= 3)) emTop++;
+    const top = (at.quartis || []).some(q => q.q === 1 && q.pos && q.pos <= 3);
     const ns = (notas.get('m' + String(c.mat).trim() + '|' + at.mes) || notas.get('n' + nk(c.nome) + '|' + at.mes) || []).filter(v => v !== null && v !== undefined);
     const qual = ns.length >= 3 && ns.reduce((a, b) => a + b, 0) / ns.length >= 95;
     if (!top && !qual) return;
@@ -59,7 +59,7 @@ function renderConquistas() {
   const porT = new Map(); vis.forEach(x => x.ganhos.forEach(t => { const k = t.nome; porT.set(k, { t, n: ((porT.get(k) || {}).n || 0) + 1 }); }));
   const med = t => `<span class="cq-med tf-${t.ic}" title="${escH(t.nome)}">${CONQUISTAS.simbolo(t.ic).replace('<svg ', '<svg class="sb" aria-hidden="true" ')}</span>`;
   const mesRef = [...new Set(lista.map(x => x.r.mes))].sort().map(m => COMUM.mes(m, 'curto')).join(', ');
-  box.innerHTML = !vis.length ? `<p class="dica">Nenhum consultor acendeu troféus no relatório mais recente.</p><p class="dica">Conferência: ${cons.length} consultor(es) no relatório · ${comPos} com posição calculada · ${emQ1} em Q1 em algum indicador · ${emTop} em Q1 e Top 5.</p>` : `
+  box.innerHTML = !vis.length ? `<p class="dica">Nenhum consultor acendeu troféus no relatório mais recente.</p><p class="dica">Conferência: ${cons.length} consultor(es) no relatório · ${comPos} com posição calculada · ${emQ1} em Q1 em algum indicador · ${emTop} em Q1 e Top 3.</p>` : `
     <div class="cq-resumo">${[...porT.values()].sort((a, b) => b.n - a.n).map(({ t, n }) => `<span>${med(t)}<b>${n}</b><small>${escH(t.nome)}</small></span>`).join('')}</div>
     <p class="dica">${vis.length} consultor(es) com troféu · ${escH(mesRef)}</p>
     <div class="tabela-wrap"><table class="tabela cq-tab"><thead><tr><th>Consultor</th><th>Operação</th><th>Supervisor</th><th>Troféus</th><th class="dir">Total</th><th></th></tr></thead><tbody>

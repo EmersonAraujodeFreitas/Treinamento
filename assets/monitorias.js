@@ -118,9 +118,11 @@ function lerAbaMeta(aba) {
    - BD daquele mês: cargo no BD ADM do mês; ou é supervisor de alguém no BD GERAL → Supervisor; senão → Monitor
    - mês sem BD: antes do primeiro BD em que a pessoa aparece como supervisora → Monitor (ex.: Ana Julia até setembro);
      depois de um BD em que já era supervisora → Supervisor */
-let cachePapelBD = { txt: null, m: new Map() };
+let cachePapelBD = { txt: null, m: new Map() }, papelLidoEm = 0;
 function papelBD(mes, a) {
-  const t = localStorage.getItem('inovacao_treinamento_quadro_v1') || '';
+  // o BD tem vários MB: só relê do navegador a cada 2 s (antes era lido uma vez por monitoria e travava a tela)
+  const ag = Date.now(); let t = cachePapelBD.txt;
+  if (t === null || ag - papelLidoEm > 2000) { t = localStorage.getItem('inovacao_treinamento_quadro_v1') || ''; papelLidoEm = ag; }
   if (cachePapelBD.txt !== t) cachePapelBD = { txt: t, m: new Map(), bds: null };
   const k = mes + '|' + limpaAval(a); if (cachePapelBD.m.has(k)) return cachePapelBD.m.get(k);
   if (!cachePapelBD.bds) { let q = {}; try { q = JSON.parse(t || '{}') || {}; } catch (e) { /* segue */ }
@@ -187,7 +189,12 @@ function feedbacks() {
 const fbDaMonitoria = m => { const k = idKey(m && (m.atendimento || (m.campos || {})['ID Ligação'])); return k ? feedbacks().map.get(k) || null : null; };
 const papeisFaixa = () => ((((ler(KEY_DES, {}) || {}).metasMon) || {}).papelFaixa) || [];
 const papeisManuais = () => ((((ler(KEY_DES, {}) || {}).metasMon) || {}).papel) || {};
+let perfilMemo = { xs: null, p: null };
 function perfilBase(xs) {
+  if (perfilMemo.xs === xs && perfilMemo.p) return perfilMemo.p;
+  const p = perfilBaseCalc(xs); perfilMemo = { xs, p }; return p;
+}
+function perfilBaseCalc(xs) {
   // colunas extras: tipo de avaliador, operação/organização, monitor responsável, feedback e PEC
   const chaves = {}; xs.forEach(m => Object.keys(m.campos || {}).forEach(k => { chaves[k] = chaves[k] || new Map(); const v = String(m.campos[k]); chaves[k].set(v, (chaves[k].get(v) || 0) + 1); }));
   const ks = Object.keys(chaves);
@@ -264,7 +271,9 @@ function perfilBase(xs) {
 // no máximo uma letra a mais, a menos ou trocada
 function dist1(a, b) { if (a === b) return true; if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, d = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } return d + (a.length - i) + (b.length - j) <= 1; }
 // "Kelly" / "KELLY DOS SANTOS" / "Kelly Santos" são a mesma pessoa
-function mesmoNome(a, b) {
+const memoNome = new Map();
+function mesmoNome(a, b) { const k = a + '\u0001' + b; let r = memoNome.get(k); if (r === undefined) { if (memoNome.size > 50000) memoNome.clear(); r = mesmoNomeCalc(a, b); memoNome.set(k, r); } return r; }
+function mesmoNomeCalc(a, b) {
   const x = norm(a).split(' ').filter(t => t.length > 1 && !['de', 'da', 'do', 'dos', 'das', 'e'].includes(t)), y = norm(b).split(' ').filter(t => t.length > 1 && !['de', 'da', 'do', 'dos', 'das', 'e'].includes(t));
   if (!x.length || !y.length) return false;
   if (x[0] !== y[0]) {
@@ -316,9 +325,9 @@ function operacaoBD(c) {
   const b = i.includes('uva') ? 'UVA' : i.includes('unijorge') || i === 'uj' ? 'UJ' : '';
   return a && b ? `${a} ${b}` : '';
 }
-const chaveOp = s => norm(s).replace(/[^a-z0-9]+/g, ' ').replace(/\bunijorge\b/g, 'uj').trim();
+const chaveOp = COMUM.memo(s => norm(s).replace(/[^a-z0-9]+/g, ' ').replace(/\bunijorge\b/g, 'uj').trim());
 // a coluna de avaliador pode ter nome, e-mail, login ou matrícula
-const limpaAval = t => norm(String(t || '')).replace(/@.*$/, '').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const limpaAval = COMUM.memo(t => norm(String(t || '')).replace(/@.*$/, '').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim());
 function casaPessoa(txt, p) {
   const t = limpaAval(txt); if (!t) return false;
   if (p.mat && t === norm(String(p.mat))) return true;

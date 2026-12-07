@@ -6,7 +6,7 @@
 'use strict';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = (n, d = 1) => n === null || n === undefined || !isFinite(n) ? '—' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const FMTS = {}; const fmt = (n, d = 1) => n === null || n === undefined || !isFinite(n) ? '—' : (FMTS[d] || (FMTS[d] = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }))).format(Number(n));
 let seq = 0;
 const uid = p => p + (++seq).toString(36);
 

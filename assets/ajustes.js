@@ -18,9 +18,13 @@ const tit = COMUM.tit;
 const val = (k, v) => v ? (/^\d{4}-\d{2}-\d{2}/.test(String(v)) ? dataBR(String(v).slice(0, 10)) : String(v)) : '—';
 const perfil = () => (window.NUVEM && NUVEM.usuario && NUVEM.usuario() || {}).perfil || 'Administrador';
 const usuario = () => window.NUVEM && NUVEM.usuario ? NUVEM.usuario() : null;
-const pedidos = () => (ler(KEY_AJ, []) || []).filter(r => r && r.id);
-const salvarPedidos = l => gravar(KEY_AJ, l);
-const dataBD = () => { const q = ler(KEY_QUADRO, {}) || {}; const ems = Object.values(q.bds || {}).map(b => b && b.em).concat(q.importadoEm || '').filter(Boolean).sort(); return ems.pop() || ''; };
+// o BD tem vários MB: a data do último BD e os pedidos ficam guardados por 2 s (A.ajustado é chamado para cada pessoa da lista)
+let cacheAj = { em: 0, corte: null, ped: null };
+const fresco = () => { const ag = Date.now(); if (ag - cacheAj.em > 2000) cacheAj = { em: ag, corte: null, ped: null }; return cacheAj; };
+const pedidos = () => { const c = fresco(); if (!c.ped) c.ped = (ler(KEY_AJ, []) || []).filter(r => r && r.id); return c.ped; };
+const salvarPedidos = l => { gravar(KEY_AJ, l); cacheAj.em = 0; };
+const dataBD = () => { const c = fresco(); if (c.corte !== null) return c.corte; return (c.corte = dataBDcalc()); };
+const dataBDcalc = () => { const q = ler(KEY_QUADRO, {}) || {}; const ems = Object.values(q.bds || {}).map(b => b && b.em).concat(q.importadoEm || '').filter(Boolean).sort(); return ems.pop() || ''; };
 const mesma = (r, p) => (p.mat && r.mat && String(r.mat) === String(p.mat)) || norm(r.nome) === norm(p.nome);
 
 // dado aprovado depois do último BD importado vale no site (o BD novo volta a mandar)

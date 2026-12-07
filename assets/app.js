@@ -8,19 +8,23 @@
 /* ---------------- utilitários ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const normBruto = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const normMemo = window.COMUM ? COMUM.memo(normBruto) : normBruto;
+const norm = s => typeof s === 'string' ? normMemo(s) : normBruto(s);
 const num = v => { if (v === '' || v === null || v === undefined) return null; const n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
 const escala10 = v => v === null || v === undefined || !isFinite(v) ? null : v > 10 ? v / 10 : v; // aceita nota de 0 a 10 ou de 0 a 100
 const qual10 = v => v === null || v === undefined || !isFinite(v) ? null : v / 10; // qualidade é lançada em % (0 a 100,00)
 const pctQ = v10 => v10 === null || v10 === undefined || !isFinite(v10) ? '—' : fmt(v10 * 10, 2) + '%';
 const media = arr => { const a = arr.filter(v => v !== null && v !== undefined && isFinite(v)); return a.length ? a.reduce((s, v) => s + v, 0) / a.length : null; };
-const fmt = (n, d = 1) => n === null || n === undefined || !isFinite(n) ? '—' : n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const FMTS = {}; const fmtDe = d => FMTS[d] || (FMTS[d] = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const fmt = (n, d = 1) => n === null || n === undefined || !isFinite(n) ? '—' : fmtDe(d).format(n);
 const pct = (n, d = 0) => n === null || !isFinite(n) ? '—' : fmt(n * 100, d) + '%';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const hoje = () => new Date().toISOString().slice(0, 10);
 const dataBR = s => s ? s.split('-').reverse().join('/') : '';
-const cmpTxt = (a, b) => String(a).localeCompare(String(b), 'pt-BR', { sensitivity: 'base' });
+const COLL = new Intl.Collator('pt-BR', { sensitivity: 'base' });
+const cmpTxt = (a, b) => COLL.compare(String(a), String(b));
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
