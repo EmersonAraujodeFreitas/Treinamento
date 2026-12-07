@@ -79,29 +79,33 @@ function trofeus(atual, ant, monsMes, opPadrao) {
   // cada conquista: lista de condições [texto, cumprida (true/false/null = sem dado)]
   const T = (nome, ic, conds) => { const ok = conds.length && conds.every(c => c[1] === true); const falta = conds.filter(c => c[1] !== true).map(c => c[0]); return { nome, ic, ativo: ok, crit: conds.map(c => c[0]).join(' + '), falta: falta.join(' + '), semDado: conds.some(c => c[1] === null) }; };
   const Q1 = (x, re) => { const q = qDe(x, re); return q === null ? null : q === 1; };
-  const Q12 = (x, re) => { const q = qDe(x, re); return q === null ? null : q <= 2; };
+  // Top 3: Q1 e até a 3ª posição da operação no indicador (sem a posição, não acende)
+  const pDe = (x, re) => { if (!x) return null; const q = (x.quartis || []).find(y => re.test(norm(y.rot))); return q ? q : null; };
+  const posTxt = (x, re) => { const q = pDe(x, re); return q && q.pos ? ` (hoje: ${q.pos}º de ${q.tot})` : ''; };
+  const Top3 = (x, re) => { const q = pDe(x, re); if (!q) return null; if (q.q !== 1) return false; return q.pos ? q.pos <= 3 : null; };
   const RE = { geral: /^geral$/, qual: /qualid/, aceite: /^aceite(?!.*calour)/, matr: /^matric(?!.*calour)/, ponto: /ponto|pontual/, ader: /ader/, ret: /retenc/, reing: /reingres/, cal: /calour/ };
   const notas = monsMes.map(m => m.nota).filter(v => v !== null && v !== undefined), notaM = media(notas);
   const grave = monsMes.some(m => m.falhas.some(f => /grave/i.test(f.pec)));
   const abs = iDe(atual, /^abs/);
-  const geral = T('Melhor no geral', 'coroa', [[`Q1 no quartil geral em ${mesT}`, Q1(atual, RE.geral)], ['Q1 no geral também no mês anterior', Q1(ant, RE.geral)]]);
-  const qualidade = T('Excelência em qualidade', 'estrela', [['3 ou mais monitorias no mês', monsMes.length >= 3], ['nota média de 95% ou mais', notas.length ? notaM >= 95 : null], ['nenhuma monitoria abaixo de 85%', notas.length ? notas.every(v => v >= 85) : null], ['nenhuma Não Conformidade Grave', !grave]]);
-  const pontual = T('Pontualidade exemplar', 'relogio', [[`Q1 em Ponto em ${mesT}`, Q1(atual, RE.ponto)], ['ABS de até 2%', abs === null ? Q1(ant, RE.ponto) : abs <= .02]]);
+  const geral = T('Melhor no geral', 'coroa', [[`Top 3 da operação no geral (Q1) em ${mesT}${posTxt(atual, RE.geral)}`, Top3(atual, RE.geral)], ['Q1 no geral também no mês anterior', Q1(ant, RE.geral)]]);
+  const qq = pDe(atual, RE.qual);
+  const qualidade = T('Excelência em qualidade', 'estrela', [['3 ou mais monitorias no mês', monsMes.length >= 3], ['nota média de 95% ou mais', notas.length ? notaM >= 95 : null], ['nenhuma monitoria abaixo de 85%', notas.length ? notas.every(v => v >= 85) : null], ['nenhuma Não Conformidade Grave', !grave]].concat(qq ? [[`Top 3 em Qualidade (Q1) em ${mesT}${posTxt(atual, RE.qual)}`, Top3(atual, RE.qual)]] : []));
+  const pontual = T('Pontualidade exemplar', 'relogio', [[`Top 3 em Ponto (Q1) em ${mesT}${posTxt(atual, RE.ponto)}`, Top3(atual, RE.ponto)], ['ABS de até 2%', abs === null ? Q1(ant, RE.ponto) : abs <= .02]]);
   const lado = serv ? [
     geral, qualidade,
-    T('Guardião da retenção', 'ancora', [[`Q1 em Retenção em ${mesT}`, Q1(atual, RE.ret)], ['Q1 em Retenção também no mês anterior', Q1(ant, RE.ret)]]),
-    T('Craque do reingresso', 'foguete', [[`Q1 em Reingresso em ${mesT}`, Q1(atual, RE.reing)], ['Retenção em Q1 ou Q2', Q12(atual, RE.ret)]]),
-    T('Padrinho dos calouros', 'capelo', [[`Q1 em Calouros em ${mesT}`, Q1(atual, RE.cal)], ['Retenção em Q1 ou Q2', Q12(atual, RE.ret)]]),
+    T('Guardião da retenção', 'ancora', [[`Top 3 em Retenção (Q1) em ${mesT}${posTxt(atual, RE.ret)}`, Top3(atual, RE.ret)], ['Q1 em Retenção também no mês anterior', Q1(ant, RE.ret)]]),
+    T('Craque do reingresso', 'foguete', [[`Top 3 em Reingresso (Q1) em ${mesT}${posTxt(atual, RE.reing)}`, Top3(atual, RE.reing)], ['Q1 em Retenção no mesmo mês', Q1(atual, RE.ret)]]),
+    T('Padrinho dos calouros', 'capelo', [[`Top 3 em Calouros (Q1) em ${mesT}${posTxt(atual, RE.cal)}`, Top3(atual, RE.cal)], ['Q1 em Retenção no mesmo mês', Q1(atual, RE.ret)]]),
     pontual
   ] : [
     geral, qualidade,
-    T('Mestre do aceite', 'aceite', [[`Q1 em Aceite em ${mesT}`, Q1(atual, RE.aceite)], ['Q1 ou Q2 em Aceite no mês anterior', Q12(ant, RE.aceite)]]),
-    T('Rei da matrícula', 'capelo', [[`Q1 em Matrícula em ${mesT}`, Q1(atual, RE.matr)], ['Q1 em Aceite no mesmo mês', Q1(atual, RE.aceite)]]),
+    T('Mestre do aceite', 'aceite', [[`Top 3 em Aceite (Q1) em ${mesT}${posTxt(atual, RE.aceite)}`, Top3(atual, RE.aceite)], ['Q1 em Aceite também no mês anterior', Q1(ant, RE.aceite)]]),
+    T('Rei da matrícula', 'capelo', [[`Top 3 em Matrícula (Q1) em ${mesT}${posTxt(atual, RE.matr)}`, Top3(atual, RE.matr)], ['Q1 em Aceite no mesmo mês', Q1(atual, RE.aceite)]]),
     pontual,
-    T('Aderência total', 'alvo', [[`Q1 em Aderência em ${mesT}`, Q1(atual, RE.ader)], ['Q1 em Ponto no mesmo mês', Q1(atual, RE.ponto)]])
+    T('Aderência total', 'alvo', [[`Top 3 em Aderência (Q1) em ${mesT}${posTxt(atual, RE.ader)}`, Top3(atual, RE.ader)], ['Q1 em Ponto no mesmo mês', Q1(atual, RE.ponto)]])
   ];
   const n = lado.filter(t => t.ativo).length;
-  const centro = { ...T('Destaque do mês', 'taca', [['Q1 no quartil geral', Q1(atual, RE.geral)], ['5 ou mais das 6 conquistas do mês', n >= 5]]), centro: true };
+  const centro = { ...T('Destaque do mês', 'taca', [[`Top 3 da operação no geral (Q1)${posTxt(atual, RE.geral)}`, Top3(atual, RE.geral)], ['5 ou mais das 6 conquistas do mês', n >= 5]]), centro: true };
   return { lado, centro, n, op: serv ? 'Serviços' : 'Admissão' };
 }
 /* troféus compactos no canto do topo: só as medalhas; o nome e o que falta aparecem ao passar o mouse (ou tocar) */

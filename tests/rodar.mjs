@@ -94,6 +94,16 @@ try {
   ok(eq.quadro.itens.length === 4 && eq.quadro.itens.every(c => !c.nascimento && !c.email && !c.bairro), 'qualidade vê todas as equipes, sem dados pessoais');
   ok(eq.formacao === null, 'qualidade não recebe a formação');
 
+  /* ---------- posição no ranking (Top 3) calculada no servidor ---------- */
+  console.log('\nRanking');
+  const md = { fonte: 'Rel', consolidado: true, metricas: [{ rotulo: 'Aceite · Total', grupo: 'Aceite', sub: 'Total', tipo: 'somar' }, { rotulo: 'Aceite · Quartil', grupo: 'Aceite', sub: 'Quartil', tipo: 'quartil', ref: 'Total' }, { rotulo: 'Quartil geral', grupo: 'Geral', sub: 'Quartil geral', tipo: 'quartil' }] };
+  const lin = (mat, nome, sup, ac) => ({ fonte: 'Rel', mes: '2026-11', op: 'Admissão', mat, nome, supervisor: sup, v: [ac, 'Q1', 'Q1'] });
+  await api(adm, 'POST', '/sincronizar', { valores: { desempenho: { modelos: { Rel: md }, dados: [lin('1001', 'MARIA FICTICIA SOUZA', 'SUPERVISOR ALFA', 50), lin('1002', 'JOAO TESTE LIMA', 'SUPERVISOR ALFA', 80), lin('1003', 'ANA EXEMPLO ROCHA', 'SUPERVISOR BETA', 30), lin('1004', 'CARLOS MODELO DIAS', 'SUPERVISOR BETA', 90)], grupos: { 'Rel|2026-11|Admissão': new Date().toISOString() }, metas: {}, importacoes: [] } } });
+  const dc = (await api(con, 'GET', '/estado')).datasets.desempenho;
+  ok(dc.dados.length === 1 && JSON.stringify(dc.dados[0].pos['Aceite · Quartil']) === '[3,4]' && JSON.stringify(dc.dados[0].pos['Quartil geral']) === '[3,4]', `consultor recebe só a própria linha com a posição, inclusive no geral (3º de 4) (${JSON.stringify(dc.dados[0] && dc.dados[0].pos)})`);
+  const dsp = (await api(sup, 'GET', '/estado')).datasets.desempenho;
+  ok(dsp.dados.length === 2 && dsp.dados.find(x => x.mat === '1002').pos['Aceite · Quartil'][0] === 2, 'supervisão recebe a posição na operação inteira, não só na equipe');
+
   /* ---------- importação: histórico e desfazer ---------- */
   console.log('\nImportações');
   const ini = await api(adm, 'POST', '/importacao/iniciar', { tipo: 'monitorias', arquivo: 'teste.xlsx', ids: ['m1', 'm-nova'], meses: ['2026-11'], linhas: 1 });
@@ -146,6 +156,8 @@ try {
       }
       ok(!erros.length, `nenhum erro de JavaScript ao abrir ${secoes.length} seções nos dois temas${erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''}`);
       ok(!ruins.size, `contraste de texto suficiente${ruins.size ? ': ' + [...ruins.keys()].slice(0, 5).join(' | ') : ''}`);
+      const pq = await pg.evaluate(() => (DES_PESSOA({ mat: '1001', nome: 'MARIA FICTICIA SOUZA' }).meses[0] || { quartis: [] }).quartis.map(q => q.rot + ':' + q.pos + '/' + q.tot).join(','));
+      ok(pq === 'Aceite:3/4,Geral:3/4', `posição calculada na tela da gestão igual à do servidor (${pq})`);
       // cadastro único: variações de nome achadas pela matrícula do BD
       const ach = await pg.evaluate(() => ['Maria Souza', 'MARIA FICTÍCIA DE SOUZA', 'MARIA FICTICA SOUZA', '1003', 'joao lima', 'Fulano Inexistente'].map(t => { const c = PESSOAS.achar(t); return c ? c.mat : null; }));
       ok(JSON.stringify(ach) === JSON.stringify(['1001', '1001', '1001', '1003', '1002', null]), `nomes com variações encontram a pessoa certa (${JSON.stringify(ach)})`);

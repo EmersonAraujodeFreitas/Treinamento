@@ -248,6 +248,26 @@ async function escopoDe(env, u, quadro) {
   if (sup) ((q && q.itens) || []).concat((q && q.saidas) || []).forEach(c => { if (normN(c.supervisor) === normN(sup)) { if (c.mat) mats.add(String(c.mat)); nomes.add(normN(c.nome)); } });
   return { supervisor: sup, mats, nomes, daEquipe: r => !!sup && ((r.matricula && mats.has(String(r.matricula))) || (r.mat && mats.has(String(r.mat))) || nomes.has(normN(r.nome)) || normN(r.supervisor) === normN(sup)) };
 }
+/* posição no ranking da operação para quem só recebe a própria linha/equipe (mesma regra do site: desempenho.js → posicoesDe) */
+function posicoesServidor(des, d) {
+  const md = (des.modelos || {})[d.fonte]; if (!md || !Array.isArray(md.metricas)) return null;
+  const mets = md.metricas.map((m, i) => ({ ...m, i }));
+  const V = (x, m) => !x.v ? (x.m ? x.m[m.rotulo] ?? null : null) : Array.isArray(x.v) ? x.v[m.i] ?? null : x.v[m.rotulo] ?? null;
+  const num = v => typeof v === 'number' && isFinite(v) ? v : null, op = x => x.op || 'Admissão';
+  const linhas = (des.dados || []).filter(x => x.fonte === d.fonte && x.mes === d.mes && op(x) === op(d)), out = {};
+  // geral sem coluna de pontuação: média do percentil em cada indicador que tem quartil (desempata quem está no mesmo quartil)
+  const refs = mets.filter(m => m.tipo === 'quartil').map(qm => mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref)).filter(Boolean);
+  const colunas = refs.map(r => ({ r, vs: linhas.map(x => num(V(x, r))).filter(v => v !== null) }));
+  const composto = x => { const ps = colunas.map(({ r, vs }) => { const v = num(V(x, r)); if (v === null || !vs.length) return null; return vs.filter(w => r.sentido === -1 ? w > v : w < v).length / vs.length; }).filter(p => p !== null); return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null; };
+  mets.filter(m => m.tipo === 'quartil').forEach(qm => {
+    const ref = mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || null;
+    const valor = ref ? (x => num(V(x, ref))) : composto;
+    const sentido = ref && ref.sentido === -1 ? -1 : 1, meu = valor(d); if (meu === null) return;
+    const vals = linhas.map(valor).filter(v => v !== null);
+    out[qm.rotulo] = [1 + vals.filter(v => sentido === 1 ? v > meu : v < meu).length, vals.length];
+  });
+  return out;
+}
 /* dados pessoais que só o Treinamento, a Gestão e o Administrador precisam ver */
 const CAMPOS_PESSOAIS = ['email', 'telefone', 'nascimento', 'signo', 'signoManual', 'signoBD', 'cidade', 'bairro', 'endereco', 'cep', 'cpf', 'rg', 'deslocamento', 'transporte', 'escolaridade', 'experiencia', 'expVendas', 'origemVaga', 'equipamento', 'estadoCivil', 'filhos', 'pcd', 'contatoEmergencia'];
 const semPessoais = o => { if (!o || typeof o !== 'object') return o; const c = { ...o }; CAMPOS_PESSOAIS.forEach(k => { delete c[k]; }); return c; };
@@ -387,7 +407,7 @@ async function rotaEstado(env, u) {
     if (v === 'motivos' && esc && txt !== 'null') { const mo = JSON.parse(txt), q2 = quadroDaEquipe(qObj, esc) || {}, ks = new Set(((q2.saidas) || []).map(c => c.chave).filter(Boolean)); txt = JSON.stringify(Object.fromEntries(Object.entries(mo || {}).filter(([k]) => ks.has(k)))); }
     // cadastro único: apelidos só das pessoas da equipe
     if (v === 'pessoas' && esc && txt !== 'null') { const pe = JSON.parse(txt) || {}; pe.apelidos = Object.fromEntries(Object.entries(pe.apelidos || {}).filter(([, m]) => esc.mats.has(String(m)))); pe.ignorar = []; txt = JSON.stringify(pe); }
-    if (v === 'desempenho' && esc && txt !== 'null') { const d = JSON.parse(txt); d.dados = (d.dados || []).filter(x => esc.daEquipe(x)); if (esc.consultor) { d.importacoes = []; d.grupos = {}; delete d.metasMon; } txt = JSON.stringify(d); }
+    if (v === 'desempenho' && esc && txt !== 'null') { const d = JSON.parse(txt), inteiro = { modelos: d.modelos, dados: d.dados }; d.dados = (d.dados || []).filter(x => esc.daEquipe(x)).map(x => { try { const pos = posicoesServidor(inteiro, x); return pos ? { ...x, pos } : x; } catch (e) { return x; } }); if (esc.consultor) { d.importacoes = []; d.grupos = {}; delete d.metasMon; } txt = JSON.stringify(d); }
     partes.push(JSON.stringify(v) + ':' + txt);
   }
   const cab = { versao: await versao(env), usuario: { usuario: u.usuario, nome: u.nome, perfil: u.perfil, trocarSenha: !!u.trocar_senha }, permissoes: perm, acesso: ac, equipe: esc ? { supervisor: esc.supervisor || '', pessoas: esc.nomes.size, consultor: esc.consultor ? (esc.pessoa ? esc.pessoa.nome : '') : undefined } : null };
@@ -713,7 +733,7 @@ async function rotaSaude(env) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v21', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v22', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {

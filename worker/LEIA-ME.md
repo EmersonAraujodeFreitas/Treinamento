@@ -2,9 +2,9 @@
 
 O servidor confere usuário e senha, entrega a cada perfil **só** os dados que ele pode ver e recusa gravações sem permissão. Nenhum dado fica no GitHub.
 
-## Atualizar o Worker (versão 2026-12-07-v21)
+## Atualizar o Worker (versão 2026-12-07-v22)
 
-Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-12-07-v21`.
+Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-12-07-v22`.
 
 ### Cópia de segurança diária e limpeza automática (recomendado)
 
@@ -19,6 +19,9 @@ Sem o R2, a cópia pode ser baixada à mão em Configuração → Cópia de segu
 ### Aviso se o servidor cair (opcional)
 
 Cadastre o endereço `https://<seu-worker>.workers.dev/saude` num monitor gratuito (ex.: UptimeRobot, a cada 5 minutos, aviso por e-mail). Se o servidor parar de responder, você recebe o aviso antes dos usuários reclamarem.
+
+### O que mudou na v22
+- Supervisão e Consultor recebem a posição no ranking da operação em cada indicador (sem receber os dados dos outros), usada nas conquistas (Top 3).
 
 ### O que mudou na v21
 - O consultor recebe os próprios treinamentos (sem observações internas) e os eventos da agenda em que foi convocado (sem a lista dos outros).
