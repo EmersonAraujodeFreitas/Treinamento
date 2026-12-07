@@ -67,7 +67,7 @@ function render() {
   const ed = podeEditar(), sug = sugestoes(est.mes), lista = acoes(), adotadas = new Set(lista.map(r => r.chave).filter(Boolean));
   const h = hoje(), atrasada = r => r.prazo && r.prazo < h && !['Concluída', 'Cancelada'].includes(r.status);
   const ativas = lista.filter(r => r.status !== 'Cancelada');
-  const kp = [['Ações no plano', ativas.length, '#0f3a6b'], ['Em andamento', ativas.filter(r => r.status === 'Em andamento').length, '#2a78d6'], ['Atrasadas', ativas.filter(atrasada).length, '#c0362f'], ['Concluídas', ativas.filter(r => r.status === 'Concluída').length, '#1b8a5a']];
+  const kp = [['Ações no plano', ativas.length, 'var(--marca-escura)'], ['Em andamento', ativas.filter(r => r.status === 'Em andamento').length, '#2a78d6'], ['Atrasadas', ativas.filter(atrasada).length, '#c0362f'], ['Concluídas', ativas.filter(r => r.status === 'Concluída').length, '#1b8a5a']];
   const ord = (a, b) => (atrasada(b) - atrasada(a)) || STATUS.indexOf(a.status) - STATUS.indexOf(b.status) || String(a.prazo || '9').localeCompare(String(b.prazo || '9'));
   raiz.innerHTML = `
   <div class="cab-pagina"><div><h1>Plano de ação</h1><p class="sub">Sugestões a partir dos números do mês e o acompanhamento das ações adotadas</p></div>
