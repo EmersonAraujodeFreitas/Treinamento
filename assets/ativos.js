@@ -1058,10 +1058,10 @@ A.coberturasBD = mes => {
     if (sa && norm(sa) !== norm(sup)) x.antes[sa] = (x.antes[sa] || 0) + 1;
     g.set(k, x);
   });
-  const lista = [...g.values()].map(x => {
-    let sub = Object.entries(x.antes).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-    // sem BD anterior: o supervisor do quadro de gestão daquele turno que está de férias ou saiu
-    if (!sub) { const gg = gest.find(y => /supervis/i.test(y.cargo || '') && norm(y.nome) !== norm(x.sup) && norm(y.turno || '') === norm(x.sufixo) && (/ferias|afast|licen|deslig/.test(norm(y.status || '')) || !supsMes.has(norm(y.nome)))); if (gg) sub = gg.nome; }
+  // só é cobertura quando o próprio BD mostra: a maioria desses consultores estava com outro supervisor no BD anterior.
+  // "KELLY DOS SANTOS - TARDE" sozinho pode ser só a equipe da tarde da própria Kelly — não se deduz substituição pelo quadro de gestão.
+  const lista = [...g.values()].filter(x => { const [, n] = Object.entries(x.antes).sort((a, b) => b[1] - a[1])[0] || ['', 0]; return n >= Math.max(2, Math.ceil(x.cons.length / 2)); }).map(x => {
+    const sub = Object.entries(x.antes).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
     const gs = sub && gest.find(y => norm(y.nome) === norm(sub));
     const motivo = !sub ? '' : gs && /ferias/.test(norm(gs.status || '')) ? 'férias' : gs && /afast|licen/.test(norm(gs.status || '')) ? 'afastamento' : (gs && /deslig/.test(norm(gs.status || ''))) || !supsMes.has(norm(sub)) ? (gs ? 'saiu da supervisão' : 'desligamento') : '';
     return { sup: x.sup, sufixo: x.sufixo, n: x.cons.length, cons: x.cons.sort(cmpTxt), substituido: sub, motivo, mes: per };
