@@ -248,25 +248,34 @@ async function escopoDe(env, u, quadro) {
   if (sup) ((q && q.itens) || []).concat((q && q.saidas) || []).forEach(c => { if (normN(c.supervisor) === normN(sup)) { if (c.mat) mats.add(String(c.mat)); nomes.add(normN(c.nome)); } });
   return { supervisor: sup, mats, nomes, daEquipe: r => !!sup && ((r.matricula && mats.has(String(r.matricula))) || (r.mat && mats.has(String(r.mat))) || nomes.has(normN(r.nome)) || normN(r.supervisor) === normN(sup)) };
 }
-/* posição no ranking da operação para quem só recebe a própria linha/equipe (mesma regra do site: desempenho.js → posicoesDe) */
-function posicoesServidor(des, d) {
-  const md = (des.modelos || {})[d.fonte]; if (!md || !Array.isArray(md.metricas)) return null;
-  const mets = md.metricas.map((m, i) => ({ ...m, i }));
-  const V = (x, m) => !x.v ? (x.m ? x.m[m.rotulo] ?? null : null) : Array.isArray(x.v) ? x.v[m.i] ?? null : x.v[m.rotulo] ?? null;
-  const num = v => { if (typeof v === 'number') return isFinite(v) ? v : null; const t = String(v ?? '').trim().replace('%', ''); const h = t.match(/^(\d+):(\d{2}):(\d{2})$/); if (h) return +h[1] * 3600 + +h[2] * 60 + +h[3]; const n = Number(t.replace(/\./g, '').replace(',', '.')); return t && isFinite(n) ? n : null; }, op = x => x.op || 'Admissão';
-  const linhas = (des.dados || []).filter(x => x.fonte === d.fonte && x.mes === d.mes && op(x) === op(d)), out = {};
-  // geral sem coluna de pontuação: média do percentil em cada indicador que tem quartil (desempata quem está no mesmo quartil)
-  const refs = mets.filter(m => m.tipo === 'quartil').filter(qm => qm.grupo !== 'Geral').map(qm => mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || mets.find(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.grupo === qm.grupo && linhas.some(x => num(V(x, m)) !== null))).filter(Boolean);
-  const colunas = refs.map(r => ({ r, vs: linhas.map(x => num(V(x, r))).filter(v => v !== null) }));
-  const composto = x => { const ps = colunas.map(({ r, vs }) => { const v = num(V(x, r)); if (v === null || !vs.length) return null; return vs.filter(w => r.sentido === -1 ? w > v : w < v).length / vs.length; }).filter(p => p !== null); return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null; };
-  mets.filter(m => m.tipo === 'quartil').forEach(qm => {
-    const ref = (mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || (qm.grupo === 'Geral' ? null : mets.find(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.grupo === qm.grupo && linhas.some(x => num(V(x, m)) !== null))) || null);
-    const valor = ref ? (x => num(V(x, ref))) : composto;
-    const sentido = ref && ref.sentido === -1 ? -1 : 1, meu = valor(d); if (meu === null) return;
-    const vals = linhas.map(valor).filter(v => v !== null);
-    out[qm.rotulo] = [1 + vals.filter(v => sentido === 1 ? v > meu : v < meu).length, vals.length];
+/* ranking de um grupo (mesmo relatório, mês e operação), calculado UMA vez para todas as linhas:
+   valores ordenados + busca binária (rápido mesmo com milhares de consultores). Empate divide a posição. */
+function rankear(mets, linhas, V) {
+  const num = v => { if (typeof v === 'number') return isFinite(v) ? v : null; const t = String(v ?? '').trim().replace('%', ''); const h = t.match(/^(\d+):(\d{2}):(\d{2})$/); if (h) return +h[1] * 3600 + +h[2] * 60 + +h[3]; const n = Number(t.replace(/\./g, '').replace(',', '.')); return t && isFinite(n) ? n : null; };
+  const quartis = mets.filter(m => m.tipo === 'quartil');
+  const refDe = qm => mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || (qm.grupo === 'Geral' ? null : mets.find(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.grupo === qm.grupo && linhas.some(x => num(V(x, m)) !== null))) || null;
+  const refs = new Map(quartis.map(qm => [qm, refDe(qm)]));
+  // quantos valores em "vs" (ordenado crescente) são menores que v / maiores que v
+  const menores = (vs, v) => { let lo = 0, hi = vs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (vs[m] < v) lo = m + 1; else hi = m; } return lo; };
+  const maiores = (vs, v) => { let lo = 0, hi = vs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (vs[m] <= v) lo = m + 1; else hi = m; } return vs.length - lo; };
+  const colunas = [...new Set([...refs.entries()].filter(([qm, r]) => r && qm.grupo !== 'Geral').map(([, r]) => r))].map(r => ({ r, vs: linhas.map(x => num(V(x, r))).filter(v => v !== null).sort((a, b) => a - b) }));
+  // geral sem coluna de pontuação: média do percentil em cada indicador com quartil
+  const comp = new Map(linhas.map(x => { const ps = colunas.map(({ r, vs }) => { const v = num(V(x, r)); if (v === null || !vs.length) return null; return (r.sentido === -1 ? maiores(vs, v) : menores(vs, v)) / vs.length; }).filter(p => p !== null); return [x, ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null]; }));
+  const out = new Map(linhas.map(x => [x, {}]));
+  quartis.forEach(qm => {
+    const ref = refs.get(qm), sentido = ref && ref.sentido === -1 ? -1 : 1;
+    const valor = ref ? (x => num(V(x, ref))) : (x => comp.get(x));
+    const vals = linhas.map(valor), vs = vals.filter(v => v !== null).sort((a, b) => a - b);
+    linhas.forEach((x, i) => { const v = vals[i]; if (v === null || v === undefined) return; out.get(x)[qm.rotulo] = [1 + (sentido === 1 ? maiores(vs, v) : menores(vs, v)), vs.length]; });
   });
   return out;
+}
+// para quem só recebe a própria linha/equipe: posição na operação inteira (um cálculo por grupo, reaproveitado)
+function posicoesServidor(des, d, memo) {
+  const md = (des.modelos || {})[d.fonte]; if (!md || !Array.isArray(md.metricas)) return null;
+  const op = x => x.op || 'Admissão', k = d.fonte + '|' + d.mes + '|' + op(d);
+  if (!memo.has(k)) { const mets = md.metricas.map((m, i) => ({ ...m, i })); const V = (x, m) => !x.v ? (x.m ? x.m[m.rotulo] ?? null : null) : Array.isArray(x.v) ? x.v[m.i] ?? null : x.v[m.rotulo] ?? null; memo.set(k, rankear(mets, (des.dados || []).filter(x => x.fonte === d.fonte && x.mes === d.mes && op(x) === op(d)), V)); }
+  return memo.get(k).get(d) || {};
 }
 /* dados pessoais que só o Treinamento, a Gestão e o Administrador precisam ver */
 const CAMPOS_PESSOAIS = ['email', 'telefone', 'nascimento', 'signo', 'signoManual', 'signoBD', 'cidade', 'bairro', 'endereco', 'cep', 'cpf', 'rg', 'deslocamento', 'transporte', 'escolaridade', 'experiencia', 'expVendas', 'origemVaga', 'equipamento', 'estadoCivil', 'filhos', 'pcd', 'contatoEmergencia'];
@@ -407,7 +416,7 @@ async function rotaEstado(env, u) {
     if (v === 'motivos' && esc && txt !== 'null') { const mo = JSON.parse(txt), q2 = quadroDaEquipe(qObj, esc) || {}, ks = new Set(((q2.saidas) || []).map(c => c.chave).filter(Boolean)); txt = JSON.stringify(Object.fromEntries(Object.entries(mo || {}).filter(([k]) => ks.has(k)))); }
     // cadastro único: apelidos só das pessoas da equipe
     if (v === 'pessoas' && esc && txt !== 'null') { const pe = JSON.parse(txt) || {}; pe.apelidos = Object.fromEntries(Object.entries(pe.apelidos || {}).filter(([, m]) => esc.mats.has(String(m)))); pe.ignorar = []; txt = JSON.stringify(pe); }
-    if (v === 'desempenho' && esc && txt !== 'null') { const d = JSON.parse(txt), inteiro = { modelos: d.modelos, dados: d.dados }; d.dados = (d.dados || []).filter(x => esc.daEquipe(x)).map(x => { try { const pos = posicoesServidor(inteiro, x); return pos ? { ...x, pos } : x; } catch (e) { return x; } }); if (esc.consultor) { d.importacoes = []; d.grupos = {}; delete d.metasMon; } txt = JSON.stringify(d); }
+    if (v === 'desempenho' && esc && txt !== 'null') { const d = JSON.parse(txt), inteiro = { modelos: d.modelos, dados: d.dados }; const memo = new Map(); d.dados = (d.dados || []).filter(x => esc.daEquipe(x)).map(x => { try { const pos = posicoesServidor(inteiro, x, memo); return pos ? { ...x, pos } : x; } catch (e) { return x; } }); if (esc.consultor) { d.importacoes = []; d.grupos = {}; delete d.metasMon; } txt = JSON.stringify(d); }
     partes.push(JSON.stringify(v) + ':' + txt);
   }
   const cab = { versao: await versao(env), usuario: { usuario: u.usuario, nome: u.nome, perfil: u.perfil, trocarSenha: !!u.trocar_senha }, permissoes: perm, acesso: ac, equipe: esc ? { supervisor: esc.supervisor || '', pessoas: esc.nomes.size, consultor: esc.consultor ? (esc.pessoa ? esc.pessoa.nome : '') : undefined } : null };

@@ -1603,22 +1603,35 @@ window.DES_SERIE = (mesFim, nMeses = 6) => {
 // resultado de uma pessoa, mês a mês (aba Meu resultado do consultor): só as linhas dela
 /* posição no ranking da operação (mesmo relatório, mês e operação) pelo indicador a que cada quartil se refere.
    Empate divide a posição (1, 2, 2, 4). O servidor manda pronto (d.pos) para quem só recebe a própria linha. */
-function posicoesDe(md, linhas, d) {
-  const mets = comIndice(md) || [], out = {};
+/* ranking de um grupo (mesmo relatório, mês e operação), calculado UMA vez para todas as linhas:
+   valores ordenados + busca binária (rápido mesmo com milhares de consultores). Empate divide a posição. */
+function rankear(mets, linhas, V) {
   const num = v => { if (typeof v === 'number') return isFinite(v) ? v : null; const t = String(v ?? '').trim().replace('%', ''); const h = t.match(/^(\d+):(\d{2}):(\d{2})$/); if (h) return +h[1] * 3600 + +h[2] * 60 + +h[3]; const n = Number(t.replace(/\./g, '').replace(',', '.')); return t && isFinite(n) ? n : null; };
-  // geral sem coluna de pontuação: média do percentil em cada indicador que tem quartil (desempata quem está no mesmo quartil)
-  const refs = mets.filter(m => m.tipo === 'quartil').filter(qm => qm.grupo !== 'Geral').map(qm => mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || mets.find(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.grupo === qm.grupo && linhas.some(x => num(V(x, m)) !== null))).filter(Boolean);
-  const colunas = refs.map(r => ({ r, vs: linhas.map(x => num(V(x, r))).filter(v => v !== null) }));
-  const composto = x => { const ps = colunas.map(({ r, vs }) => { const v = num(V(x, r)); if (v === null || !vs.length) return null; return vs.filter(w => r.sentido === -1 ? w > v : w < v).length / vs.length; }).filter(p => p !== null); return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null; };
-  mets.filter(m => m.tipo === 'quartil').forEach(qm => {
-    let ref = (mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || (qm.grupo === 'Geral' ? null : mets.find(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.grupo === qm.grupo && linhas.some(x => num(V(x, m)) !== null))) || null);
-    const valor = ref ? (x => num(V(x, ref))) : composto;
-    const sentido = ref && ref.sentido === -1 ? -1 : 1;
-    const meu = valor(d); if (meu === null) return;
-    const vals = linhas.map(valor).filter(v => v !== null);
-    out[qm.rotulo] = [1 + vals.filter(v => sentido === 1 ? v > meu : v < meu).length, vals.length];
+  const quartis = mets.filter(m => m.tipo === 'quartil');
+  const refDe = qm => mets.find(m => m.tipo !== 'quartil' && m.grupo === qm.grupo && m.sub === qm.ref) || (qm.grupo === 'Geral' ? null : mets.find(m => m.tipo !== 'quartil' && m.tipo !== 'texto' && m.grupo === qm.grupo && linhas.some(x => num(V(x, m)) !== null))) || null;
+  const refs = new Map(quartis.map(qm => [qm, refDe(qm)]));
+  // quantos valores em "vs" (ordenado crescente) são menores que v / maiores que v
+  const menores = (vs, v) => { let lo = 0, hi = vs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (vs[m] < v) lo = m + 1; else hi = m; } return lo; };
+  const maiores = (vs, v) => { let lo = 0, hi = vs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (vs[m] <= v) lo = m + 1; else hi = m; } return vs.length - lo; };
+  const colunas = [...new Set([...refs.entries()].filter(([qm, r]) => r && qm.grupo !== 'Geral').map(([, r]) => r))].map(r => ({ r, vs: linhas.map(x => num(V(x, r))).filter(v => v !== null).sort((a, b) => a - b) }));
+  // geral sem coluna de pontuação: média do percentil em cada indicador com quartil
+  const comp = new Map(linhas.map(x => { const ps = colunas.map(({ r, vs }) => { const v = num(V(x, r)); if (v === null || !vs.length) return null; return (r.sentido === -1 ? maiores(vs, v) : menores(vs, v)) / vs.length; }).filter(p => p !== null); return [x, ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null]; }));
+  const out = new Map(linhas.map(x => [x, {}]));
+  quartis.forEach(qm => {
+    const ref = refs.get(qm), sentido = ref && ref.sentido === -1 ? -1 : 1;
+    const valor = ref ? (x => num(V(x, ref))) : (x => comp.get(x));
+    const vals = linhas.map(valor), vs = vals.filter(v => v !== null).sort((a, b) => a - b);
+    linhas.forEach((x, i) => { const v = vals[i]; if (v === null || v === undefined) return; out.get(x)[qm.rotulo] = [1 + (sentido === 1 ? maiores(vs, v) : menores(vs, v)), vs.length]; });
   });
   return out;
+}
+let cacheRank = { t: null, m: new Map() };
+function posicoesGrupo(D0, d) {
+  if (cacheRank.t !== cacheRes.t) cacheRank = { t: cacheRes.t, m: new Map(), porGrupo: null };
+  if (!cacheRank.porGrupo) { cacheRank.porGrupo = new Map(); (D0.dados || []).forEach(x => { const k = x.fonte + '|' + x.mes + '|' + opDaLinha(x); (cacheRank.porGrupo.get(k) || cacheRank.porGrupo.set(k, []).get(k)).push(x); }); }
+  const k = d.fonte + '|' + d.mes + '|' + opDaLinha(d);
+  if (!cacheRank.m.has(k)) cacheRank.m.set(k, rankear(comIndice(D0.modelos[d.fonte]) || [], cacheRank.porGrupo.get(k) || [d], V));
+  return cacheRank.m.get(k).get(d) || {};
 }
 /* consultores do relatório mais recente de cada operação (para a lista de conquistas em Configuração) */
 window.DES_CONSULTORES = () => { try { const D0 = lerRes(), ult = {}; (D0.dados || []).forEach(d => { const op = opDaLinha(d); if (!ult[op] || d.mes > ult[op]) ult[op] = d.mes; });
@@ -1627,7 +1640,10 @@ window.DES_PESSOA = quem => {
   try {
     const D0 = lerRes(), alvoM = String((quem && quem.mat) || '').trim(), alvoN = norm((quem && quem.nome) || '');
     if (!alvoM && !alvoN) return { meses: [] };
-    const minhas = (D0.dados || []).filter(d => (alvoM && String(d.mat || '').trim() === alvoM) || (alvoN && norm(d.nome || '') === alvoN));
+    // índice por matrícula e nome (feito uma vez por versão dos dados): a lista de conquistas consulta centenas de pessoas
+    if (cacheRank.t !== cacheRes.t) cacheRank = { t: cacheRes.t, m: new Map(), porGrupo: null };
+    if (!cacheRank.idx) { const im = new Map(), inn = new Map(); (D0.dados || []).forEach(d => { const m = String(d.mat || '').trim(); if (m) (im.get(m) || im.set(m, []).get(m)).push(d); const n = norm(d.nome || ''); if (n) (inn.get(n) || inn.set(n, []).get(n)).push(d); }); cacheRank.idx = { im, inn }; }
+    const minhas = [...new Set([...(alvoM ? cacheRank.idx.im.get(alvoM) || [] : []), ...(alvoN ? cacheRank.idx.inn.get(alvoN) || [] : [])])];
     const porMes = {}; minhas.forEach(d => { (porMes[d.mes] = porMes[d.mes] || []).push(d); });
     const meses = Object.keys(porMes).filter(Boolean).sort().reverse().map(mes => {
       const d = porMes[mes].sort((a, b) => (D0.modelos[b.fonte] && D0.modelos[b.fonte].consolidado ? 1 : 0) - (D0.modelos[a.fonte] && D0.modelos[a.fonte].consolidado ? 1 : 0))[0];
@@ -1635,7 +1651,7 @@ window.DES_PESSOA = quem => {
       const tem = m => { const v = V(d, m); return v !== null && v !== undefined && v !== '' && !(m.tipo === 'quartil' && /^na$/i.test(String(v))); };
       const ind = resumoDe(mets).filter(m => m.tipo !== 'quartil' && tem(m)).map(m => { const v = V(d, m); return { rot: rotCurto(m), grupo: m.grupo, tipo: m.tipo, sentido: m.sentido, v, txt: valorTxt(m, v), ating: atingimento(m.rotulo, v, D0.metas) }; });
       // posição: do servidor (quem só recebe a própria equipe/linha) ou calculada com o relatório inteiro
-      const pos = d.pos || (() => { const op = opDaLinha(d); return posicoesDe(D0.modelos[d.fonte], (D0.dados || []).filter(x => x.fonte === d.fonte && x.mes === d.mes && opDaLinha(x) === op), d); })();
+      const pos = d.pos || posicoesGrupo(D0, d);
       const quartis = mets.filter(m => m.tipo === 'quartil' && tem(m)).map(m => ({ rot: m.grupo === 'Geral' ? 'Geral' : m.grupo, q: +((String(V(d, m)).match(/[1-4]/) || [0])[0]), pos: (pos[m.rotulo] || [])[0] || null, tot: (pos[m.rotulo] || [])[1] || null })).filter(x => x.q);
       return { mes, op: opDaLinha(d), supervisor: d.supervisor || '', ind, quartis };
     });
