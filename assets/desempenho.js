@@ -1438,8 +1438,13 @@ A.blocoDesempenho = p => {
   if (!meus.length) return '';
   const porFonte = {}; meus.forEach(x => (porFonte[x.fonte] = porFonte[x.fonte] || []).push(x));
   const rot = m => rotCurto(m); // "ABS" em vez de "Ponto · ABS", "C-SAT final" em vez de "C-SAT · C-SAT final"
-  return `<article class="cartao"><header class="cab-card"><span class="icb">${G.ic('trophy')}</span><div><h2>Desempenho</h2><p>Indicadores importados (últimos meses)</p></div></header>
-    ${Object.entries(porFonte).map(([f, xs]) => { const md = mods[f] || {}, todasF = comIndice(md), mets = md.consolidado ? resumoDe(todasF) : todasF; return `<h3 class="sub-titulo">${esc(f)}</h3><div class="tabela-wrap"><table class="tabela des-tab"><thead><tr><th>Mês</th>${mets.map(m => `<th class="dir">${esc(rot(m))}</th>`).join('')}</tr></thead><tbody>${xs.slice(0, 6).map(x => `<tr><td>${mesTxt(x.mes)}</td>${mets.map(m => `<td class="dir">${celula(m, V(x, m))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }).join('')}</article>`;
+  return `<article class="cartao"><header class="cab-card"><span class="icb">${G.ic('trophy')}</span><div><h2>Desempenho</h2><p>Mês mais recente em destaque · comparado com o mês anterior</p></div></header>
+    ${Object.entries(porFonte).map(([f, xs]) => { const md = mods[f] || {}, todasF = comIndice(md), mets = md.consolidado ? resumoDe(todasF) : todasF;
+      const x0 = xs[0], x1 = xs[1] && xs[1].mes < x0.mes ? xs[1] : null;
+      const tiles = mets.filter(m => { const v = V(x0, m); return v !== null && v !== undefined && v !== ''; }).map(m => { const v = V(x0, m), va = x1 ? V(x1, m) : null;
+        return `<div class="rx2-tile${m.tipo === 'quartil' ? ' des-fq' : ''}"><span title="${esc(rot(m))}">${esc(rot(m))}</span><b>${celula(m, v)}</b>${x1 ? `<small>${mesTxt(x1.mes)}: ${va === null || va === undefined || va === '' ? '—' : celula(m, va)}</small>` : ''}</div>`; }).join('');
+      return `<h3 class="sub-titulo">${esc(f)} · ${mesTxt(x0.mes)}</h3>${tiles ? `<div class="rx2-tiles des-ficha">${tiles}</div>` : ''}
+      ${xs.length > 1 ? `<details class="des-hist"><summary>Ver histórico (${Math.min(6, xs.length)} meses)</summary>` : ''}<div class="tabela-wrap"><table class="tabela des-tab"><thead><tr><th>Mês</th>${mets.map(m => `<th class="dir">${esc(rot(m))}</th>`).join('')}</tr></thead><tbody>${xs.slice(0, 6).map(x => `<tr><td>${mesTxt(x.mes)}</td>${mets.map(m => `<td class="dir">${celula(m, V(x, m))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${xs.length > 1 ? '</details>' : ''}`; }).join('')}</article>`;
 };
 /* resumo para a Minha área: último mês importado */
 A.pulsoDesempenho = () => {

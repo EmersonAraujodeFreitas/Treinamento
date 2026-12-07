@@ -2469,3 +2469,7 @@ body[data-secao="qualidade"] #aba-monitorias .q-q4,body[data-secao="qualidade"] 
 .meu-id{display:block;font-size:11px;color:var(--tinta-3);word-break:break-all;margin-top:2px}
 details.meu-txt summary{cursor:pointer;list-style:none}details.meu-txt summary::-webkit-details-marker{display:none}
 details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:none}details.meu-txt[open] summary{display:none}
+/* ficha: desempenho do mês mais recente */
+.des-ficha{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));margin-bottom:8px}
+.des-ficha .rx2-tile b{font-size:16px}.des-ficha .rx2-tile small .tag,.des-ficha .rx2-tile small span{font-size:10px}
+.des-hist{margin:4px 0 10px}.des-hist summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--marca);padding:4px 0}
