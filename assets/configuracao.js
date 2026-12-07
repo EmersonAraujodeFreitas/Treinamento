@@ -26,10 +26,46 @@ const importa = () => ehAdm() || (window.NUVEM && NUVEM.pode && ['importarBD', '
 function ajustar() {
   const admin = ehAdm();
   pag.querySelectorAll('.cfg-card').forEach(c => {
-    c.hidden = c.classList.contains('cfg-admin') ? !admin : c.classList.contains('cfg-imp') ? !importa() : ![...c.querySelectorAll('.btn')].some(b => getComputedStyle(b).display !== 'none');
+    c.hidden = c.classList.contains('cfg-admin') ? !admin : c.classList.contains('cfg-imp') ? !importa() : c.classList.contains('cfg-conq') ? !veConquistas() : ![...c.querySelectorAll('.btn')].some(b => getComputedStyle(b).display !== 'none');
   });
 }
 const $c = id => document.getElementById(id);
+// conquistas de todos: quem recebe o desempenho de todas as equipes
+const veConquistas = () => { if (ehAdm()) return true; const u = window.NUVEM && NUVEM.usuario ? NUVEM.usuario() : null; return !!u && ['Gerência', 'Coordenação'].includes(u.perfil); };
+let opConq = '';
+function renderConquistas() {
+  const box = $c('cfgConquistas'); if (!box || !veConquistas() || !window.CONQUISTAS || !window.DES_CONSULTORES) return;
+  const cons = DES_CONSULTORES(); if (!cons.length) { box.innerHTML = '<p class="dica">Ainda não há relatório de desempenho importado.</p>'; return; }
+  // pré-filtro: só calcula tudo para quem tem algum Top 3 ou qualidade de destaque (rápido mesmo com muitos consultores)
+  const nk = t => COMUM.norm(t), mons = A.monitorias ? A.monitorias() : [], notas = new Map();
+  mons.forEach(m => { const k = (m.matricula ? 'm' + String(m.matricula).trim() : 'n' + nk(m.nome)) + '|' + String(m.data).slice(0, 7); (notas.get(k) || notas.set(k, []).get(k)).push(m.nota); });
+  const lista = [];
+  cons.forEach(c => {
+    const d = DES_PESSOA(c), at = d.meses[0]; if (!at) return;
+    const top = (at.quartis || []).some(q => q.q === 1 && q.pos && q.pos <= 3);
+    const ns = (notas.get('m' + String(c.mat).trim() + '|' + at.mes) || notas.get('n' + nk(c.nome) + '|' + at.mes) || []).filter(v => v !== null && v !== undefined);
+    const qual = ns.length >= 3 && ns.reduce((a, b) => a + b, 0) / ns.length >= 95;
+    if (!top && !qual) return;
+    const r = CONQUISTAS.de({ mat: c.mat, nome: c.nome, op: c.op }); if (!r) return;
+    const ganhos = r.lado.filter(t => t.ativo).concat(r.centro.ativo ? [r.centro] : []);
+    if (ganhos.length) lista.push({ c, r, ganhos });
+  });
+  const ops = [...new Set(lista.map(x => x.r.op))].sort();
+  $c('cfgConqOp').innerHTML = ops.length > 1 ? ['', ...ops].map(o => `<button type="button" class="pj-pill${o === opConq ? ' sel' : ''}" data-op="${escH(o)}">${o || 'Todas'}</button>`).join('') : '';
+  $c('cfgConqOp').querySelectorAll('[data-op]').forEach(b => b.onclick = () => { opConq = b.dataset.op; renderConquistas(); });
+  const vis = lista.filter(x => !opConq || x.r.op === opConq).sort((a, b) => (b.r.centro.ativo - a.r.centro.ativo) || b.ganhos.length - a.ganhos.length || String(a.c.nome).localeCompare(String(b.c.nome), 'pt-BR'));
+  // quantos têm cada troféu
+  const porT = new Map(); vis.forEach(x => x.ganhos.forEach(t => { const k = t.nome; porT.set(k, { t, n: ((porT.get(k) || {}).n || 0) + 1 }); }));
+  const med = t => `<span class="cq-med tf-${t.ic}" title="${escH(t.nome)}">${CONQUISTAS.simbolo(t.ic).replace('<svg ', '<svg class="sb" aria-hidden="true" ')}</span>`;
+  const mesRef = [...new Set(lista.map(x => x.r.mes))].sort().map(m => COMUM.mes(m, 'curto')).join(', ');
+  box.innerHTML = !vis.length ? '<p class="dica">Nenhum consultor acendeu troféus no relatório mais recente.</p>' : `
+    <div class="cq-resumo">${[...porT.values()].sort((a, b) => b.n - a.n).map(({ t, n }) => `<span>${med(t)}<b>${n}</b><small>${escH(t.nome)}</small></span>`).join('')}</div>
+    <p class="dica">${vis.length} consultor(es) com troféu · ${escH(mesRef)}</p>
+    <div class="tabela-wrap"><table class="tabela cq-tab"><thead><tr><th>Consultor</th><th>Operação</th><th>Supervisor</th><th>Troféus</th><th class="dir">Total</th><th></th></tr></thead><tbody>
+    ${vis.map(x => `<tr class="${x.r.centro.ativo ? 'cq-dest' : ''}"><td><b>${escH(COMUM.tit(x.c.nome))}</b>${x.r.centro.ativo ? ' <span class="cq-selo">Destaque do mês</span>' : ''}</td><td>${escH(x.r.op)}</td><td>${escH(COMUM.tit(x.c.supervisor || ''))}</td><td><span class="cq-meds">${x.ganhos.map(med).join('')}</span></td><td class="dir"><b>${x.ganhos.length}</b>/7</td><td class="dir"><button type="button" class="btn btn-sec btn-mini" data-ver="${escH(x.c.mat || x.c.nome)}">Ver</button></td></tr>`).join('')}</tbody></table></div>`;
+  box.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => CONQUISTAS.ver(b.dataset.ver));
+}
+if ($c('cfgConqAtualizar')) $c('cfgConqAtualizar').onclick = renderConquistas;
 const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const quando = t => { if (!t) return '—'; const d = new Date(t); return isNaN(d) ? escH(t) : d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const online = () => window.NUVEM && NUVEM.ativo && NUVEM.ativo() && NUVEM.api;
@@ -242,7 +278,7 @@ async function renderServidor() {
     try { await entrarExt(); const r = await extApi('POST', '/migracao/limpar', { confirmar: 'APAGAR TUDO' }); log(`✔ Servidor externo limpo: ${Object.entries(r.apagados || {}).map(([k, v]) => `${k} ${v}`).join(' · ')}.`, 'ok'); } catch (e) { log('Erro: ' + esc2(e.message), 'ruim'); }
   };
 }
-document.addEventListener('aba-aberta', e => { if (e.detail === 'config') { renderServidor(); if (ehAdm()) renderSaude(); if (importa()) listarImportacoes(); } });
+document.addEventListener('aba-aberta', e => { if (e.detail === 'config') { renderServidor(); if (ehAdm()) renderSaude(); if (importa()) listarImportacoes(); setTimeout(renderConquistas, 50); } });
 document.addEventListener('aba-aberta', e => { if (e.detail === 'config') ajustar(); });
 if (pag.classList.contains('ativo')) ajustar();
 })();

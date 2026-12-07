@@ -1620,6 +1620,9 @@ function posicoesDe(md, linhas, d) {
   });
   return out;
 }
+/* consultores do relatório mais recente de cada operação (para a lista de conquistas em Configuração) */
+window.DES_CONSULTORES = () => { try { const D0 = lerRes(), ult = {}; (D0.dados || []).forEach(d => { const op = opDaLinha(d); if (!ult[op] || d.mes > ult[op]) ult[op] = d.mes; });
+  const vistos = new Set(); return (D0.dados || []).filter(d => d.mes === ult[opDaLinha(d)]).map(d => ({ mat: d.mat || '', nome: d.nome, supervisor: d.supervisor || '', op: opDaLinha(d), mes: d.mes })).filter(x => { const k = x.mat || norm(x.nome); if (vistos.has(k)) return false; vistos.add(k); return true; }); } catch (e) { return []; } };
 window.DES_PESSOA = quem => {
   try {
     const D0 = lerRes(), alvoM = String((quem && quem.mat) || '').trim(), alvoN = norm((quem && quem.nome) || '');

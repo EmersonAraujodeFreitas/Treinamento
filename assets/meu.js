@@ -121,6 +121,14 @@ function htmlTrofeus(t, mesRot) {
       ${t.lado.map((tf, i) => no(tf, pos[i], i + 1)).join('')}${no(t.centro, { x: 50, y: 50 }, 7)}</div>
     <div class="tfm-leg"><b>${total} de 7 conquistas</b><small class="tfm-op">${esc(t.op)}</small><small>${total === 7 ? 'Coleção completa!' : total ? 'Passe o mouse para ver como ganhar os outros' : 'Passe o mouse e descubra como ganhar'}</small>${mesRot ? `<small>${esc(mesRot)}</small>` : ''}</div></div>`;
 }
+/* conquistas de qualquer consultor (mesma regra da tela dele) — usado em Configuração */
+function conquistasDe(p, monsTodas) {
+  const des = window.DES_PESSOA ? DES_PESSOA(p) : { meses: [] }; const atual = des.meses[0] || null, ant = des.meses[1] || null;
+  if (!atual) return null;
+  const mons = (monsTodas || (window.MON_PESSOA ? MON_PESSOA(p) : [])).filter(m => String(m.data).startsWith(atual.mes));
+  return { ...trofeus(atual, ant, mons, p.operacao || p.op), mes: atual.mes };
+}
+window.CONQUISTAS = { de: conquistasDe, simbolo: ic => SIMB[ic] || SIMB.taca, ver: id => { alvo = String(id || ''); if (A.abrirSecao) A.abrirSecao('consultor'); if (A.abrirAba) A.abrirAba('meu'); render(); } };
 function render() {
   const eu = quem();
   if (!eu.nome) { raiz.innerHTML = seletor() + (ehConsultor() ? '<div class="vazio"><b>Não encontrei o seu cadastro no BD da operação.</b><p>Fale com a sua supervisão para conferir o seu usuário.</p></div>' : `<div class="vazio"><b>${alvo ? 'Consultor não encontrado no BD.' : 'Escolha um consultor.'}</b><p>Digite o nome ou a matrícula acima para ver o resultado individual como ele vê.</p></div>`); ligarSeletor(); return; }
