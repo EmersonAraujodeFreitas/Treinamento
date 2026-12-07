@@ -220,7 +220,9 @@ function abrirAba(nome, secao) {
   $$('#menuSecoes .sec').forEach(b => b.classList.toggle('ativa', b.dataset.secao === secaoAtual));
   $$('.aba').forEach(b => b.classList.toggle('ativa', b.dataset.aba === nome));
   $$('.painel').forEach(p => p.classList.toggle('ativo', p.id === 'aba-' + nome));
-  porId('marcaSub').textContent = sec ? (sec.abas.length > 1 ? `${sec.nome} · ${(ROT_ABA[nome] || [nome])[0]}` : sec.nome) : 'Painel de Controle';
+  // trilha no topo: ícone e nome da seção › guia aberta
+  porId('marcaSub').innerHTML = sec ? `<i class="mc-ic" data-ic="${sec.ic}"></i><em class="mc-sec">${esc(sec.nome)}</em>${sec.abas.length > 1 ? `<i class="mc-sep" aria-hidden="true">›</i><em class="mc-aba">${esc((ROT_ABA[nome] || [nome])[0])}</em>` : `<em class="mc-aba mc-desc">${esc(sec.sub)}</em>`}` : 'Painel de Controle';
+  if (window.G && G.icones) G.icones(porId('marcaSub'));
   document.body.dataset.secao = secaoAtual;
   montarTopo();
   if (nome === 'dashboard') renderDashboard();
@@ -241,6 +243,8 @@ function abrirAba(nome, secao) {
    em vez de sair do site. */
 const NAV = { restaurando: false, ignorar: 0, n: (history.state && history.state.n) || 0, dlgs: [] };
 function atualizarVoltar() { const b = porId('btnVoltar'); if (b) b.hidden = !(NAV.n > 0); }
+// clicar na logo leva à página inicial do perfil (a primeira seção que o perfil enxerga)
+{ const m = porId('marcaInicio'); if (m) m.addEventListener('click', e => { e.preventDefault(); document.body.classList.remove('menu-aberto'); abrirInicio(); }); }
 // passo dentro da guia atual (ex.: ficha aberta no Buscar); substituir = atualiza o passo atual sem criar outro
 function passo(extra, substituir) {
   const st = history.state || {};

@@ -2769,3 +2769,24 @@ details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:non
 .btn-voltar:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .btn-voltar[hidden]{display:none}
 @media (max-width:640px){.btn-voltar span{display:none}.btn-voltar{width:40px;padding:0;justify-content:center}}
+
+/* marca no topo: clicável (página inicial do perfil) e trilha seção › guia */
+a.marca{color:inherit;text-decoration:none;border-radius:12px;padding:4px 10px 4px 4px;margin-left:-4px;transition:background .18s ease}
+a.marca:hover{background:rgba(255,255,255,.06)}
+a.marca:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.topo .logo-video{transition:transform .35s cubic-bezier(.3,1.6,.5,1),filter .25s ease}
+a.marca:hover .logo-video{transform:scale(1.08) rotate(-4deg);filter:drop-shadow(0 0 8px rgba(255,210,63,.45))}
+.topo .logo-nome{transition:letter-spacing .25s ease,color .2s ease}
+a.marca:hover .logo-nome{letter-spacing:3px;color:#ffd23f}
+.topo .marca-area{gap:3px}
+.topo .marca-area .mc-tit{font-size:16px;font-weight:700;letter-spacing:.2px;line-height:1.15;color:#fff}
+.topo .marca-area .mc-trilha{display:flex!important;align-items:center;gap:6px;font-size:12px;line-height:1.2;color:#a9bad0}
+.mc-trilha em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-trilha .mc-sec{color:#ffd23f;font-weight:700;letter-spacing:.3px;flex:none}
+.mc-trilha .mc-aba{color:#dbe6f3;font-weight:500;min-width:0}
+.mc-trilha .mc-desc{color:#a9bad0;font-weight:400}
+.mc-trilha .mc-sep{font-style:normal;color:#6f86a3;font-size:14px;line-height:1;flex:none}
+.mc-trilha .mc-ic{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;background:rgba(255,210,63,.16);color:#ffd23f;flex:none}
+.mc-trilha .mc-ic svg,.mc-trilha .mc-ic .ic{width:13px;height:13px;stroke:currentColor}
+@media (max-width:760px){.topo .marca-area .mc-trilha{display:none!important}}
+@media (prefers-reduced-motion:reduce){a.marca:hover .logo-video{transform:none}}

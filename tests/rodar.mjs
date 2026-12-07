@@ -179,6 +179,8 @@ try {
       ok(await aba() === 'config', 'botão Voltar do site volta mais uma etapa');
       await pg.evaluate(() => APP.abrirAba('buscar')); await pg.evaluate(() => document.querySelector('dialog').showModal()); await pg.goBack(); await pg.waitForTimeout(300);
       ok(await pg.evaluate(() => !document.querySelector('dialog[open]')) && await aba() === 'buscar', 'voltar com uma janela aberta só fecha a janela');
+      await pg.click('#marcaInicio'); await pg.waitForTimeout(300);
+      ok(await pg.$eval('#menuSecoes .sec.ativa', e => e.dataset.secao) === await pg.$eval('#menuSecoes .sec:not([data-secao="buscar"])', e => e.dataset.secao), 'clicar na logo abre a página inicial do perfil');
       await b.close();
     }
   }
