@@ -1860,7 +1860,7 @@ function processarMon(arq, aba, iCab, cab, m) {
     if (m.nota >= 0) { const raw = l[m.nota]; const n = typeof raw === 'number' ? raw : A.num(String(raw ?? '').replace('%', '')); if (n !== null && isFinite(n)) nota = Math.round(n * escala * 10) / 10; }
     const nome = c ? c.nome : nomeTxt.toUpperCase();
     if (!c) fora.add(nome || matTxt);
-    regs.push([data, nome, (c && c.mat) || matTxt, (m.sup >= 0 && cel(l, m.sup).toUpperCase()) || (c && c.supervisor) || '', cel(l, m.aval), cel(l, m.canal), cel(l, m.at).slice(0, 60), nota, cel(l, m.pos).slice(0, 150), cel(l, m.mel).slice(0, 150),
+    regs.push([data, nome, (c && c.mat) || matTxt, (m.sup >= 0 && cel(l, m.sup).toUpperCase()) || (c && c.supervisor) || '', cel(l, m.aval), cel(l, m.canal), cel(l, m.at).slice(0, 60), nota, cel(l, m.pos).slice(0, 2000), cel(l, m.mel).slice(0, 2000),
       ...cls.crit.map(([, i]) => { const v = confDe(l[i]); return v === undefined ? null : v; }),
       ...cls.num.map(([, i]) => { const v = typeof l[i] === 'number' ? l[i] : A.num(String(l[i] ?? '').replace('%', '')); return v === null || !isFinite(v) ? null : Math.round(v * 10000) / 10000; }),
       ...cls.cat.map(([, i]) => cel(l, i).slice(0, 60) || null)]);
