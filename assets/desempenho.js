@@ -282,6 +282,20 @@ function lerConsolidado(aba, iCab) {
     const ant = mets.filter(m => m.grupo === grupo && m.tipo !== 'quartil').pop();
     mets.push({ coluna: j, grupo, sub: subNome(sOrig), gOrig: tpl ? tpl.t : (usarLinhaGrupo && g ? g : 'OUTROS'), sOrig: sOrig.toUpperCase(), ref: ant ? ant.sub : '', tipo, sentido: tpl ? tpl.sentido : (tipo === 'quartil' ? -1 : 0) });
   }
+  // Serviços: o 2º bloco de aceites/matrículas "reingresso" é o de calouros; o quartil logo depois de
+  // revertidos/cancelados é da retenção; o 2º par revertidos/cancelados são as taxas (%)
+  const vistoS = {};
+  mets.forEach((m, i) => {
+    const sk = chaveCab(m.sOrig), ant = mets[i - 1];
+    const blocoR = sk.match(/^(aceites|matricula) reingresso/);
+    if (blocoR) { const base = blocoR[1] === 'aceites' ? 'Aceite' : 'Matrícula', k = base + '|' + sk;
+      if (vistoS[k]) { m.grupo = base + ' calouros'; m.gOrig = (base === 'Aceite' ? 'ACEITES' : 'MATRÍCULA') + ' CALOUROS'; m.sub = m.sub.replace(/reingresso/i, 'calouros'); m.sOrig = m.sOrig.replace(/REINGRESSO/i, 'CALOUROS'); m.tipo = 'somar'; m.sentido = 1; } else vistoS[k] = 1; }
+    if (/^(revertidos|cancelados)$/.test(sk)) { const rev = sk === 'revertidos';
+      if (vistoS['r|' + sk]) { m.grupo = 'Retenção'; m.gOrig = 'RETENÇÃO'; m.sub = rev ? 'Taxa de revertido' : 'Taxa de cancelamento'; m.sOrig = m.sub.toUpperCase(); m.tipo = 'pct'; m.sentido = rev ? 1 : -1; }
+      else { vistoS['r|' + sk] = 1; m.grupo = 'Retenção'; m.gOrig = 'RETENÇÃO'; m.sentido = rev ? 1 : -1; } }
+    if (m.tipo === 'quartil' && ant && ant.tipo !== 'quartil' && (/calouros/.test(ant.grupo) || ant.grupo === 'Retenção')) m.grupo = ant.grupo;
+    if (m.tipo === 'quartil' && ant && ant.tipo !== 'quartil') m.ref = ant.grupo === m.grupo ? ant.sub : m.ref;
+  });
   const qPorGrupo = {}; mets.forEach(m => { if (m.tipo === 'quartil') qPorGrupo[m.grupo] = (qPorGrupo[m.grupo] || 0) + 1; });
   const usados = new Set();
   mets.forEach(m => {
@@ -409,6 +423,9 @@ function pesoDe(mt, mets) {
 }
 function agregar(mt, linhas, mets) {
   if (mt.tipo === 'quartil' || mt.tipo === 'texto') return null;
+  // taxas da retenção: calculadas do total (revertidos ÷ pedidos), não pela média das taxas de cada um
+  if (mt.grupo === 'Retenção' && /^taxa/.test(norm(mt.sub)) && mets) { const r = achar(mets, 'Retenção', 'revertidos'), c = achar(mets, 'Retenção', 'cancelados');
+    if (r && c) { const sm = m => linhas.reduce((a, d) => { const v = V(d, m); return a + (typeof v === 'number' && isFinite(v) ? v : 0); }, 0); const R = sm(r), C = sm(c); return R + C ? (/revert/.test(norm(mt.sub)) ? R : C) / (R + C) : null; } }
   const xs = linhas.map(d => [V(d, mt), d]).filter(([v]) => v !== null && v !== undefined && isFinite(v));
   if (!xs.length) return null;
   if (['somar', 'tempo', 'contar', 'contarSe'].includes(mt.tipo)) return xs.reduce((a, [v]) => a + v, 0);
@@ -811,10 +828,12 @@ function atingimento(rot, v, metas) {
    Clique filtra o painel inteiro: supervisor, faixa de quartil ou consultor. Clicar de novo no mesmo
    item ou apertar Esc desfaz (o Esc desfaz o último filtro). Clicar numa barra de indicador muda o
    foco do recorte por supervisor e do ranking de consultores. */
-const estP = { ies: '', sup: '', cons: '', q: null, foco: '', pilha: [] };
+const estP = { op: 'Admissão', ies: '', sup: '', cons: '', q: null, foco: '', pilha: [], qInd: 'geral' };
 const PAUSAS = [['media almoco', 'Almoço'], ['media banheiro', 'Banheiro'], ['media canais digitais', 'Canais digitais'], ['media falha sistemica', 'Falha sistêmica'], ['media feedback', 'Feedback'], ['ginastica laboral', 'Ginástica'], ['media lanche', 'Lanche'], ['media particular', 'Particular'], ['media descanso', 'Descanso'], ['media treinamento', 'Treinamento']];
 const CANAIS = [['inbound', 'Inbound'], ['ligacao manual', 'Ligação manual'], ['botmaker', 'Botmaker'], ['outbound', 'Outbound'], ['outbound finalizadas', 'Out. finalizadas'], ['outbound n finalizadas', 'Out. não finaliz.']];
 const COR_Q = ['#12a150', '#7cb342', '#f2a900', '#e0443e'];
+// mês atual: cores do tema (uma por categoria); mês anterior: cinza
+const PJ_COR = ['var(--s1)', 'var(--s3)', 'var(--marca)', 'var(--s2)', '#7a5af5', '#0f9aa8', 'var(--marca-acento)', '#d6457a', '#5b6ee1', '#2f9e44'];
 const mmss = s => { if (s === null || s === undefined || !isFinite(s)) return '—'; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
 const horas = s => s === null || s === undefined || !isFinite(s) ? '—' : fmt(s / 3600, 0) + ' h';
 const mesCurtoP = m => m ? `${MESES[+m.slice(5, 7) - 1].slice(0, 3)}/${m.slice(2, 4)}` : '';
@@ -839,7 +858,7 @@ function pjBarras(el, cats, series, o) {
   const max = Math.max(...vals, 0) * 1.16 || 1, iw = W - pl - pr, ih = H - pt - pb, slot = iw / cats.length;
   const gw = Math.min(slot * .72, 40 * series.length + 6), bw = (gw - 5 * (series.length - 1)) / series.length;
   const y = v => pt + ih - Math.max(0, v) / max * ih, id = 'pjg' + (++pjSeq);
-  let s = `<svg class="gsvg pj-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}"><defs><linearGradient id="${id}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--s1)"/><stop offset="1" style="stop-color:var(--marca)"/></linearGradient><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--marca-acento)"/><stop offset="1" style="stop-color:#e0a800"/></linearGradient></defs>`;
+  let s = `<svg class="gsvg pj-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}"><defs>${cats.map((_, i) => `<linearGradient id="${id}c${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${PJ_COR[i % PJ_COR.length]}"/><stop offset="1" style="stop-color:${PJ_COR[i % PJ_COR.length]};stop-opacity:.62"/></linearGradient>`).join('')}</defs>`;
   [.5, 1].forEach(t => s += `<line class="g-grade" x1="${pl}" x2="${W - pr}" y1="${y(max / 1.16 * t)}" y2="${y(max / 1.16 * t)}"/>`);
   cats.forEach((c, i) => {
     const x0 = pl + slot * i + (slot - gw) / 2, sel = o.sel === i;
@@ -847,7 +866,7 @@ function pjBarras(el, cats, series, o) {
     series.forEach((se, k) => {
       const v = se.valores[i]; if (v === null || v === undefined || !isFinite(v)) return;
       const x = x0 + k * (bw + 5), yy = y(v), h = pt + ih - yy, r = Math.min(6, bw / 2, h);
-      s += `<g data-tip="${esc(`<b>${esc(c)}</b><br>${esc(se.nome)}: ${o.fmt(v)}`)}"><path class="pj-bar${se.fraco ? ' fraco' : ''}" style="--d:${(i * series.length + k) * 30}ms" ${se.fraco ? '' : `fill="url(#${id}${sel ? 's' : 'a'})"`} d="M${x},${pt + ih}V${yy + r}Q${x},${yy} ${x + r},${yy}H${x + bw - r}Q${x + bw},${yy} ${x + bw},${yy + r}V${pt + ih}Z"/>
+      s += `<g data-tip="${esc(`<b>${esc(c)}</b><br>${esc(se.nome)}: ${o.fmt(v)}`)}"><path class="pj-bar${se.fraco ? ' fraco' : ''}" style="--d:${(i * series.length + k) * 30}ms" ${se.fraco ? '' : `fill="url(#${id}c${i})"`} d="M${x},${pt + ih}V${yy + r}Q${x},${yy} ${x + r},${yy}H${x + bw - r}Q${x + bw},${yy} ${x + bw},${yy + r}V${pt + ih}Z"/>
         <text class="pj-val${se.fraco ? ' fraco' : ''}" x="${x + bw / 2}" y="${yy - 6}" text-anchor="middle" style="font-size:${bw < 22 ? 9.5 : 11}px">${o.fmt(v)}</text></g>`;
     });
     const rot = c.length > 12 && slot < 92 ? c.slice(0, 10) + '…' : c;
@@ -856,12 +875,16 @@ function pjBarras(el, cats, series, o) {
   el.innerHTML = s + `<line class="g-base" x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}"/></svg>`;
   el.querySelectorAll('.pj-cat').forEach(g => { const f = () => o.clique(+g.dataset.i); g.addEventListener('click', f); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f(); } }); });
 }
+const opSel = () => `<div class="pj-ops" role="tablist">${['Admissão', 'Serviços'].map(o => `<button type="button" role="tab" class="pj-op${estP.op === o ? ' sel' : ''}" data-op="${o}">${o}<small>${o === 'Admissão' ? 'Captação' : 'Permanência'}</small></button>`).join('')}</div>`;
+const ligarOp = () => raiz.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { if (estP.op === b.dataset.op) return; Object.assign(estP, { op: b.dataset.op, sup: '', cons: '', q: null, foco: '', pilha: [] }); render(); });
 function renderPlanej() {
   D = Object.assign(vazio(), ler(KEY, {}) || {});
   const fontes = Object.keys(D.modelos).filter(f => D.modelos[f].consolidado);
-  const adm = d => opDaLinha(d) === 'Admissão';
+  if (!['Admissão', 'Serviços'].includes(estP.op)) estP.op = 'Admissão';
+  const serv = estP.op === 'Serviços', OPC = estP.op;
+  const adm = d => opDaLinha(d) === OPC;
   const fonte = fontes.sort((a, b) => D.dados.filter(d => d.fonte === b && adm(d)).length - D.dados.filter(d => d.fonte === a && adm(d)).length)[0];
-  if (!fonte || !D.dados.some(d => d.fonte === fonte && adm(d))) { raiz.innerHTML = `<div class="cab-pagina"><div><h1>Planejamento</h1><p class="sub">Admissão · aba Performance Agentes</p></div></div><div class="vazio"><b>Nenhum relatório de Admissão importado.</b><p>Em <b>Configuração</b>, clique em <b>Importar relatório</b> e escolha Admissão.</p></div>`; return; }
+  if (!fonte || !D.dados.some(d => d.fonte === fonte && adm(d))) { raiz.innerHTML = `<div class="cab-pagina"><div><h1>Planejamento</h1><p class="sub">Admissão · aba Performance Agentes</p></div></div><div class="vazio"><b>Nenhum relatório de ${OPC} importado.</b><p>Em <b>Configuração</b>, clique em <b>Importar relatório</b> e escolha ${OPC}.</p></div>${opSel()}`; ligarOp(); return; }
   const todas = metricasDe(fonte), M = (g, s) => achar(todas, g, s);
   const Q = (g, n = 0) => todas.filter(m => m.grupo === g && m.tipo === 'quartil')[n] || null;
   const doFonte = D.dados.filter(d => d.fonte === fonte && adm(d));
@@ -872,22 +895,34 @@ function renderPlanej() {
   const qn = (d, qm) => +((String(V(d, qm) || '').match(/[1-4]/) || [0])[0]);
   const qmQ = estP.q ? todas.find(m => m.rotulo === estP.q.rot) : null;
   // filtro em camadas: o recorte por supervisor ignora o próprio supervisor; o ranking ignora o consultor
-  const filtra = (l, sem = '') => l.filter(d => (!estP.ies || iesL(d) === estP.ies) && (sem === 'sup' || !estP.sup || d.supervisor === estP.sup) && (sem === 'cons' || !estP.cons || d.nome === estP.cons) && (!qmQ || qn(d, qmQ) === estP.q.n));
+  const filtra = (l, sem = '') => l.filter(d => (sem === 'ies' || !estP.ies || iesL(d) === estP.ies) && (sem === 'sup' || !estP.sup || d.supervisor === estP.sup) && (sem === 'cons' || !estP.cons || d.nome === estP.cons) && (!qmQ || qn(d, qmQ) === estP.q.n));
   const doMes = doFonte.filter(d => d.mes === est.mes);
   const ls = filtra(doMes), la = mesAnt ? filtra(doFonte.filter(d => d.mes === mesAnt)) : [];
-  const ag = (mt, l) => mt ? agregar(mt, l, todas) : null;
+  const ag = (mt, l) => { if (!mt) return null; if (mt.partes) { const xs = mt.partes.map(p => agregar(p, l, todas)).filter(v => v !== null); return xs.length ? xs.reduce((a, b) => a + b, 0) : null; } return agregar(mt, l, todas); };
+  const valD = (d, mt) => { if (!mt) return null; if (!mt.partes) return V(d, mt); const xs = mt.partes.map(p => V(d, p)).filter(v => v !== null && v !== undefined && isFinite(v)); return xs.length ? xs.reduce((a, b) => a + b, 0) : null; };
+  const soma = (rot, ...ps) => { const pp = ps.filter(Boolean); return pp.length ? { rotulo: rot, grupo: 'Soma', sub: rot, tipo: 'somar', sentido: 1, partes: pp } : null; };
+  const RA = s2 => M('Aceite reingresso', 'aceites reingresso - ' + s2), RM = s2 => M('Matrícula reingresso', 'matricula reingresso - ' + s2);
+  const CA = s2 => M('Aceite calouros', 'aceites calouros - ' + s2), CM = s2 => M('Matrícula calouros', 'matricula calouros - ' + s2);
+  const AC = serv ? s2 => soma('Aceites ' + s2.toUpperCase(), RA(s2), CA(s2)) : s2 => M('Aceite', s2);
+  const MA = serv ? s2 => soma('Matrículas ' + s2.toUpperCase(), RM(s2), CM(s2)) : s2 => M('Matrícula', s2);
+  const PSEUDO = serv ? ['gp', 'ead', 'gsp', 'total'].flatMap(k => [AC(k), MA(k)]).filter(Boolean) : [];
   const txt = (mt, v) => v === null || v === undefined ? '—' : mt.tipo === 'tempo' ? horas(v) : ehTempo(mt.tipo) ? mmss(v) : valorTxt(mt, v);
   const fdel = (mt, l1, l0) => { if (!mt || !l0.length) return ''; const v = ag(mt, l1), a = ag(mt, l0); return v === null || a === null ? '' : DB.delta(v, a, mt.sentido ?? 0, mt.tipo === 'pct' ? 'pct' : ehTempo(mt.tipo) ? 'tempo' : ''); };
-  const foco = todas.find(m => m.rotulo === estP.foco) || M('Chamadas', 'total') || todas.find(m => m.tipo !== 'quartil');
+  const foco = todas.concat(PSEUDO).find(m => m.rotulo === estP.foco) || M('Chamadas', 'total') || todas.find(m => m.tipo !== 'quartil');
   const sups = [...new Set(doMes.filter(d => !estP.ies || iesL(d) === estP.ies).map(d => d.supervisor).filter(Boolean))].sort(cmpTxt);
   const temV = mt => mt && (ag(mt, ls) !== null || (la.length && ag(mt, la) !== null));
   // KPIs do topo (clique muda o foco)
-  const KP = [[M('Chamadas', 'total'), 'Chamadas'], [M('Chamadas', 'efetividade'), 'Efetividade'], [M('Aceite', 'total'), 'Aceites'], [M('Matrícula', 'total'), 'Matrículas'], [M('Ponto', 'abs'), 'ABS'], [M('C-SAT', 'c-sat final'), 'C-SAT final'], [M('Qualidade', 'nota monitor'), 'Nota monitor'], [M('Aderência', 'aderencia'), 'Aderência'], [M('HubSpot', 'criacao de lead'), 'Leads HubSpot']].filter(([m]) => temV(m));
-  const chips = [estP.sup && ['sup', 'Supervisor: ' + tituloN(estP.sup)], estP.q && ['q', `Q${estP.q.n} · ${estP.q.nome}`], estP.cons && ['cons', 'Consultor: ' + tituloN(estP.cons)]].filter(Boolean);
+  const KP = (serv ? [[M('Chamadas', 'total'), 'Chamadas'], [M('Chamadas', 'efetividade'), 'Efetividade'], [AC('total'), 'Aceites'], [MA('total'), 'Matrículas'], [M('Retenção', 'revertidos'), 'Revertidos'], [M('Retenção', 'taxa de revertido'), 'Taxa revertido'], [M('Ponto', 'abs'), 'ABS'], [M('C-SAT', 'c-sat final'), 'C-SAT final'], [M('Qualidade', 'nota monitor'), 'Nota monitor']]
+    : [[M('Chamadas', 'total'), 'Chamadas'], [M('Chamadas', 'efetividade'), 'Efetividade'], [M('Aceite', 'total'), 'Aceites'], [M('Matrícula', 'total'), 'Matrículas'], [M('Ponto', 'abs'), 'ABS'], [M('C-SAT', 'c-sat final'), 'C-SAT final'], [M('Qualidade', 'nota monitor'), 'Nota monitor'], [M('Aderência', 'aderencia'), 'Aderência'], [M('HubSpot', 'criacao de lead'), 'Leads HubSpot']]).filter(([m]) => temV(m));
+  const chips = [estP.ies && ['ies', 'IES: ' + (estP.ies === 'UJ' ? 'Unijorge' : 'UVA')], estP.sup && ['sup', 'Supervisor: ' + tituloN(estP.sup)], estP.q && ['q', `Q${estP.q.n} · ${estP.q.nome}`], estP.cons && ['cons', 'Consultor: ' + tituloN(estP.cons)]].filter(Boolean);
   const cards = [], graficos = [];
   const card = (id, span, ic, tit, sub, corpo, extra = '') => { if (corpo) cards.push(`<article class="pj-c pj-s${span}" id="${id}"><header><span class="pj-ic">${G.ic(ic)}</span><div><h3>${tit}</h3>${sub ? `<p>${sub}</p>` : ''}</div>${extra ? `<div class="pj-hx">${extra}</div>` : ''}</header>${corpo}</article>`); };
   const stat = (mt, rot) => temV(mt) ? `<button type="button" class="pj-st${foco === mt ? ' sel' : ''}" data-foco="${esc(mt.rotulo)}"><small>${esc(rot)}</small><b>${txt(mt, ag(mt, ls))}</b>${fdel(mt, ls, la)}</button>` : '';
-  const grafico = (id, serie, fmtF, altura) => { const s = serie.filter(([mt]) => temV(mt)); if (!s.length) return ''; graficos.push({ id, serie: s, f: fmtF, altura }); return `<div class="pj-gr" id="${id}"></div>`; };
+  const grafico = (id, serie, fmtF, altura) => { let s = serie.filter(([mt]) => temV(mt)); if (!s.length) return '';
+    // tempo médio acima de 12 h é erro da base (ex.: Botmaker de Serviços): fica fora do gráfico, com aviso
+    const fora = fmtF === mmss ? s.filter(([mt]) => (ag(mt, ls) || 0) > 43200) : []; s = s.filter(x => !fora.includes(x));
+    if (s.length) graficos.push({ id, serie: s, f: fmtF, altura });
+    return (s.length ? `<div class="pj-gr" id="${id}"></div>` : '') + (fora.length ? `<p class="pj-aviso">${G.ic('alert')} ${fora.map(([mt, r2]) => `<b>${esc(r2)}</b> fora do gráfico: a base traz ${esc(hms(ag(mt, ls)))} de tempo médio, valor fora do normal`).join(' · ')}</p>` : ''); };
   const fPct = v => fmt(v * 100, 1) + '%', fN = v => fmt(v, 0);
   card('pjCh', 8, 'headset', 'Chamadas atendidas', 'Volume por canal', grafico('gCh', CANAIS.map(([k, r]) => [M('Chamadas', k), r]), fN, 210), stat(M('Chamadas', 'total'), 'Total') + stat(M('Chamadas', 'efetividade'), 'Efetividade'));
   // recorte por supervisor do indicador em foco (clique filtra)
@@ -898,30 +933,61 @@ function renderPlanej() {
   card('pjSup', 4, 'users', 'Por supervisor', `${esc(foco ? rotCurto(foco) : '')} · clique para filtrar`, supL.length ? `<div class="pj-lista">${supL.map(x => `<button type="button" class="pj-lin${estP.sup === x.s ? ' sel' : ''}" data-sup="${esc(x.s)}"><span>${esc(tituloN(x.s))}<small>${x.n}</small></span><i style="--w:${Math.max(3, Math.abs(x.v) / mxS * 100)}%"></i><b>${txt(foco, x.v)}</b></button>`).join('')}</div>` : '');
   card('pjTma', 6, 'clock', 'Tempo médio de atendimento', 'Por canal · ponderado pelas chamadas', grafico('gTma', CANAIS.map(([k, r]) => [M('TMA', k), r]), mmss, 190));
   card('pjTpc', 6, 'clock', 'Tabulação pós-chamada', 'Por canal · menor é melhor', grafico('gTpc', [['inbound', 'Inbound'], ['ligacao manual', 'Ligação manual'], ['outbound', 'Outbound'], ['outbound finalizadas', 'Out. finalizadas'], ['outbound n finalizadas', 'Out. não finaliz.']].map(([k, r]) => [M('Pós-chamada', k), r]), mmss, 190), stat(M('Pós-chamada', 'total'), 'Total'));
-  card('pjAce', 4, 'check', 'Aceite', 'Por modalidade', grafico('gAce', [[M('Aceite', 'gp'), 'GP'], [M('Aceite', 'ead'), 'EAD'], [M('Aceite', 'gsp'), 'GSP']], fN, 170), stat(M('Aceite', 'total'), 'Total'));
-  card('pjMat', 4, 'award', 'Matrícula', 'Por modalidade', grafico('gMat', [[M('Matrícula', 'gp'), 'GP'], [M('Matrícula', 'ead'), 'EAD'], [M('Matrícula', 'gsp'), 'GSP'], [M('Matrícula', 'pead'), 'PEAD']], fN, 170), stat(M('Matrícula', 'total'), 'Total'));
-  card('pjRe', 4, 'award', 'Reingresso e medicina', 'Matrículas de reingresso · volume de medicina', grafico('gRe', [[M('Reingresso', 'matricula gp'), 'Reingr. GP'], [M('Reingresso', 'matricula ead'), 'Reingr. EAD/Semi'], [M('Medicina', 'inscricao medicina'), 'Insc. medicina'], [M('Medicina', 'matricula medicina'), 'Mat. medicina']], fN, 170));
-  card('pjCsat', 4, 'star', 'Pesquisa de satisfação', 'C-SAT', grafico('gCsat', [[M('C-SAT', 'c-sat envio'), 'Envio'], [M('C-SAT', 'c-sat nota'), 'Nota'], [M('C-SAT', 'c-sat final'), 'Final']], fPct, 170));
-  card('pjQual', 4, 'check', 'Qualidade', 'Notas de monitoria', grafico('gQual', [[M('Qualidade', 'nota supervisor'), 'Supervisor'], [M('Qualidade', 'nota monitor'), 'Monitor']], fPct, 170));
-  card('pjSc', 4, 'activity', 'Shortcall', 'Chamadas muito curtas · menor é melhor', grafico('gSc', [[M('Shortcall', 'outbound'), 'Outbound'], [M('Shortcall', 'inbound'), 'Inbound']], fPct, 170));
+  card('pjAce', serv ? 6 : 4, 'check', serv ? 'Aceite · reingresso + calouros' : 'Aceite', 'Por modalidade', grafico('gAce', [[AC('gp'), 'GP'], [AC('ead'), 'EAD'], [AC('gsp'), 'GSP']], fN, 170), stat(AC('total'), 'Total'));
+  card('pjMat', serv ? 6 : 4, 'award', serv ? 'Matrícula · reingresso + calouros' : 'Matrícula', 'Por modalidade', grafico('gMat', [[MA('gp'), 'GP'], [MA('ead'), 'EAD'], [MA('gsp'), 'GSP'], [serv ? null : M('Matrícula', 'pead'), 'PEAD']], fN, 170), stat(MA('total'), 'Total'));
+  if (serv) {
+    card('pjReA', 6, 'award', 'Reingresso · aceites', 'Por modalidade', grafico('gReA', [[RA('gp'), 'GP'], [RA('ead'), 'EAD'], [RA('gsp'), 'GSP']], fN, 170), stat(RA('total'), 'Total'));
+    card('pjReM', 6, 'award', 'Reingresso · matrículas', 'Por modalidade', grafico('gReM', [[RM('gp'), 'GP'], [RM('ead'), 'EAD'], [RM('gsp'), 'GSP']], fN, 170), stat(RM('total'), 'Total'));
+    card('pjCaA', 6, 'users', 'Calouros · aceites', 'Por modalidade', grafico('gCaA', [[CA('gp'), 'GP'], [CA('ead'), 'EAD'], [CA('gsp'), 'GSP']], fN, 170), stat(CA('total'), 'Total'));
+    card('pjCaM', 6, 'users', 'Calouros · matrículas', 'Por modalidade', grafico('gCaM', [[CM('gp'), 'GP'], [CM('ead'), 'EAD'], [CM('gsp'), 'GSP']], fN, 170), stat(CM('total'), 'Total'));
+    const rv = M('Retenção', 'revertidos'), cc = M('Retenção', 'cancelados');
+    card('pjRet', 8, 'target', 'Retenção', 'Pedidos de cancelamento revertidos × cancelados', grafico('gRet', [[rv, 'Revertidos'], [cc, 'Cancelados']], fN, 170), stat(M('Retenção', 'taxa de revertido'), 'Taxa revertido') + stat(M('Retenção', 'taxa de cancelamento'), 'Taxa cancelamento'));
+  } else card('pjRe', 4, 'award', 'Reingresso e medicina', 'Matrículas de reingresso · volume de medicina', grafico('gRe', [[M('Reingresso', 'matricula gp'), 'Reingr. GP'], [M('Reingresso', 'matricula ead'), 'Reingr. EAD/Semi'], [M('Medicina', 'inscricao medicina'), 'Insc. medicina'], [M('Medicina', 'matricula medicina'), 'Mat. medicina']], fN, 170));
+  card('pjCsat', 4, 'star', 'Pesquisa de satisfação', 'C-SAT', grafico('gCsat', [[M('C-SAT', 'c-sat envio'), 'Envio'], [M('C-SAT', 'c-sat nota'), 'Nota'], [M('C-SAT', 'c-sat bot'), 'Bot'], [M('C-SAT', 'c-sat final'), 'Final']], fPct, 170));
+  card('pjQual', serv ? 6 : 4, 'check', 'Qualidade', 'Notas de monitoria', grafico('gQual', [[M('Qualidade', 'nota supervisor'), 'Supervisor'], [M('Qualidade', 'nota monitor'), 'Monitor']], fPct, 170));
+  card('pjSc', serv ? 6 : 4, 'activity', 'Shortcall', 'Chamadas muito curtas · menor é melhor', grafico('gSc', [[M('Shortcall', 'outbound'), 'Outbound'], [M('Shortcall', 'inbound'), 'Inbound']], fPct, 170));
   card('pjPausa', 8, 'clock', 'Pausas', 'Tempo médio por tipo', grafico('gPausa', PAUSAS.map(([k, r]) => [M('Pausa', k), r]), mmss, 190), stat(M('Pausa', 'tempo em pausa'), 'Tempo em pausa'));
   // carga horária: realizado × esperado em barra de progresso
   const cT = M('Carga horária', 'total'), cE = M('Carga horária', 'esperado'), vT = ag(cT, ls), vE = ag(cE, ls);
   card('pjCarga', 4, 'calendar', 'Carga horária', 'Realizado × esperado', temV(cT) ? `<div class="pj-carga"><div class="pj-prog"><i style="width:${vE ? Math.min(100, vT / vE * 100) : 0}%"></i></div><p><b>${vE ? fmt(vT / vE * 100, 1) + '%' : '—'}</b> do esperado</p>
     <div class="pj-mini">${[[M('Carga horária', 'media'), 'Média/dia'], [cT, 'Realizado'], [cE, 'Esperado'], [M('Carga horária', 'dias'), 'Dias esperados']].filter(([m]) => temV(m)).map(([m, r]) => `<button type="button" class="pj-st${foco === m ? ' sel' : ''}" data-foco="${esc(m.rotulo)}"><small>${r}</small><b>${txt(m, ag(m, ls))}</b></button>`).join('')}</div></div>` : '');
   // quartis: cada faixa filtra o painel
-  const QS = [[Q('Ponto'), 'ABS'], [Q('C-SAT'), 'C-SAT'], [Q('Qualidade'), 'Qualidade'], [Q('Aceite'), 'Aceite'], [Q('Matrícula'), 'Matrícula'], [Q('Aderência'), 'Aderência'], [Q('Medicina', 0), 'Insc. medicina'], [Q('Medicina', 1), 'Mat. medicina']].filter(([qm]) => qm);
+  const QS = (serv ? [[Q('Ponto'), 'ABS'], [Q('C-SAT'), 'C-SAT'], [Q('Qualidade'), 'Qualidade'], [Q('Aceite reingresso'), 'Aceite reingr.'], [Q('Matrícula reingresso'), 'Matr. reingr.'], [Q('Aceite calouros'), 'Aceite calouros'], [Q('Matrícula calouros'), 'Matr. calouros'], [Q('Retenção', 0), 'Revertidos'], [Q('Retenção', 1), 'Cancelados']]
+    : [[Q('Ponto'), 'ABS'], [Q('C-SAT'), 'C-SAT'], [Q('Qualidade'), 'Qualidade'], [Q('Aceite'), 'Aceite'], [Q('Matrícula'), 'Matrícula'], [Q('Aderência'), 'Aderência'], [Q('Medicina', 0), 'Insc. medicina'], [Q('Medicina', 1), 'Mat. medicina']]).filter(([qm]) => qm);
   const baseQ = doMes.filter(d => (!estP.ies || iesL(d) === estP.ies) && (!estP.sup || d.supervisor === estP.sup));
   const linhasQ = QS.map(([qm, nome]) => { const c = [1, 2, 3, 4].map(n => baseQ.filter(d => qn(d, qm) === n).length), tot = c.reduce((a, b) => a + b, 0); if (!tot) return '';
     return `<div class="pj-ql"><span>${esc(nome)}</span><div class="pj-qb">${c.map((n, i) => n ? `<button type="button" class="${estP.q && estP.q.rot === qm.rotulo && estP.q.n === i + 1 ? 'sel' : ''}" style="flex:${n};--c:${COR_Q[i]}" data-q="${esc(qm.rotulo)}" data-qn="${i + 1}" data-qnome="${esc(nome)}" data-tip="${esc(`<b>${esc(nome)} · Q${i + 1}</b><br>${n} consultor(es) · ${fmt(n / tot * 100, 0)}%<br><small>clique para filtrar</small>`)}">Q${i + 1}<em>${n}</em></button>` : '').join('')}</div></div>`; }).join('');
   card('pjQ', 8, 'trophy', 'Quartis', 'Clique numa faixa para filtrar o painel por esses consultores', linhasQ ? `<div class="pj-qs">${linhasQ}</div>` : '');
+  /* ---- como nos gerenciais: Performance IES, Performance Supervisores e Quartil ---- */
+  const IND = (serv ? [[M('Chamadas', 'total'), 'Chamadas'], [M('Chamadas', 'efetividade'), 'Efetividade'], [M('TMA', 'outbound'), 'TMA outbound'], [M('Pós-chamada', 'total'), 'Pós-chamada'], [M('Ponto', 'abs'), 'ABS'], [M('C-SAT', 'c-sat final'), 'C-SAT final'], [M('Qualidade', 'nota monitor'), 'Nota monitor'], [AC('total'), 'Aceites'], [MA('total'), 'Matrículas'], [M('Retenção', 'revertidos'), 'Revertidos'], [M('Retenção', 'taxa de revertido'), 'Taxa revertido'], [M('Pausa', 'tempo em pausa'), 'Tempo em pausa']]
+    : [[M('Chamadas', 'total'), 'Chamadas'], [M('Chamadas', 'efetividade'), 'Efetividade'], [M('TMA', 'outbound'), 'TMA outbound'], [M('Pós-chamada', 'total'), 'Pós-chamada'], [M('Ponto', 'abs'), 'ABS'], [M('C-SAT', 'c-sat final'), 'C-SAT final'], [M('Qualidade', 'nota monitor'), 'Nota monitor'], [M('Aceite', 'total'), 'Aceites'], [M('Matrícula', 'total'), 'Matrículas'], [M('Aderência', 'aderencia'), 'Aderência'], [M('HubSpot', 'criacao de lead'), 'Leads'], [M('Pausa', 'tempo em pausa'), 'Tempo em pausa']]).filter(([m]) => temV(m));
+  // Performance IES: UVA × Unijorge lado a lado (clique na IES filtra)
+  const baseIes = filtra(doMes, 'ies'), iesG = ['UVA', 'UJ'].map(k => ({ k, nome: k === 'UJ' ? 'Unijorge' : 'UVA', l: baseIes.filter(d => iesL(d) === k) })).filter(x => x.l.length);
+  if (iesG.length) { const vsI = IND.map(([m]) => iesG.map(x => ag(m, x.l)));
+    card('pjIesT', 12, 'layers', 'Performance por IES', 'Como no gerencial · ▲ = melhor IES no indicador · clique na IES para filtrar', `<div class="pj-tabw"><table class="pj-tab pj-ies"><thead><tr><th>IES</th><th>Cons.</th>${IND.map(([, r2]) => `<th>${esc(r2)}</th>`).join('')}</tr></thead><tbody>${iesG.map((x, xi) => `<tr><td><button type="button" class="pj-th${estP.ies === x.k ? ' sel' : ''}" data-ies="${x.k}">${x.nome}</button></td><td>${x.l.length}</td>${IND.map(([m], k) => { const v = vsI[k][xi], ok = vsI[k].filter(y => y !== null), bom = ok.length > 1 && (m.sentido ?? 1) !== 0 ? ((m.sentido ?? 1) < 0 ? Math.min(...ok) : Math.max(...ok)) : null; return `<td class="${bom !== null && v === bom ? 'pj-melhor' : ''}">${txt(m, v)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`); }
+  // Performance Supervisores: mapa de calor (verde = melhor da coluna, vermelho = pior; clique filtra)
+  const supsT = Object.entries(porSup).map(([s2, l]) => ({ s: s2, l, ies: [...new Set(l.map(iesL))].join('/') })).sort((a, b) => cmpTxt(a.ies + a.s, b.ies + b.s));
+  const INDs = IND.slice(0, 10);
+  const calor = (m, v, vs) => { const ok = vs.filter(x => x !== null && isFinite(x)); if (v === null || ok.length < 2 || !(m.sentido ?? 1)) return ''; const mn = Math.min(...ok), mx2 = Math.max(...ok); if (mx2 === mn) return ''; let t = (v - mn) / (mx2 - mn); if ((m.sentido ?? 1) < 0) t = 1 - t; return `--h:${Math.round(t * 120)}`; };
+  if (supsT.length) { const mat = INDs.map(([m]) => supsT.map(x => ag(m, x.l)));
+    card('pjSupT', 12, 'award', 'Performance por supervisor', 'Como no gerencial · verde = melhor da coluna, vermelho = pior · clique na linha para filtrar', `<div class="pj-tabw"><table class="pj-tab pj-calor"><thead><tr><th>Supervisor</th><th>IES</th><th>Cons.</th>${INDs.map(([, r2]) => `<th>${esc(r2)}</th>`).join('')}</tr></thead><tbody>${supsT.map((x, si) => `<tr class="${estP.sup === x.s ? 'sel' : ''}" data-sup="${esc(x.s)}" tabindex="0"><td>${esc(tituloN(x.s))}</td><td>${esc(x.ies === 'UJ' ? 'Unijorge' : x.ies)}</td><td>${x.l.length}</td>${INDs.map(([m], k) => { const v = mat[k][si], st = calor(m, v, mat[k]); return `<td${st ? ` class="pj-hc" style="${st}"` : ''}>${txt(m, v)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`); }
+  // Quartil por supervisor + média por quartil (como a guia Quartil do gerencial)
+  const QOPC = [['geral', 'Geral', todas.find(m => m.grupo === 'Geral' && m.tipo === 'quartil'), null], ...QS.map(([qm, nome]) => [qm.rotulo, nome, qm, (() => { const ant = todas[todas.indexOf(qm) - 1]; return ant && ant.tipo !== 'quartil' ? ant : null; })()])].filter(x => x[2]);
+  const qSel = QOPC.find(x => x[0] === estP.qInd) || QOPC[0];
+  if (qSel && supsT.length) { const [, qNome, qMt, qVal] = qSel;
+    const contQ = l => [1, 2, 3, 4].map(n => l.filter(d => qn(d, qMt) === n).length);
+    const medQ = qVal ? [1, 2, 3, 4].map(n => ag(qVal, baseQ.filter(d => qn(d, qMt) === n))) : null;
+    card('pjQS', 12, 'trophy', 'Quartil por supervisor', `Como a guia Quartil do gerencial · ${esc(qNome)}${qVal ? ' · média de ' + esc(rotCurto(qVal)) + ' em cada quartil' : ''}`,
+      `<div class="pj-qsel">${QOPC.map(([k, n]) => `<button type="button" class="pj-pill${k === qSel[0] ? ' sel' : ''}" data-qind="${esc(k)}">${esc(n)}</button>`).join('')}</div>
+      <div class="pj-qsg"><div class="pj-qs">${supsT.map(x => { const c = contQ(x.l), tot = c.reduce((a, b) => a + b, 0); if (!tot) return ''; return `<div class="pj-ql"><span title="${esc(tituloN(x.s))}">${esc(tituloN(x.s))}</span><div class="pj-qb">${c.map((n, i2) => n ? `<button type="button" class="${estP.sup === x.s && estP.q && estP.q.rot === qMt.rotulo && estP.q.n === i2 + 1 ? 'sel' : ''}" style="flex:${n};--c:${COR_Q[i2]}" data-qsup="${esc(x.s)}" data-q="${esc(qMt.rotulo)}" data-qn="${i2 + 1}" data-qnome="${esc(qNome)}" data-tip="${esc(`<b>${esc(tituloN(x.s))} · Q${i2 + 1}</b><br>${n} consultor(es)<br><small>clique para filtrar</small>`)}">Q${i2 + 1}<em>${n}</em></button>` : '').join('')}</div></div>`; }).join('')}</div>
+      ${medQ ? `<div class="pj-medq"><h4>Média por quartil</h4>${medQ.map((v, i2) => `<div><span style="--c:${COR_Q[i2]}">Q${i2 + 1}</span><b>${txt(qVal, v)}</b></div>`).join('')}</div>` : ''}</div>`); }
   // ranking de consultores do foco (clique filtra no consultor)
-  const baseR = filtra(doMes, 'cons').map(d => ({ d, v: foco ? V(d, foco) : null })).filter(p => p.v !== null && p.v !== undefined && isFinite(p.v)).sort((a, b) => (b.v - a.v) * (melhor < 0 ? -1 : 1));
+  const baseR = filtra(doMes, 'cons').map(d => ({ d, v: foco ? valD(d, foco) : null })).filter(p => p.v !== null && p.v !== undefined && isFinite(p.v)).sort((a, b) => (b.v - a.v) * (melhor < 0 ? -1 : 1));
   const mxR = Math.max(...baseR.map(p => Math.abs(p.v)), 1e-9);
   card('pjRank', 4, 'users', 'Consultores', `${esc(foco ? rotCurto(foco) : '')}${melhor < 0 ? ' · menor é melhor' : ''} · clique para filtrar`, baseR.length ? `<div class="pj-lista pj-rol">${baseR.map((p, i) => `<div class="pj-lin2${estP.cons === p.d.nome ? ' sel' : ''}"><button type="button" class="pj-lin" data-cons="${esc(p.d.nome)}"><span><em>${i + 1}</em>${esc(tituloN(p.d.nome))}</span><i style="--w:${Math.max(3, Math.abs(p.v) / mxR * 100)}%"></i><b>${txt(foco, p.v)}</b></button><button type="button" class="pj-fi" data-ficha="${esc(p.d.nome)}" title="Abrir a ficha" aria-label="Abrir a ficha">${G.ic('user')}</button></div>`).join('')}</div>` : '');
 
   raiz.innerHTML = `<section class="pj-hero">
-    <div class="pj-hero-top"><div><small>Planejamento · Admissão</small><h1>${mesTxt(est.mes)}</h1><p>${ls.length} consultor(es)${mesAnt ? ` · comparado com ${mesTxt(mesAnt)}` : ''} · aba Performance Agentes</p></div>
+    <div class="pj-hero-top"><div>${opSel()}<small>Planejamento · ${OPC}</small><h1>${mesTxt(est.mes)}</h1><p>${ls.length} consultor(es)${mesAnt ? ` · comparado com ${mesTxt(mesAnt)}` : ''} · aba Performance Agentes</p></div>
       <div class="pj-filtros"><label>Mês<select id="pjMes">${meses.map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></label>
       <label>IES<select id="pjIes"><option value="">UVA e Unijorge</option><option value="UVA"${estP.ies === 'UVA' ? ' selected' : ''}>UVA</option><option value="UJ"${estP.ies === 'UJ' ? ' selected' : ''}>Unijorge</option></select></label>
       <label>Supervisor<select id="pjSup"><option value="">Todos</option>${sups.map(s => `<option value="${esc(s)}"${s === estP.sup ? ' selected' : ''}>${esc(tituloN(s))}</option>`).join('')}</select></label></div></div>
@@ -938,12 +1004,24 @@ function renderPlanej() {
   });
   raiz.querySelectorAll('[data-foco]').forEach(b => b.onclick = () => { estP.foco = estP.foco === b.dataset.foco ? '' : b.dataset.foco; render(); });
   raiz.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => pjFiltro('sup', b.dataset.sup === '—' ? '' : b.dataset.sup));
-  raiz.querySelectorAll('[data-q]').forEach(b => b.onclick = () => pjFiltro('q', { rot: b.dataset.q, n: +b.dataset.qn, nome: b.dataset.qnome }));
+  const tira = t => { estP.pilha = estP.pilha.filter(x => x !== t); };
+  raiz.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
+    const q = { rot: b.dataset.q, n: +b.dataset.qn, nome: b.dataset.qnome };
+    if (!b.dataset.qsup) return pjFiltro('q', q);
+    // faixa do quartil por supervisor: filtra supervisor + quartil juntos; clicar de novo desfaz os dois
+    const mesmo = estP.sup === b.dataset.qsup && estP.q && estP.q.rot === q.rot && estP.q.n === q.n;
+    tira('sup'); tira('q');
+    if (mesmo) { estP.sup = ''; estP.q = null; } else { estP.sup = b.dataset.qsup; estP.q = q; estP.pilha.push('sup', 'q'); }
+    render(); });
+  raiz.querySelectorAll('[data-ies]').forEach(b => b.onclick = () => pjFiltro('ies', b.dataset.ies));
+  raiz.querySelectorAll('[data-qind]').forEach(b => b.onclick = () => { estP.qInd = b.dataset.qind; render(); });
+  raiz.querySelectorAll('tr[data-sup]').forEach(tr => tr.onkeydown = e => { if (e.key === 'Enter') tr.click(); });
   raiz.querySelectorAll('[data-cons]').forEach(b => b.onclick = () => pjFiltro('cons', b.dataset.cons));
   raiz.querySelectorAll('[data-ficha]').forEach(b => b.onclick = () => A.abrirFicha && A.abrirFicha(b.dataset.ficha));
   raiz.querySelectorAll('[data-tira]').forEach(b => b.onclick = () => pjFiltro(b.dataset.tira, null));
+  ligarOp();
   document.getElementById('pjMes').onchange = e => { est.mes = e.target.value; render(); };
-  document.getElementById('pjIes').onchange = e => { estP.ies = e.target.value; render(); };
+  document.getElementById('pjIes').onchange = e => pjFiltro('ies', e.target.value);
   document.getElementById('pjSup').onchange = e => pjFiltro('sup', e.target.value);
 }
 
