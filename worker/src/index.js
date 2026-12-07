@@ -138,6 +138,14 @@ async function garantirTabelas(env) {
 }
 async function garantirAdmin(env) {
   await garantirTabelas(env);
+  // servidor interno: "resetarAdmin" no config.json redefine a senha do administrador inicial (uma vez por início)
+  if (env.INTERNO && env.RESETAR_ADMIN && !globalThis.__adminResetado) {
+    globalThis.__adminResetado = true;
+    const sal = hex(crypto.getRandomValues(new Uint8Array(16)));
+    const h = await hashSenha(env, env.RESETAR_ADMIN, sal);
+    const ja = await um(env, 'SELECT usuario FROM usuarios WHERE usuario = ?', ADMIN_INICIAL.usuario);
+    if (ja) await exec(env, "UPDATE usuarios SET sal = ?, hash = ?, trocar_senha = 1, ativo = 1, perfil = 'Administrador', sessao = sessao + 1, atualizado_em = ? WHERE usuario = ?", sal, h, agora(), ADMIN_INICIAL.usuario);
+  }
   const n = await um(env, 'SELECT COUNT(*) AS n FROM usuarios');
   if (n && n.n > 0) return;
   const sal = hex(crypto.getRandomValues(new Uint8Array(16)));
@@ -491,13 +499,14 @@ async function rotaAdmin(env, u, req, partes) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v18', ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v19', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {
       try { await um(env, `SELECT 1 AS x FROM ${t} LIMIT 1`); d.tabelas.push(t); } catch (e) { d.erro_banco = String(e.message || e).slice(0, 200); }
     }
   }
+  if (d.tabelas.includes('valores')) { try { const mp = await um(env, "SELECT dados FROM valores WHERE chave = 'migrado_para'"); if (mp) d.migrado_para = JSON.parse(mp.dados); } catch (e) { /* sem aviso */ } }
   const faltam = ['usuarios', 'registros', 'valores', 'tentativas', 'log'].filter(t => !d.tabelas.includes(t));
   d.problemas = [];
   if (!d.banco_ligado) d.problemas.push('O banco não está ligado: em Settings → Bindings, adicione D1 com o nome DB.');
@@ -544,6 +553,57 @@ Responda SOMENTE com JSON: {"taxa": número de 0 a 100 com a chance estimada de 
   return { taxa: Math.max(0, Math.min(100, Math.round(+j.taxa))), fortes: lista(j.fortes), riscos: lista(j.riscos), sugestoes: lista(j.sugestoes), modelo: env.MODELO_IA || '@cf/meta/llama-3.1-8b-instruct' };
 }
 
+/* ---------------- migração para um servidor interno (rede da empresa) ----------------
+   exportar/contagem: lidos pelo administrador no servidor de origem.
+   importar: só existe no servidor interno (env.INTERNO) e exige o administrador logado nele.
+   concluir: grava para onde o site foi (todos os navegadores que abrirem o site de fora vão para o interno).
+   limpar: apaga os dados deste servidor depois de concluída a migração (fica só o administrador e o aviso). */
+const TABELAS_MIG = ['usuarios', 'registros', 'valores', 'log'];
+async function rotaMigracao(env, u, req, partes) {
+  soAdmin(u);
+  const acao = partes[1], m = req.method, url = new URL(req.url);
+  if (acao === 'contagem' && m === 'GET') { const c = {}; for (const t of TABELAS_MIG) c[t] = ((await um(env, `SELECT COUNT(*) AS n FROM ${t}`)) || {}).n || 0; return { contagem: c, migrado_para: await lerValor(env, 'migrado_para', '') }; }
+  if (acao === 'exportar' && m === 'GET') {
+    const t = url.searchParams.get('tabela'); if (!TABELAS_MIG.includes(t)) throw new Erro(400, 'Tabela inválida.');
+    const depois = Math.max(0, +url.searchParams.get('depois') || 0), lim = Math.min(400, Math.max(1, +url.searchParams.get('limite') || 200));
+    const linhas = await todos(env, `SELECT rowid AS _r, * FROM ${t} WHERE rowid > ? ORDER BY rowid LIMIT ?`, depois, lim);
+    if (t === 'usuarios') linhas.forEach(l => { l.sessao = 0; });
+    await registrar(env, u.usuario, 'exportou para migração', t + ' a partir de ' + depois);
+    return { linhas, proximo: linhas.length === lim ? linhas[linhas.length - 1]._r : null };
+  }
+  if (acao === 'importar' && m === 'POST') {
+    if (!env.INTERNO) throw new Erro(404, 'Rota não encontrada.');
+    const c = await req.json().catch(() => ({})), t = c.tabela; if (!TABELAS_MIG.includes(t)) throw new Erro(400, 'Tabela inválida.');
+    const COLS = { usuarios: ['usuario', 'nome', 'perfil', 'ativo', 'sal', 'hash', 'trocar_senha', 'sessao', 'criado_em', 'atualizado_em'], registros: ['dataset', 'id', 'tipo', 'dados', 'atualizado_em', 'apagado', 'por'], valores: ['chave', 'dados', 'atualizado_em', 'por'], log: ['quando', 'usuario', 'acao', 'detalhe'] }[t];
+    if (c.limpar) await exec(env, t === 'usuarios' ? 'DELETE FROM usuarios WHERE usuario <> ?' : `DELETE FROM ${t}`, ...(t === 'usuarios' ? [u.usuario] : []));
+    const st = [];
+    for (const l of (Array.isArray(c.linhas) ? c.linhas : []).slice(0, 400)) {
+      if (t === 'usuarios' && l.usuario === u.usuario) continue; // quem está migrando mantém a própria senha deste servidor
+      if (t === 'valores' && l.chave === 'migrado_para') continue;
+      st.push(env.DB.prepare(`INSERT OR REPLACE INTO ${t} (${COLS.join(',')}) VALUES (${COLS.map(() => '?').join(',')})`).bind(...COLS.map(k => l[k] === undefined ? null : l[k])));
+    }
+    if (st.length) await env.DB.batch(st);
+    return { ok: true, gravados: st.length };
+  }
+  if (acao === 'concluir' && m === 'POST') {
+    const c = await req.json().catch(() => ({})), d = String(c.destino || '').trim();
+    if (!/^https?:\/\/[^\s/]+/.test(d)) throw new Erro(400, 'Endereço inválido.');
+    await gravarValor(env, 'migrado_para', d, u.usuario); await registrar(env, u.usuario, 'migrou o site para', d);
+    return { ok: true };
+  }
+  if (acao === 'reverter' && m === 'POST') { await exec(env, "DELETE FROM valores WHERE chave = 'migrado_para'"); await registrar(env, u.usuario, 'voltou a usar este servidor', ''); return { ok: true }; }
+  if (acao === 'limpar' && m === 'POST') {
+    const c = await req.json().catch(() => ({}));
+    if (c.confirmar !== 'APAGAR TUDO') throw new Erro(400, 'Confirmação inválida.');
+    const destino = await lerValor(env, 'migrado_para', ''); if (!destino) throw new Erro(400, 'Conclua a migração antes de apagar os dados deste servidor.');
+    const antes = {}; for (const t of TABELAS_MIG) antes[t] = ((await um(env, `SELECT COUNT(*) AS n FROM ${t}`)) || {}).n || 0;
+    await env.DB.batch([env.DB.prepare('DELETE FROM registros'), env.DB.prepare("DELETE FROM valores WHERE chave <> 'migrado_para'"), env.DB.prepare('DELETE FROM log'), env.DB.prepare('DELETE FROM tentativas'), env.DB.prepare('DELETE FROM usuarios WHERE usuario <> ?').bind(u.usuario)]);
+    await registrar(env, u.usuario, 'apagou os dados deste servidor após a migração', destino);
+    return { ok: true, apagados: antes };
+  }
+  throw new Erro(404, 'Rota não encontrada.');
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, req) });
@@ -569,6 +629,7 @@ export default {
       if (rota === 'estado' && req.method === 'GET') return resposta(env, req, await rotaEstado(env, u));
       if (rota === 'sincronizar' && req.method === 'POST') return resposta(env, req, await rotaSincronizar(env, u, req));
       if (rota === 'admin') return resposta(env, req, await rotaAdmin(env, u, req, partes));
+      if (rota === 'migracao') return resposta(env, req, await rotaMigracao(env, u, req, partes));
       if (rota === 'ia-plano' && req.method === 'POST') return resposta(env, req, await rotaIAPlano(env, u, req));
       throw new Erro(404, 'Rota não encontrada.');
     } catch (e) {

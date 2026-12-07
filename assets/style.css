@@ -2410,3 +2410,21 @@ body[data-secao="qualidade"] #aba-monitorias .q-q4,body[data-secao="qualidade"] 
 .mn-h5{margin:10px 0 4px;font-size:11px;font-weight:800;color:var(--tinta-3);text-transform:uppercase;letter-spacing:.4px}
 .mn-qk{grid-template-columns:repeat(2,minmax(0,1fr))}
 .mn-ks .db-delta{width:fit-content}
+/* Configuração · servidor de dados */
+.cfg-largo{grid-column:1/-1}
+.cfg-srv{padding:0 18px 18px}
+.cfg-srv-st{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:12px}
+.cfg-srv-st>div{background:var(--sup-2);border:1px solid var(--borda);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;min-width:0}
+.cfg-srv-st small{font-size:10.5px;font-weight:800;color:var(--tinta-3);text-transform:uppercase;letter-spacing:.4px}.cfg-srv-st b{font-size:13.5px;overflow-wrap:anywhere;color:var(--marca-escura)}
+.cfg-srv-passos{margin:0 0 8px;padding-left:20px;font-size:13px;line-height:1.6}
+.cfg-srv-passos code,.cfg-srv code{background:var(--sup-3);padding:1px 5px;border-radius:5px;font-size:12px}
+.cfg-srv-mig h4{margin:4px 0 8px;font-size:14px;color:var(--marca-escura)}
+.cfg-srv-g{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-bottom:10px}
+.cfg-srv-g label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--tinta-2)}
+.cfg-srv .cfg-bts{padding:0}
+.cfg-srv-prog{margin-top:10px;max-height:220px;overflow:auto;font-size:12.5px}
+.cfg-srv-prog p{margin:3px 0}.cfg-srv-prog .ok{color:var(--bom-txt);font-weight:700}.cfg-srv-prog .ruim{color:var(--ruim);font-weight:700}
+.aviso-mudanca{position:fixed;inset:0;z-index:9999;background:rgba(0,37,68,.85);display:grid;place-items:center;padding:16px}
+.aviso-mudanca>div{background:var(--superficie);border-radius:16px;padding:22px;max-width:420px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+.aviso-mudanca b{font-size:18px;color:var(--marca-escura)}.aviso-mudanca p{margin:0;color:var(--tinta-2)}.aviso-mudanca small{color:var(--tinta-3)}
+@media (max-width:720px){.cfg-srv-g{grid-template-columns:1fr}}

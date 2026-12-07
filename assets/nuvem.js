@@ -734,6 +734,7 @@ async function importarAntigo(usuario, senha) {
 /* ---------------- API para os outros módulos ---------------- */
 window.NUVEM = {
   usuario: () => sessao && { ...sessao.usuario }, ehAdmin, pode, permissoes,
+  apiUrl: () => API, api: (metodo, caminho, corpo) => api(metodo, caminho, corpo), dispositivo: () => dispositivo(),
   avaliarPlano: corpo => (modoLocal() || !API) ? Promise.reject(Object.assign(new Error('Sem servidor.'), { status: 501 })) : api('POST', '/ia-plano', corpo),
   equipe: () => sessao && sessao.equipe || null, registrarAcesso: nome => { if (!modoLocal() && sessao) api('POST', '/acesso-ficha', { nome }).catch(() => {}); }, publicarAgora: () => enviar(), status: () => statusSinc, diagDesempenho: () => diagDes,
   versaoServidor: async () => { if (versaoSrv !== null || modoLocal() || !API) return versaoSrv; try { const r = await fetch(API + '/saude'); const j = await r.json(); versaoSrv = j.versao_codigo || ''; } catch (e) { versaoSrv = ''; } return versaoSrv; }, ativo: () => !modoLocal(), abrirAdmin, servidorDesatualizado: () => servidorDesatualizado
@@ -757,7 +758,22 @@ function ligarCasca() {
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { if (!localStorage.getItem('inovacao_tema')) raiz.dataset.tema = e.matches ? 'escuro' : 'claro'; }); } catch (e) { /* ok */ }
 }
 
+// site mudou para o servidor interno da empresa: quem abrir pelo endereço antigo é levado para o novo
+function conferirMudanca() {
+  if (!API) return;
+  fetch(API + '/saude', { cache: 'no-store' }).then(r => r.json()).then(j => {
+    const d = j && j.migrado_para; if (!d) return;
+    let alvo; try { alvo = new URL(d); } catch (e) { return; }
+    if (alvo.origin === location.origin) return;
+    const div = document.createElement('div'); div.className = 'aviso-mudanca';
+    div.innerHTML = `<div><b>O Painel de Controle mudou de endereço.</b><p>Agora ele fica no servidor interno da empresa. Você será levado para lá em instantes.</p><a class="btn btn-pri" href="${alvo.href.replace(/"/g, '')}">Ir agora</a><small>${alvo.origin.replace(/</g, '')}</small></div>`;
+    document.body.appendChild(div);
+    setTimeout(() => { location.href = alvo.href; }, 4000);
+  }).catch(() => { /* sem aviso */ });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  conferirMudanca();
   ligarCasca();
   document.querySelectorAll('#admAbas button').forEach(b => b.onclick = () => renderAdmin(b.dataset.t));
   ligarTrocaSenha();

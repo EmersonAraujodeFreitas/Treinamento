@@ -2,9 +2,9 @@
 
 O servidor confere usuário e senha, entrega a cada perfil **só** os dados que ele pode ver e recusa gravações sem permissão. Nenhum dado fica no GitHub.
 
-## Atualizar o Worker (versão 2026-12-07-v18)
+## Atualizar o Worker (versão 2026-12-07-v19)
 
-Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-12-07-v18`.
+Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-12-07-v19`.
 
 ### IA para avaliar os planos de ação da coordenação (opcional)
 
@@ -50,3 +50,8 @@ Worker → **Settings → Bindings → Add → Workers AI** → nome da variáve
 - Ao clicar em **Sair**, os dados são apagados do computador.
 
 Plano gratuito: até 100 mil pedidos por dia no Worker e 5 GB no D1.
+
+
+### Servidor interno
+
+Para levar o site e os dados para um computador da rede da empresa, veja `servidor-interno/LEIA-ME.md`. O worker v19 tem as rotas de migração (copiar, direcionar e apagar os dados daqui depois da mudança).

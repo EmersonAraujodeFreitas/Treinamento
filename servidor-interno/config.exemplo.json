@@ -1,0 +1,9 @@
+{
+  "porta": 8080,
+  "banco": "dados.sqlite",
+  "segredoSessao": "TROQUE-por-um-texto-aleatorio-de-40-caracteres",
+  "pimenta": "COLE-aqui-o-mesmo-valor-do-segredo-PIMENTA-do-Cloudflare",
+  "adminSenhaInicial": "TroqueEssaSenha2026",
+  "origensExtras": [],
+  "https": { "cert": "", "chave": "" }
+}
