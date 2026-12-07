@@ -1228,6 +1228,9 @@ function render() {
   if (ehQualidade() && !porMes[est.mes] && !est.mesManual) { const m1 = meses.find(m => porMes[m]); if (m1) est.mes = m1; }
   const doMes = porMes[est.mes] || [];
   const sups = [...new Set(doMes.map(m => m.supervisor).filter(supValido))].sort(cmpTxt);
+  // filtro de supervisor que não existe no mês escolhido (ex.: ficou de outro mês): solta para não esconder o mês inteiro
+  if (ehQualidade() && est.q) est.q = ''; // o Dash não tem campo de busca: uma busca antiga não pode esconder dados
+  if (ehQualidade() && est.sup && doMes.length && !sups.includes(est.sup)) { est.sup = ''; est.pilhaQ = (est.pilhaQ || []).filter(x => x !== 'sup'); }
   // busca: nome, matrícula, supervisor, avaliador e campos da planilha; cruza com o BD (matrícula, login, nome completo)
   const qn = norm(est.q || '').trim();
   let alvoBD = null;
@@ -1243,9 +1246,10 @@ function render() {
   if (dash) est._M = dash.M;
   // guia Qualidade: só o Dash Qualidade
   if (ehQualidade()) {
-    if (!dash) { raiz.innerHTML = `<div class="cab-pagina"><div><h1>Qualidade</h1><p class="sub">Dash Qualidade</p></div><div class="cab-acoes"><label class="mini">Mês/Ano <select id="qdMes">${meses.filter(m => porMes[m]).map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></label></div></div>${ehSupSec() ? `<div class="cab-acoes" style="margin:-6px 0 12px"><button type="button" class="btn btn-pri" id="monNova" data-perm="monitorar">${G.ic('plus')}Lançar monitoria</button></div><div id="monFormWrap"></div>` : ''}<div class="vazio"><b>Nenhuma monitoria em ${mesTxt(est.mes)}${est.sup ? ' para esta equipe' : ''}.</b><p>${ehSupSec() ? 'Lance a primeira monitoria do mês.' : 'Importe a base da qualidade em Configuração.'}</p></div>`;
+    if (!dash) { raiz.innerHTML = `<div class="cab-pagina"><div><h1>Qualidade</h1><p class="sub">Dash Qualidade</p></div><div class="cab-acoes"><label class="mini">Mês/Ano <select id="qdMes">${meses.filter(m => porMes[m]).map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></label></div></div>${ehSupSec() ? `<div class="cab-acoes" style="margin:-6px 0 12px"><button type="button" class="btn btn-pri" id="monNova" data-perm="monitorar">${G.ic('plus')}Lançar monitoria</button></div><div id="monFormWrap"></div>` : ''}<div class="vazio"><b>Nenhuma monitoria em ${mesTxt(est.mes)}${est.sup ? ' para ' + esc(tituloNome(est.sup)) : est.q ? ' para a busca "' + esc(est.q) + '"' : ''}.</b><p>${doMes.length && (est.sup || est.q) ? `O mês tem ${doMes.length} monitoria(s) de outras equipes.` : ehSupSec() ? 'Lance a primeira monitoria do mês.' : 'Importe a base da qualidade em Configuração.'}</p>${doMes.length && (est.sup || est.q) && !ehSupSec() ? `<p><button type="button" class="btn btn-pri" id="qdLimpa">${G.ic('x', '')}Ver todas as equipes</button></p>` : ''}</div>`;
       const nv = document.getElementById('monNova'); if (nv) nv.onclick = () => { est.editando = null; est.form = true; formulario(); }; G.icones(raiz);
-      const s_ = document.getElementById('qdMes'); if (s_) s_.onchange = e => { est.mes = e.target.value; est.mesManual = true; render(); }; return; }
+      const s_ = document.getElementById('qdMes'); if (s_) s_.onchange = e => { est.mes = e.target.value; est.mesManual = true; render(); };
+      const lp = document.getElementById('qdLimpa'); if (lp) lp.onclick = () => { est.sup = ''; est.q = ''; est.pilhaQ = []; render(); }; return; }
     const q = qualDash(dash.dq, meses, porMes, sups); raiz.innerHTML = q.html; G.icones(raiz); q.depois(); return;
   }
   const POR_PAG = 100; est.pag = est.pag || 1;
