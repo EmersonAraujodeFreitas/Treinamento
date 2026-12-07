@@ -2369,3 +2369,11 @@ body[data-secao="qualidade"] #aba-monitorias .q-q4,body[data-secao="qualidade"] 
 .meu-auto .auto-lista{max-height:380px;overflow:auto;z-index:30}
 .meu-auto .auto-lista li{text-transform:none;letter-spacing:0;font-weight:400;color:var(--tinta)}.meu-auto .auto-lista li b{color:var(--tinta);font-weight:700;font-size:13px}.meu-auto .auto-lista li small{font-size:11.5px;color:var(--tinta-3)}
 .meu-sel>small{color:var(--tinta-3);font-size:12px}
+.qd-bts{display:flex;gap:6px;flex-wrap:wrap}
+.qd-pecg{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.qd-pec{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 8px 12px;border-radius:14px;border:1px solid var(--borda);border-top:4px solid var(--c);background:var(--sup-2);text-align:center;transition:transform .15s,box-shadow .15s}
+.qd-pec:hover,.qd-pec:focus-visible{transform:translateY(-2px);box-shadow:0 6px 16px rgba(15,42,74,.1)}
+.qd-pec.sel{box-shadow:0 0 0 2px var(--marca-acento)}
+.qd-pec-n{font-size:12.5px;font-weight:800;color:var(--marca-escura);min-height:32px;display:flex;align-items:center}
+.qd-pec .db-anel{max-width:110px}
+.qd-pec-i{font-size:11.5px;color:var(--tinta-2)}.qd-pec-o{font-size:11px;color:var(--tinta-3)}

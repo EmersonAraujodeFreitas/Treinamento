@@ -1052,7 +1052,8 @@ function abrirMetasMon(M) {
    Clique no supervisor (média por equipe) ou numa organização filtra a página; no PEC filtra o histórico de ofensores.
    Clicar de novo no mesmo item ou Esc desfaz. */
 const COR_SUP = 'var(--s3)', COR_MON = '#8a3fb0';
-const ehQualidade = () => document.body.dataset.secao === 'qualidade';
+const ehQualidade = () => ['qualidade', 'supervisao'].includes(document.body.dataset.secao); // a supervisão vê o mesmo Dash, só da equipe dela
+const ehSupSec = () => document.body.dataset.secao === 'supervisao';
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !ehQualidade() || !document.getElementById('aba-monitorias').classList.contains('ativo') || document.querySelector('dialog[open]')) return;
   const t = (est.pilhaQ || []).pop(); if (!t) return;
@@ -1075,7 +1076,8 @@ function qualDash(dq, meses, porMes, sups) {
   const html = `<section class="pj-hero">
     <div class="pj-hero-top"><div><small>Dash Qualidade · fechamento</small><h1>${mesTxt(est.mes)}</h1><p>Último lançamento: <b>${dq.ultima ? dataBR(dq.ultima) : '—'}</b>${dq.impEm ? ` · base importada em ${new Date(dq.impEm).toLocaleDateString('pt-BR')} ${new Date(dq.impEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''} · ${dq.total} monitoria(s)</p></div>
       <div class="pj-filtros"><label>Mês/Ano<select id="qdMes">${meses.filter(m => porMes[m]).map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></label>
-      <label>Supervisor<select id="qdSup"><option value="">Todos</option>${sups.map(s_ => `<option value="${esc(s_)}"${s_ === est.sup ? ' selected' : ''}>${esc(tituloNome(s_))}</option>`).join('')}</select></label></div></div>
+      <label>Supervisor<select id="qdSup"><option value="">Todos</option>${sups.map(s_ => `<option value="${esc(s_)}"${s_ === est.sup ? ' selected' : ''}>${esc(tituloNome(s_))}</option>`).join('')}</select></label>
+      ${ehSupSec() ? `<label>&nbsp;<span class="qd-bts"><button type="button" class="pj-btn" id="monNova" data-perm="monitorar">${G.ic('plus')} Lançar monitoria</button><button type="button" class="pj-btn" id="monFb" data-perm="monitorar">${G.ic('clipboard')} Lançar feedback</button><button type="button" class="pj-btn" id="monHist">${G.ic('layers')} Histórico</button></span></label>` : ''}</div></div>
     <div class="pj-kpis">
       <div class="pj-k gk"><small>Meta supervisor</small><b>${fmt(dq.metaSup, 0)}</b><span class="db-delta neutro">ating. ${fp(atSup)}</span></div>
       <div class="pj-k gk"><small>Meta monitor</small><b>${fmt(dq.metaMon, 0)}</b><span class="db-delta neutro">ating. ${fp(atMon)}</span></div>
@@ -1087,10 +1089,11 @@ function qualDash(dq, meses, porMes, sups) {
     </div>
     <div class="pj-chips">${chips.length ? chips.map(([k, t]) => `<button type="button" class="pj-chip" data-tiraq="${k}">${esc(t)} <b>×</b></button>`).join('') + '<span class="pj-esc"><kbd>Esc</kbd> desfaz o último filtro</span>' : '<span class="pj-esc">Clique numa equipe, organização ou PEC para filtrar · clique de novo ou <kbd>Esc</kbd> para desfazer</span>'}</div>
   </section>
+  <div id="monFormWrap"></div>
   <div class="pj-g12">
     ${card('qdAt', 6, 'target', 'Atingimento', 'Monitorias lançadas ÷ meta (como no Dash Qualidade)', `<div class="qd-aneis">${anelQ('Geral', dq.feitasGeral, atGer, 'var(--marca)')}${anelQ('Supervisor', dq.feitasSup, atSup, COR_SUP)}${anelQ('Monitor', dq.feitasMon, atMon, COR_MON)}</div>`)}
     ${card('qdOrg', 6, 'layers', 'Nota · Supervisor × Monitor', 'Por organização · clique na organização para filtrar rankings, fechamentos e ofensores', `<div class="pj-gr" id="qdOrgG"></div>`)}
-    ${dq.pecs.length ? card('qdPec', 12, 'chart', 'PEC', 'Média da nota final das monitorias com o PEC = "Sim" (sem nenhuma, 100%) · clique para ver o histórico de ofensores do PEC', `<div class="pj-gr" id="qdPecG"></div>`) : ''}
+    ${dq.pecs.length ? card('qdPec', 12, 'chart', 'PEC', 'Média da nota final das monitorias com o PEC = "Sim" (sem nenhuma, 100%) · clique no PEC para ver o histórico de ofensores', `<div class="qd-pecg">${dq.pecs.map(p_ => { const v = p_.v * 100, cor = COR_PEC[p_.k] || '#8a96a8', oc = pecsTot[p_.k] || 0; return `<button type="button" class="qd-pec${pecF === p_.k ? ' sel' : ''}" style="--c:${cor}" data-pecq="${esc(p_.k)}"><span class="qd-pec-n">PEC ${esc(p_.k)}</span>${DB.anel({ pct: Math.min(1, v / 100), centro: fmt(v, 1) + '%', cor: v >= 90 ? 'var(--s3)' : v >= 80 ? cor : '#d03b3b' })}<span class="qd-pec-i">${p_.n !== undefined ? `<b>${p_.n}</b> Sim · <b>${p_.nao}</b> Não` : ''}</span><span class="qd-pec-o">${oc ? `${oc} ocorrência(s) no mês` : 'sem ocorrências'}</span></button>`; }).join('')}</div>`) : ''}
     ${card('qdSupFb', 6, 'users', 'Supervisor × Feedback', 'Monitorias lançadas e feedbacks realizados por supervisor', `<div class="pj-gr" id="qdSupFbG"></div>`)}
     ${card('qdEq', 6, 'award', 'Média por equipe · Supervisor', 'Nota média de todas as monitorias da equipe · clique para filtrar', `<div class="pj-gr" id="qdEqG"></div>`)}
     ${card('qdMonFb', 4, 'headset', 'Monitorias × Feedback', 'Por monitor', `<div class="pj-gr" id="qdMonFbG"></div>`)}
@@ -1113,8 +1116,7 @@ function qualDash(dq, meses, porMes, sups) {
     const primeiro = ls => { const pr = ls.map(l => tituloNome(l.nome || l.s).split(' ')[0]); return pr.map((p_, i) => pr.filter(x => x === p_).length > 1 && ls[i].op ? p_ + ' ' + (/uva/i.test(ls[i].op) ? 'UVA' : 'UJ') : p_); };
     const clicavel = (box, n, f) => { if (!box) return; box.querySelectorAll('.g-col').forEach((g, i) => { g.style.cursor = 'pointer'; g.onclick = () => f(Math.floor(i / n)); }); };
     const os = dq.ops.filter(o => o.sup !== null || o.mon !== null);
-    if (el('qdOrgG')) { DB.agrupadas(el('qdOrgG'), os.map(o => o.o), [{ nome: 'Monitor', cor: COR_MON, valores: os.map(o => o.mon ?? 0) }, { nome: 'Supervisor', cor: COR_SUP, valores: os.map(o => o.sup ?? 0) }], { fmt: f1, max: 110, altura: 230 }); clicavel(el('qdOrgG'), 2, i => filtroQ('orgQ', os[i].o)); }
-    if (el('qdPecG')) { DB.linhasCat(el('qdPecG'), dq.pecs.map(p_ => 'PEC ' + p_.k), [{ nome: '% PEC', cor: 'var(--marca)', valores: dq.pecs.map(p_ => p_.v * 100) }], { altura: 190, min: 0, fmt: f1, curto: v => fmt(v, 1) + '%', rotFora: true }); el('qdPecG').querySelectorAll('g[data-tip]').forEach((g, i) => { g.style.cursor = 'pointer'; g.onclick = () => filtroQ('pecQ', dq.pecs[i] && dq.pecs[i].k); }); }
+    if (el('qdOrgG')) { DB.agrupadas(el('qdOrgG'), os.map(o => o.o), [{ nome: 'Monitor', cor: COR_MON, valores: os.map(o => o.mon) }, { nome: 'Supervisor', cor: COR_SUP, valores: os.map(o => o.sup) }], { fmt: f1, max: 110, altura: 230 }); clicavel(el('qdOrgG'), 2, i => filtroQ('orgQ', os[i].o)); }
     if (el('qdSupFbG')) DB.linhasCat(el('qdSupFbG'), primeiro(dq.sl), [{ nome: 'Monitorias lançadas', cor: 'var(--marca-escura)', valores: dq.sl.map(l => l.feitas) }, { nome: 'Feedback realizado', cor: COR_SUP, valores: dq.sl.map(l => l.fb) }], { altura: 220, min: 0, fmt: f0, curto: f0, rotFora: true });
     if (el('qdEqG')) { DB.agrupadas(el('qdEqG'), primeiro(dq.se), [{ nome: 'Média da equipe', cor: COR_SUP, valores: dq.se.map(l => l.mediaEquipe) }], { fmt: v => fmt(v, 2) + '%', max: 110, altura: 220 }); clicavel(el('qdEqG'), 1, i => filtroQ('sup', dq.se[i].nome)); }
     if (el('qdMonFbG')) DB.agrupadas(el('qdMonFbG'), primeiro(dq.ml), [{ nome: 'Lançadas', cor: COR_MON, valores: dq.ml.map(l => l.feitas) }, { nome: 'Feedback', cor: 'var(--marca-escura)', valores: dq.ml.map(l => l.fb) }], { fmt: f0, altura: 220 });
@@ -1128,8 +1130,11 @@ function qualDash(dq, meses, porMes, sups) {
     raiz.querySelectorAll('[data-ficha]').forEach(x => { const ir = () => A.abrirFicha && A.abrirFicha(x.dataset.ficha); x.onclick = ir; x.onkeydown = e => { if (e.key === 'Enter') ir(); }; });
     raiz.querySelectorAll('[data-pecq]').forEach(x => x.onclick = () => filtroQ('pecQ', x.dataset.pecq));
     raiz.querySelectorAll('[data-tiraq]').forEach(x => x.onclick = () => filtroQ(x.dataset.tiraq, ''));
-    el('qdMes').onchange = e => { est.mes = e.target.value; render(); };
+    el('qdMes').onchange = e => { est.mes = e.target.value; est.mesManual = true; render(); };
     el('qdSup').onchange = e => filtroQ('sup', e.target.value);
+    if (el('monNova')) el('monNova').onclick = () => { est.editando = null; est.form = true; formulario(); };
+    if (el('monFb')) el('monFb').onclick = () => formFeedback();
+    if (el('monHist')) el('monHist').onclick = () => { const f = document.getElementById('hiFechar'); if (f) f.click(); else abrirHistorico(); };
     raiz.querySelectorAll('.ia-ficha[data-nome]').forEach(x => x.onclick = () => A.abrirFicha && A.abrirFicha(x.dataset.nome));
   };
   return { html, depois };
@@ -1141,6 +1146,8 @@ function render() {
   const porMes = {}; tudo.forEach(m => { const k = (m.data || '').slice(0, 7); (porMes[k] = porMes[k] || []).push(m); });
   const meses = [...new Set(Object.keys(porMes).concat(hoje().slice(0, 7), auditoriasIA().map(x => x.mes)))].filter(Boolean).sort().reverse(); // meses só com auditoria da IA também aparecem
   if (!meses.includes(est.mes)) est.mes = meses[0];
+  // no Dash (Qualidade/Supervisão) abre no último mês com monitoria, a não ser que a pessoa tenha escolhido o mês
+  if (ehQualidade() && !porMes[est.mes] && !est.mesManual) { const m1 = meses.find(m => porMes[m]); if (m1) est.mes = m1; }
   const doMes = porMes[est.mes] || [];
   const sups = [...new Set(doMes.map(m => m.supervisor).filter(supValido))].sort(cmpTxt);
   // busca: nome, matrícula, supervisor, avaliador e campos da planilha; cruza com o BD (matrícula, login, nome completo)
@@ -1158,8 +1165,9 @@ function render() {
   if (dash) est._M = dash.M;
   // guia Qualidade: só o Dash Qualidade
   if (ehQualidade()) {
-    if (!dash) { raiz.innerHTML = `<div class="cab-pagina"><div><h1>Qualidade</h1><p class="sub">Dash Qualidade</p></div><div class="cab-acoes"><label class="mini">Mês/Ano <select id="qdMes">${meses.filter(m => porMes[m]).map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></label></div></div><div class="vazio"><b>Nenhuma monitoria em ${mesTxt(est.mes)}${est.sup ? ' para esta equipe' : ''}.</b><p>Importe a base da qualidade em Configuração.</p></div>`;
-      const s_ = document.getElementById('qdMes'); if (s_) s_.onchange = e => { est.mes = e.target.value; render(); }; return; }
+    if (!dash) { raiz.innerHTML = `<div class="cab-pagina"><div><h1>Qualidade</h1><p class="sub">Dash Qualidade</p></div><div class="cab-acoes"><label class="mini">Mês/Ano <select id="qdMes">${meses.filter(m => porMes[m]).map(m => `<option value="${m}"${m === est.mes ? ' selected' : ''}>${mesTxt(m)}</option>`).join('')}</select></label></div></div>${ehSupSec() ? `<div class="cab-acoes" style="margin:-6px 0 12px"><button type="button" class="btn btn-pri" id="monNova" data-perm="monitorar">${G.ic('plus')}Lançar monitoria</button></div><div id="monFormWrap"></div>` : ''}<div class="vazio"><b>Nenhuma monitoria em ${mesTxt(est.mes)}${est.sup ? ' para esta equipe' : ''}.</b><p>${ehSupSec() ? 'Lance a primeira monitoria do mês.' : 'Importe a base da qualidade em Configuração.'}</p></div>`;
+      const nv = document.getElementById('monNova'); if (nv) nv.onclick = () => { est.editando = null; est.form = true; formulario(); }; G.icones(raiz);
+      const s_ = document.getElementById('qdMes'); if (s_) s_.onchange = e => { est.mes = e.target.value; est.mesManual = true; render(); }; return; }
     const q = qualDash(dash.dq, meses, porMes, sups); raiz.innerHTML = q.html; G.icones(raiz); q.depois(); return;
   }
   const POR_PAG = 100; est.pag = est.pag || 1;
