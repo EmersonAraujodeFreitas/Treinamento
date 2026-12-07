@@ -168,101 +168,74 @@ function porSupervisor(D, I) {
   return [...m.values()].filter(x => x.hc || x.desl90 || x.faltas || x.medidas).sort((a, b) => (a.sup === FORA) - (b.sup === FORA) || b.hc - a.hc || cmpTxt(a.sup, b.sup)).map(x => ({ ...x, fora: x.sup === FORA }));
 }
 
-/* ---------------- tela ---------------- */
+/* ---------------- tela (mesmo visual do Planejamento e da Qualidade) ---------------- */
 function render() {
-  const D = dados(), P = pendencias(D), I = indicadores(D), Fu = funil(D), S = porSupervisor(D, I), SA = saidasAnalise(D), RT = retencao(D);
-  const total = P.reduce((s, p) => s + p.itens.length, 0);
+  const D = dados(), P = pendencias(D), I = indicadores(D), Fu = funil(D), S = porSupervisor(D, I);
   const urg = P.filter(p => p.nivel === 'alta').reduce((s, p) => s + p.itens.length, 0), aten = P.filter(p => p.nivel === 'media').reduce((s, p) => s + p.itens.length, 0);
   contador(urg + aten);
-  const kp = (t, v, s, cor, ic) => `<div class="kpi" style="--c:${cor}"><div class="kpi-top"><span>${t}</span><span class="kpi-ic">${G.ic(ic)}</span></div><b>${v}</b><small>${s}</small></div>`;
-  const maxM = Math.max(1, ...I.porMes.map(x => x.n));
-  const etapas = [['Cadastrados', Fu.cad, '#0f3a6b'], ['Enviados para supervisão', Fu.enviados, '#2a78d6'], ['Efetivados', Fu.efetivados, '#1baf7a']];
   const nivelTxt = { alta: 'Urgente', media: 'Atenção', baixa: 'Planejar' };
   const u = (window.NUVEM && NUVEM.usuario && NUVEM.usuario()) || { nome: 'Emerson', perfil: 'Administrador' };
   const perfil = u.perfil, eq = window.NUVEM && NUVEM.equipe && NUVEM.equipe();
-  const subPerfil = perfil === 'Supervisão' ? (eq && eq.supervisor ? `Sua equipe: <b>${esc(eq.supervisor)}</b> · ${I.hc} consultor(es)` : '<span class="tag alerta">Seu nome não foi encontrado como supervisor no BD ADM. Peça ao administrador para conferir seu nome completo.</span>')
-    : perfil === 'Treinamento' ? 'Formação inicial, reciclagens e ocorrências' : perfil === 'Consulta' ? 'Indicadores da operação' : 'Visão geral de toda a operação';
-  const atalhos = ATALHOS.filter(a => a.perfis.includes(perfil) && podeVer(a.aba));
-  raiz.innerHTML = `
-  <div class="cab-pagina pn-cab">
-    <div><h1>Olá, ${esc(String(u.nome || u.usuario || '').split(' ')[0])}</h1><p class="sub">${subPerfil} · ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</p></div>
-    <div class="cab-acoes"><span class="tag neutro pn-perfil">${G.ic('user', '')}${esc(perfil)}</span><button type="button" class="btn btn-sec" id="pnRel" data-perm="imprimir">${G.ic('print')}Relatório do mês</button><button type="button" class="btn btn-sec" id="pnAtualizar">${G.ic('clock')}Atualizar</button></div>
-  </div>
-  ${atalhos.length ? `<div class="pn-atalhos">${atalhos.map(a => `<button type="button" class="pn-atalho" data-ir="${a.aba}"${a.acao ? ` data-acao="${a.acao}"` : ''}><span class="pn-at-ic">${G.ic(a.ic, '')}</span><span><b>${a.t}</b><small>${a.d}</small></span></button>`).join('')}</div>` : ''}
-  <div class="kpis pn-kpis">
-    ${kp('Headcount', I.hc, D.quadro.importadoEm ? `${D.ativosBD.filter(c => /^ativ/.test(norm(c.status))).length} em atividade · ${D.ativosBD.filter(c => !/^ativ/.test(norm(c.status))).length} férias/afastados` : 'importe o BD', '#0f3a6b', 'users')}
-    ${kp('Em formação', Fu.emTrein, 'turmas em treinamento', '#2a78d6', 'exam')}
-    ${kp('Em experiência', Fu.emExp, 'acompanhados pela supervisão', '#6250d6', 'headset')}
-    ${kp('Turnover do mês', I.turnover === null ? '—' : fmt(I.turnover * 100, 1) + '%', `${I.deslMes} desligamento(s) em ${mesTxt(hoje().slice(0, 7))}`, '#d03b3b', 'down')}
-    ${(() => { const DS = (ler('inovacao_treinamento_desempenho_v1', {}) || {}).dados || []; const ms = [...new Set(DS.map(d => d.mes))].sort(); const um = ms[ms.length - 1]; const ab = um && A.indicadorMes ? A.indicadorMes(um, 'Ponto', 'abs') : null; return ab ? kp('Absenteísmo (ponto)', ab.txt, `ABS de ${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+um.slice(5, 7) - 1]}/${um.slice(0, 4)} · relatório de indicadores`, '#eda100', 'alert') : kp('Absenteísmo 30 dias', I.absente === null ? '—' : fmt(I.absente * 100, 2) + '%', `${I.diasPerdidos} dia(s) perdidos · faltas e atestados lançados`, '#eda100', 'alert'); })()}
-    ${kp('Pendências', urg + aten, `${urg} urgente(s) · ${aten} de atenção${total - urg - aten ? ` · ${total - urg - aten} para planejar` : ''}`, urg + aten ? '#ec835a' : '#1baf7a', 'flag')}
-  </div>
-
-  ${(() => { const pd = A.pulsoDesempenho ? A.pulsoDesempenho() : null; const mons = A.monitorias ? A.monitorias() : []; const um = mons.length ? mons.map(m => m.data || '').sort().pop().slice(0, 7) : ''; const mm = mons.filter(m => (m.data || '').startsWith(um)); if (!pd && !mm.length) return ''; const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']; const mt = m => m ? MES[+m.slice(5, 7) - 1] + '/' + m.slice(0, 4) : '';
-    // monitorias de cada operação pela célula da base (Admissão / Serviços)
-    const opMon = m => { const t = norm(Object.values(m.campos || {}).join(' ')); return /servic|perman/.test(t) ? 'Serviços' : /admiss|capta/.test(t) ? 'Admissão' : ''; };
-    const media_ = xs => { const v = xs.map(m => m.nota).filter(v => v !== null && v !== undefined && isFinite(v)); return v.length ? fmt(v.reduce((a, b) => a + b, 0) / v.length, 1) + '%' : '—'; };
-    const ops = pd ? pd.ops : [];
-    const temOpMon = mm.some(m => opMon(m));
-    const bloco = o => { const qt = o.q.reduce((a, b) => a + b, 0), mo = temOpMon ? mm.filter(m => opMon(m) === o.op) : mm;
-      return `<section class="pn-pulso-op"><h3 class="pn-pulso-t ${o.op === 'Serviços' ? 'serv' : 'adm'}">${G.ic(o.op === 'Serviços' ? 'layers' : 'users', '')}${esc(o.op)} <small>indicadores de ${mt(o.mes)} · ${o.n} consultor(es)</small></h3>
-      <div class="pn-pulso-g">${qt ? `<div class="pn-pq"><small>Quartil geral</small><div class="db-qbar">${o.q.map((n, i) => n ? `<i class="q${i + 1}" style="flex:${n}">Q${i + 1} · ${n}</i>` : '').join('')}</div><em>${o.alerta.length} consultor(es) com Q4 em 2 ou mais indicadores</em></div>` : ''}
-      <div class="pn-pulso-k">${o.itens.map(x => `<div class="pn-pi"><small>${esc(x.r)}</small><b>${x.txt}</b>${x.delta}</div>`).join('')}
-      ${mo.length ? `<div class="pn-pi"><small>Monitorias</small><b>${mo.length.toLocaleString('pt-BR')}</b><span class="db-delta neutro">nota média ${media_(mo)}</span></div>` : ''}</div></div></section>`; };
-    return `<article class="cartao pn-pulso"><header class="cab-card"><span class="icb">${G.ic('activity')}</span><div><h2>Pulso da operação</h2><p>${ops.length ? 'Admissão e Serviços em painéis separados (critérios diferentes)' : ''}${ops.length && mm.length ? ' · ' : ''}${mm.length ? 'monitorias de ' + mt(um) : ''}</p></div><div class="cab-acoes">${pd && podeVer('desempenho') ? `<button type="button" class="btn btn-sec btn-mini" data-ir="desempenho">${G.ic('trophy', '')}Desempenho</button>` : ''}${mm.length && podeVer('monitorias') ? `<button type="button" class="btn btn-sec btn-mini" data-ir="monitorias">${G.ic('headset', '')}Monitorias</button>` : ''}</div></header>
-      ${ops.length ? ops.map(bloco).join('') : `<div class="pn-pulso-g"><div class="pn-pi"><small>Monitorias</small><b>${mm.length.toLocaleString('pt-BR')}</b><span class="db-delta neutro">nota média ${media_(mm)}</span></div></div>`}</article>`; })()}
-  ${perfil === 'Consulta' ? '' : `<article class="cartao">
-    <header class="cab-card"><span class="icb">${G.ic('flag')}</span><div><h2>Pendências</h2><p>Em ordem de prioridade. Clique para ver os nomes e abra a guia certa para resolver.</p></div></header>
-    ${P.length ? `<div class="pn-pend">${P.map((p, i) => `<details class="pn-item pn-${p.nivel}"${i < 2 && p.nivel === 'alta' ? ' open' : ''}>
-      <summary><span class="pn-ic">${G.ic(p.ic, '')}</span><span class="pn-tx"><b>${esc(p.titulo)}</b><small>${esc(p.desc)}</small></span><span class="pn-nivel">${nivelTxt[p.nivel]}</span><b class="pn-n">${p.itens.length}</b></summary>
-      <ul>${p.itens.slice(0, 60).map(x => `<li><b>${esc(x.nome)}</b><small>${esc(x.info)}</small></li>`).join('')}${p.itens.length > 60 ? `<li class="dica">e mais ${p.itens.length - 60}…</li>` : ''}</ul>
-      ${podeVer(p.aba) ? `<button type="button" class="btn btn-sec btn-mini" data-ir="${p.aba}">${G.ic('arrow-right', '')}Abrir ${esc(NOME_ABA[p.aba] || '')}</button>` : ''}
-    </details>`).join('')}</div>` : `<div class="g-vazio">${G.ic('check', '')}<span>Nenhuma pendência. Operação em dia.</span></div>`}
-  </article>`}
-
-  <div class="pn-grade">
-    <article class="cartao">
-      <header class="cab-card"><span class="icb">${G.ic('target')}</span><div><h2>Funil da formação</h2><p>Do cadastro à efetivação depois da experiência</p></div></header>
-      <div class="pn-funil">${etapas.map(([t, v, c], i) => `<div class="pn-et" style="--c:${c};--w:${Fu.cad ? Math.max(18, Math.round(v / Fu.cad * 100)) : 18}%"><span><b>${v}</b>${esc(t)}</span>${i ? `<em>${Fu.cad ? pct(v / Fu.cad) : '—'} dos cadastrados</em>` : ''}</div>`).join('')}</div>
-      <div class="an-chips pn-perdas"><span><small>Reprovados/desistentes no treinamento</small><b>${Fu.perdasTrein}</b></span><span><small>Desligados na experiência</small><b>${Fu.perdasExp}</b></span><span><small>Retenção na experiência (efetivados ÷ concluídos)</small><b>${Fu.efetivados + Fu.perdasExp ? pct(Fu.efetivados / (Fu.efetivados + Fu.perdasExp)) : '—'}</b></span><span><small>Ainda em experiência</small><b>${Fu.emExp}</b></span></div>
-    </article>
-    <article class="cartao">
-      <header class="cab-card"><span class="icb">${G.ic('down')}</span><div><h2>Desligamentos por mês</h2><p>Histórico guardado a cada importação do BD</p></div></header>
-      ${I.saidas.length ? `<div class="sai-meses pn-meses">${I.porMes.map(x => `<div class="sai-mes"><span style="height:${Math.round(x.n / maxM * 100)}%"><b>${x.n}</b></span><small>${mesTxt(x.m)}</small></div>`).join('')}</div>
-        <p class="dica">Turnover do mês = desligados no mês ÷ (ativos + desligados no mês).</p>` : '<p class="dica">Aparece depois que o BD for importado com a versão nova do site.</p>'}
-    </article>
-  </div>
-
-  ${perfil === 'Consulta' || perfil === 'Supervisão' ? '' : `<div class="pn-grade">
-    <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('down')}</span><div><h2>Por que estão saindo</h2><p>Desligamentos dos últimos 12 meses (${SA.total}) · motivo informado em Base de dados (BD) → Desligados e saídas</p></div></header>
-      ${SA.total ? `<div class="an-chips">${Object.entries(SA.tipos).filter(([, v]) => v).map(([k, v]) => `<span><small>${k}</small><b>${v} <em class="dica">${pct(v / SA.total)}</em></b></span>`).join('')}</div>
-      <h3 class="sub-titulo">Motivos</h3><div class="mon-crit">${Object.entries(SA.porMotivo).sort((a, b) => b[1] - a[1]).map(([m, v]) => `<div class="mon-c"><span>${esc(m)}</span><i><b style="width:${Math.round(v / SA.total * 100)}%;--c:${/Pedido|Abandono/.test(m) ? '#eb6834' : /Sem motivo/.test(m) ? '#9aa8b8' : '#2a78d6'}"></b></i><em>${v}</em></div>`).join('')}</div>
-      <h3 class="sub-titulo">Tempo de casa na saída</h3><div class="mon-crit">${Object.entries(SA.porFaixa).filter(([, v]) => v).map(([m, v]) => `<div class="mon-c"><span>${m}</span><i><b style="width:${Math.round(v / SA.total * 100)}%;--c:#6250d6"></b></i><em>${v}</em></div>`).join('')}</div>` : '<p class="dica">Sem desligamentos registrados nos últimos 12 meses.</p>'}
-    </article>
-    <article class="cartao"><header class="cab-card"><span class="icb">${G.ic('target')}</span><div><h2>Retenção da formação</h2><p>Dos que começaram o treinamento, quantos seguiam na operação depois de 30, 60, 90 e 180 dias</p></div></header>
-      <div class="ret-marcos">${RT.marcos.map((n, i) => `<div><b>${RT.geral[i] ? pct(RT.geral[i].pct) : '—'}</b><small>${n} dias${RT.geral[i] ? ` · ${RT.geral[i].n} pessoa(s)` : ''}</small></div>`).join('')}</div>
-      ${RT.turmas.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Turma</th><th>Início</th><th class="dir">Cadastrados</th>${RT.marcos.map(n => `<th class="dir">${n}d</th>`).join('')}</tr></thead><tbody>${RT.turmas.map(t => `<tr><td><b>${esc(t.t)}</b></td><td>${dataBR(t.ini)}</td><td class="dir">${t.cad}</td>${t.v.map(x => `<td class="dir">${x ? `<span class="tag ${x.pct >= .8 ? 'bom' : x.pct >= .6 ? 'alerta' : 'ruim'}">${pct(x.pct)}</span>` : '<span class="dica">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="dica">Sem turmas com data de início.</p>'}
-    </article>
-  </div>`}
-
-  <article class="cartao">
-    <header class="cab-card"><span class="icb">${G.ic('users')}</span><div><h2>Visão por supervisor</h2><p>Equipe ativa no BD, desligamentos (90 dias), ocorrências (30 dias) e treinamentos (90 dias)</p></div></header>
-    ${S.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Supervisor</th><th class="dir">Equipe</th><th class="dir">Férias/afast.</th><th class="dir">Desligados 90d</th><th class="dir">Faltas</th><th class="dir">Atrasos</th><th class="dir">Atestados (dias)</th><th class="dir">Advert./susp.</th><th class="dir">Feedbacks</th><th class="dir">Treinados 90d</th></tr></thead><tbody>
-      ${S.map(x => `<tr${x.fora ? ' class="pn-fora"' : ''}><td>${x.fora ? `<span class="dica">${esc(x.sup)}</span>` : `<b>${esc(x.sup)}</b>`}</td><td class="dir">${x.hc}</td><td class="dir">${z(x.ferias)}</td><td class="dir">${x.desl90 ? `<span class="tag ruim">${x.desl90}</span>` : z(0)}</td><td class="dir">${z(x.faltas)}</td><td class="dir">${z(x.atrasos)}</td><td class="dir">${x.atest ? `${x.atest} (${x.diasAt})` : z(0)}</td><td class="dir">${x.medidas ? `<span class="tag alerta">${x.medidas}</span>` : z(0)}</td><td class="dir">${z(x.feedbacks)}</td><td class="dir">${x.hc ? `${x.trein90} <small class="dica">${pct(Math.min(1, x.trein90 / x.hc))}</small>` : z(x.trein90)}</td></tr>`).join('')}
-    </tbody></table></div>` : '<p class="dica">Importe o BD da operação para ver as equipes.</p>'}
-  </article>
-
-  ${perfil === 'Supervisão' ? '' : `<article class="cartao">
-    <header class="cab-card"><span class="icb">${G.ic('exam')}</span><div><h2>Turmas</h2><p>Situação de cada turma de formação</p></div></header>
-    ${Fu.turmas.length ? `<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Turma</th><th>Início</th><th class="dir">Cadastrados</th><th class="dir">Em treinamento</th><th class="dir">Em experiência</th><th class="dir">Efetivados</th><th class="dir">Perdas</th><th class="dir">Retenção</th></tr></thead><tbody>
-      ${Fu.turmas.slice(0, 40).map(t => `<tr><td><b>${esc(t.turma)}</b></td><td>${dataBR(t.ini) || '—'}</td><td class="dir">${t.cad}</td><td class="dir">${z(t.trein)}</td><td class="dir">${z(t.exp)}</td><td class="dir">${z(t.efet)}</td><td class="dir">${t.perda ? `<span class="tag ruim">${t.perda}</span>` : z(0)}</td><td class="dir">${t.efet + t.perda ? pct(t.efet / (t.efet + t.perda)) : '—'}</td></tr>`).join('')}
-    </tbody></table></div>` : '<p class="dica">Nenhuma turma cadastrada.</p>'}
-  </article>`}`;
+  // na seção Supervisão, só o que é da supervisão (atalhos e pendências)
+  const DA_SUP = ['analise-sup', 'buscar', 'monitorias', 'desempenho', 'ajustes'];
+  const naSup = document.body.dataset.secao === 'supervisao';
+  const atalhos = ATALHOS.filter(a => a.perfis.includes(perfil) && podeVer(a.aba) && (!naSup || DA_SUP.includes(a.aba)));
+  const Pv = naSup ? P.filter(p => DA_SUP.includes(p.aba)) : P;
+  const expL = D.form.filter(r => r.etapa === 'supervisao').map(r => { const sv = D.sup.get(r.id), ini = (sv && sv.experiencia && sv.experiencia.inicio) || r.enviadoSupEm || r.dataHabilitacao || hoje(); const fim = (sv && sv.experiencia && sv.experiencia.fim) || somaDias(ini, EXP_TOTAL); return { nome: r.nome, fim, d: diasAte(fim), sup: r.supervisor || '' }; }).sort((a, b) => a.d - b.d);
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'], mt = m => m ? MES[+m.slice(5, 7) - 1] + '/' + m.slice(0, 4) : '';
+  const oc30 = D.oc.filter(o => o.data >= desde(30)), c30 = t => oc30.filter(o => o.tipo === t).length;
+  const desl90 = I.saidas.filter(s => (s.desligamento || s.detectadoEm || '') >= desde(90)).length;
+  const pd = A.pulsoDesempenho ? A.pulsoDesempenho() : null;
+  const mons = A.monitorias ? A.monitorias() : [], um = mons.length ? mons.map(m => m.data || '').sort().pop().slice(0, 7) : '', mm = mons.filter(m => (m.data || '').startsWith(um));
+  const notaMon = (() => { const v = mm.map(m => m.nota).filter(x => x !== null && x !== undefined && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; })();
+  const k = (t, v, s) => `<div class="pj-k gk"><small>${t}</small><b>${v}</b>${s ? `<span class="db-delta neutro">${s}</span>` : ''}</div>`;
+  const card = (id, span, ic, tit, sub, corpo, extra = '') => `<article class="pj-c pj-s${span}" id="${id}"><header><span class="pj-ic">${G.ic(ic)}</span><div><h3>${tit}</h3>${sub ? `<p>${sub}</p>` : ''}</div>${extra ? `<div class="pj-hx">${extra}</div>` : ''}</header>${corpo}</article>`;
+  const equipeTxt = perfil === 'Supervisão' ? (eq && eq.supervisor ? `Equipe de <b>${esc(eq.supervisor)}</b>` : '<span class="g-and" style="background:#ffd6d1">Seu nome não foi achado como supervisor no BD ADM</span>') : perfil === 'Treinamento' ? 'Formação inicial, reciclagens e ocorrências' : 'Todas as equipes';
+  // pulso por operação
+  const pulso = pd && pd.ops.length ? pd.ops.map(o => { const qt = o.q.reduce((a, b) => a + b, 0);
+    return `<div class="mn-op"><h4>${esc(o.op)} <small>${mt(o.mes)} · ${o.n} consultor(es)</small></h4>
+      ${qt ? `<div class="pj-qb mn-qb">${o.q.map((n, i) => n ? `<div class="pj-qf" style="flex:${n};--c:${['#12a150', '#7cb342', '#f2a900', '#e0443e'][i]}" data-tip="Q${i + 1}: ${n} consultor(es)">Q${i + 1}<em>${n}</em></div>` : '').join('')}</div><small class="mn-q4">${o.alerta.length} consultor(es) com Q4 em 2 ou mais indicadores</small>` : ''}
+      <div class="mn-ks">${o.itens.map(x => `<div><small>${esc(x.r)}</small><b>${x.txt}</b>${x.delta}</div>`).join('')}</div></div>`; }).join('') : '';
+  // desligamentos por mês (gráfico com as cores do tema)
+  const maxD = Math.max(1, ...I.porMes.map(x => x.n));
+  const desl = `<div class="mn-desl">${I.porMes.map(x => `<div><span style="--h:${Math.round(x.n / maxD * 100)}%"><b>${x.n}</b></span><small>${mesTxt(x.m)}</small></div>`).join('')}</div>`;
+  // pendências
+  const pend = Pv.length ? `<div class="mn-pend">${Pv.map((p, i) => `<details class="mn-pi mn-${p.nivel}"${i < 2 && p.nivel === 'alta' ? ' open' : ''}><summary><span class="mn-pic">${G.ic(p.ic, '')}</span><span class="mn-ptx"><b>${esc(p.titulo)}</b><small>${esc(p.desc)}</small></span><span class="mn-niv">${nivelTxt[p.nivel]}</span><b class="mn-pn">${p.itens.length}</b></summary>
+    <ul>${p.itens.slice(0, 60).map(x => `<li><b>${esc(x.nome)}</b><small>${esc(x.info)}</small></li>`).join('')}${p.itens.length > 60 ? `<li class="dica">e mais ${p.itens.length - 60}…</li>` : ''}</ul>
+    ${podeVer(p.aba) ? `<button type="button" class="btn btn-sec btn-mini" data-ir="${p.aba}">${G.ic('arrow-right', '')}Abrir ${esc(NOME_ABA[p.aba] || '')}</button>` : ''}</details>`).join('')}</div>` : `<div class="mn-ok">${G.ic('check', '')}<span>Nenhuma pendência. Equipe em dia.</span></div>`;
+  // equipes
+  const mx = (f) => Math.max(1, ...S.map(f));
+  const cal = (v, m, inv) => v ? ` class="pj-hc" style="--h:${Math.round((inv ? 1 - v / m : v / m) * 120)}"` : '';
+  const equipes = S.length ? `<div class="pj-tabw"><table class="pj-tab pj-calor"><thead><tr><th>Supervisor</th><th>Equipe</th><th>Férias/afast.</th><th>Desligados 90d</th><th>Faltas 30d</th><th>Atrasos 30d</th><th>Atestados 30d (dias)</th><th>Advert./susp.</th><th>Feedbacks</th><th>Treinados 90d</th></tr></thead><tbody>
+    ${S.map(x => `<tr${x.fora ? ' class="pn-fora"' : ''}><td>${x.fora ? `<span class="dica">${esc(x.sup)}</span>` : esc(tit(x.sup))}</td><td>${x.hc}</td><td>${x.ferias || '—'}</td><td${cal(x.desl90, mx(y => y.desl90), true)}>${x.desl90 || '—'}</td><td${cal(x.faltas, mx(y => y.faltas), true)}>${x.faltas || '—'}</td><td${cal(x.atrasos, mx(y => y.atrasos), true)}>${x.atrasos || '—'}</td><td${cal(x.atest, mx(y => y.atest), true)}>${x.atest ? `${x.atest} (${x.diasAt})` : '—'}</td><td${cal(x.medidas, mx(y => y.medidas), true)}>${x.medidas || '—'}</td><td>${x.feedbacks || '—'}</td><td>${x.hc ? `${x.trein90} <small class="dica">${pct(Math.min(1, x.trein90 / x.hc))}</small>` : x.trein90 || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="dica">Importe o BD da operação para ver as equipes.</p>';
+  raiz.innerHTML = `<section class="pj-hero">
+    <div class="pj-hero-top"><div><small>Minha área · ${esc(perfil)}</small><h1>Olá, ${esc(tit(String(u.nome || u.usuario || '').split(' ')[0]))}</h1><p>${equipeTxt} · ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</p></div>
+      <div class="pj-filtros"><label>&nbsp;<span class="qd-bts"><button type="button" class="pj-btn" id="pnRel" data-perm="imprimir">${G.ic('print')} Relatório do mês</button><button type="button" class="pj-btn" id="pnAtualizar">${G.ic('clock')} Atualizar</button></span></label></div></div>
+    <div class="pj-kpis">
+      ${k('Equipe', I.hc, D.quadro.importadoEm ? `${D.ativosBD.filter(c => !/^ativ/.test(norm(c.status))).length} férias/afast.` : 'importe o BD')}
+      ${k('Pendências', urg + aten, `${urg} urgente(s)`)}
+      ${k('Em experiência', Fu.emExp, 'acompanhar')}
+      ${k('Desligados 90d', desl90, `${I.deslMes} no mês`)}
+      ${k('Faltas 30d', c30('Falta'), `${c30('Atraso')} atraso(s)`)}
+      ${k('Atestados 30d', c30('Atestado'), `${oc30.filter(o => o.tipo === 'Atestado').reduce((s, o) => s + (o.dias || 0), 0)} dia(s)`)}
+      ${mm.length ? k('Nota monitorias', notaMon === null ? '—' : fmt(notaMon, 1) + '%', `${mm.length} em ${mt(um)}`) : ''}
+    </div>
+    ${atalhos.length ? `<div class="mn-atalhos">${atalhos.map(a => `<button type="button" class="pj-btn" data-ir="${a.aba}">${G.ic(a.ic, '')} ${esc(a.t)}</button>`).join('')}</div>` : ''}
+  </section>
+  <div class="pj-g12">
+    ${perfil === 'Consulta' ? '' : card('mnPend', pulso ? 7 : 12, 'flag', 'Pendências', 'Em ordem de prioridade · clique para ver os nomes e abrir a guia certa', pend)}
+    ${pulso ? card('mnPulso', 5, 'activity', 'Pulso da equipe', 'Último relatório de desempenho', pulso, podeVer('desempenho') ? `<button type="button" class="btn btn-sec btn-mini" data-ir="desempenho">${G.ic('chart', '')}Planejamento</button>` : '') : ''}
+    ${card('mnEq', 12, 'users', perfil === 'Supervisão' ? 'Minha equipe' : 'Visão por supervisor', 'Equipe ativa no BD, desligamentos (90 dias), ocorrências (30 dias) e treinamentos (90 dias) · vermelho = mais ocorrências', equipes)}
+    ${card('mnDesl', 6, 'down', 'Desligamentos por mês', 'Histórico guardado a cada importação do BD', I.saidas.length ? desl + '<p class="dica">Turnover do mês = desligados ÷ (ativos + desligados).</p>' : '<p class="dica">Aparece depois que o BD for importado.</p>')}
+    ${card('mnExp', 6, 'headset', 'Período de experiência', 'Consultores enviados pelo treinamento', `<div class="pj-mini gp">${[['Em experiência', Fu.emExp], ['Efetivados', Fu.efetivados], ['Desligados na experiência', Fu.perdasExp], ['Retenção', Fu.efetivados + Fu.perdasExp ? pct(Fu.efetivados / (Fu.efetivados + Fu.perdasExp)) : '—']].map(([r, v]) => `<div class="pj-st"><small>${r}</small><b>${v}</b></div>`).join('')}</div>
+      ${expL.length ? `<ul class="mn-exp">${expL.slice(0, 12).map(x => `<li><b>${esc(tit(x.nome))}</b><span class="${x.d < 0 ? 'r' : x.d <= 15 ? 'a' : ''}">${x.d < 0 ? 'venceu em ' + dataBR(x.fim) : 'termina em ' + dataBR(x.fim) + ' · ' + x.d + ' dia(s)'}</span></li>`).join('')}</ul>${podeVer('analise-sup') ? `<button type="button" class="btn btn-sec btn-mini" data-ir="analise-sup">${G.ic('arrow-right', '')}Abrir Análise supervisão</button>` : ''}` : '<p class="dica">Ninguém em período de experiência agora.</p>'}`)}
+  </div>`;
   G.icones(raiz);
   document.getElementById('pnAtualizar').onclick = render;
   document.getElementById('pnRel').onclick = () => A.relatorioMensal && A.relatorioMensal();
   raiz.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => A.abrirAba(b.dataset.ir));
 }
+const tit = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, x => x.toLowerCase());
 const z = v => v ? v : '<span class="zero">0</span>';
 // atalhos de cada perfil (só aparecem se a guia estiver liberada)
 const ATALHOS = [
