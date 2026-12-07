@@ -2501,3 +2501,5 @@ details.meu-txt summary u{color:var(--marca);font-weight:700;text-decoration:non
 .fm-f{display:flex;flex-wrap:wrap;gap:4px}.fm-f em{font-style:normal;font-size:11px;padding:2px 8px;border-radius:20px;background:color-mix(in srgb,#d03b3b 14%,transparent);color:#c0362f}.fm-f small{color:#1b8a5a}
 .fm-fb{font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;background:color-mix(in srgb,#eda100 18%,transparent);color:#9a6500;white-space:nowrap}.fm-fb.ok{background:color-mix(in srgb,#1baf7a 16%,transparent);color:#1b8a5a}
 @media (max-width:760px){.fm-corpo{grid-template-columns:1fr}.fm-lista li{grid-template-columns:80px 60px minmax(0,1fr);}.fm-t,.fm-fb{display:none}}
+.pc-meses{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-2px 0 12px}
+.pc-meses>small{font-size:11px;font-weight:700;color:var(--tinta-3);text-transform:uppercase;letter-spacing:.04em;margin-right:2px}
