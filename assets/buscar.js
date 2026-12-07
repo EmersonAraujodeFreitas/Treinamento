@@ -133,7 +133,14 @@ const F = id => document.getElementById(id);
 if (A.cid) A.cid.ligar(F('ocCidLinha'));
 
 F('bsPeriodo').addEventListener('change', () => { estado.periodo = F('bsPeriodo').value; render(); });
-F('bsVoltar').onclick = () => { estado.pessoa = null; F('bsNome').value = ''; render(); };
+F('bsVoltar').onclick = () => { if (history.state && history.state.pessoa && (history.state.n || 0) > 0) { history.back(); return; } estado.pessoa = null; F('bsNome').value = ''; render(); };
+// voltar/avançar do navegador: mostra a pessoa (ou a lista) daquele passo
+document.addEventListener('nav-passo', e => {
+  const st = e.detail || {}; if (st.aba !== 'buscar') return;
+  const k = st.pessoa || null; if (estado.pessoa === k) return;
+  estado.pessoa = k; const p = k && pessoas().lista.find(x => x.k === k); F('bsNome').value = p ? p.nome : ''; render();
+});
+const marcarPessoa = k => { if (A.passo && history.state && history.state.pessoa !== k) A.passo({ pessoa: k }); };
 
 // busca por nome, matrícula ou login
 (function () {
@@ -148,7 +155,7 @@ F('bsVoltar').onclick = () => { estado.pessoa = null; F('bsNome').value = ''; re
     ativo = itens.length && q ? 0 : -1; marcar(); ul.hidden = false;
   }
   const marcar = () => $$('li', ul).forEach((li, i) => li.classList.toggle('ativo', i === ativo));
-  const escolher = i => { const p = itens[i]; if (!p) return; ul.hidden = true; inp.value = p.nome; inp.blur(); estado.pessoa = p.k; render(); };
+  const escolher = i => { const p = itens[i]; if (!p) return; ul.hidden = true; inp.value = p.nome; inp.blur(); estado.pessoa = p.k; marcarPessoa(p.k); render(); };
   inp.addEventListener('input', abrir); inp.addEventListener('focus', abrir);
   inp.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown') { e.preventDefault(); ativo = Math.min(ativo + 1, itens.length - 1); marcar(); }
@@ -243,7 +250,7 @@ function panorama(lista, porPessoa) {
     baixar(`ocorrencias-consultores-${hoje()}.csv`, '﻿' + [cab, ...lin].map(x => x.map(csvCel).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
   };
   $('thead', F('bsConteudo')).addEventListener('click', e => { const th = e.target.closest('th[data-k]'); if (!th) return; const k = th.dataset.k; estado.ord = { k, asc: estado.ord.k === k ? !estado.ord.asc : ['nome', 'supervisor', 'status'].includes(k) }; render(); });
-  $('tbody', F('bsConteudo')).addEventListener('click', e => { const td = e.target.closest('td[data-k]'); if (td) { estado.pessoa = td.dataset.k; F('bsNome').value = td.textContent; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
+  $('tbody', F('bsConteudo')).addEventListener('click', e => { const td = e.target.closest('td[data-k]'); if (td) { estado.pessoa = td.dataset.k; marcarPessoa(td.dataset.k); F('bsNome').value = td.textContent; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
 }
 const n0 = v => v ? v : '<span class="zero">0</span>';
 
@@ -361,7 +368,11 @@ A.registrarFeedback = f => {
 };
 A.abrirFicha = nome => {
   const { lista } = pessoas(); const p = lista.find(x => norm(x.nome) === norm(nome)); if (!p) return;
-  estado.pessoa = p.k; F('bsNome').value = p.nome; A.abrirAba('buscar'); render();
+  const fora = (history.state || {}).aba !== 'buscar';
+  estado.pessoa = p.k; F('bsNome').value = p.nome; A.abrirAba('buscar');
+  // vindo de outra guia, a troca de guia já criou o passo: só anota a pessoa nele
+  if (A.passo) { if (fora) A.passo({ pessoa: p.k }, true); else marcarPessoa(p.k); }
+  render();
 };
 F('ocTipo').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTipo(b.dataset.v); });
 function abrirOc(p, o) {

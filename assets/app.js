@@ -226,9 +226,63 @@ function abrirAba(nome, secao) {
   if (nome === 'dashboard') renderDashboard();
   if (nome === 'base') renderBase();
   document.dispatchEvent(new CustomEvent('aba-aberta', { detail: nome }));
-  history.replaceState(null, '', '#' + nome);
+  if (!NAV.restaurando) {
+    const st = history.state || {};
+    // trocar de guia cria um passo no histórico: o voltar (do site ou do navegador) volta para a guia anterior
+    if (st.aba && st.aba !== nome) { NAV.n = (st.n || 0) + 1; history.pushState({ aba: nome, secao: secaoAtual, n: NAV.n }, '', '#' + nome); }
+    else history.replaceState({ ...st, aba: nome, secao: secaoAtual, n: st.n || 0 }, '', '#' + nome);
+  }
+  atualizarVoltar();
   window.scrollTo({ top: 0 });
 }
+/* ---------------- voltar: etapas dentro do site ----------------
+   Cada guia aberta, ficha de pessoa e janela (dialog) vira um passo do histórico.
+   O botão Voltar do site e o voltar do navegador (ou Alt+←) desfazem o último passo
+   em vez de sair do site. */
+const NAV = { restaurando: false, ignorar: 0, n: (history.state && history.state.n) || 0, dlgs: [] };
+function atualizarVoltar() { const b = porId('btnVoltar'); if (b) b.hidden = !(NAV.n > 0); }
+// passo dentro da guia atual (ex.: ficha aberta no Buscar); substituir = atualiza o passo atual sem criar outro
+function passo(extra, substituir) {
+  const st = history.state || {};
+  if (substituir) history.replaceState({ ...st, ...extra }, '', location.hash);
+  else { NAV.n = (st.n || 0) + 1; history.pushState({ aba: st.aba, secao: st.secao, n: NAV.n, ...extra }, '', location.hash); }
+  atualizarVoltar();
+}
+const abaAberta = () => ((document.querySelector('.painel.ativo') || { id: '' }).id.replace(/^aba-/, ''));
+// janelas: abrir cria um passo; fechar (X, Esc, Salvar) desfaz o passo; o voltar fecha a janela de cima
+if (window.HTMLDialogElement && !HTMLDialogElement.prototype._navOk) {
+  const orig = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype._navOk = true;
+  HTMLDialogElement.prototype.showModal = function () {
+    const r = orig.apply(this, arguments);
+    if (!NAV.dlgs.includes(this)) {
+      NAV.dlgs.push(this); const st = history.state || {};
+      NAV.n = (st.n || 0) + 1; history.pushState({ ...st, dlg: NAV.dlgs.length, n: NAV.n }, '', location.hash); atualizarVoltar();
+      this.addEventListener('close', () => {
+        const i = NAV.dlgs.indexOf(this); if (i < 0) return; NAV.dlgs.splice(i, 1);
+        if (this._navFechando) { this._navFechando = false; return; }
+        if (history.state && history.state.dlg) { NAV.ignorar++; history.back(); }
+      }, { once: true });
+    }
+    return r;
+  };
+}
+window.addEventListener('popstate', e => {
+  if (NAV.ignorar) { NAV.ignorar--; NAV.n = (history.state && history.state.n) || 0; atualizarVoltar(); return; }
+  const top = NAV.dlgs[NAV.dlgs.length - 1];
+  if (top) {
+    if (top.dataset.obrigatoria) { const st = history.state || {}; history.pushState({ ...st, dlg: NAV.dlgs.length, n: (st.n || 0) + 1 }, '', location.hash); return; }
+    top._navFechando = true; top.close();
+  }
+  const st = e.state || { aba: (location.hash || '').slice(1), n: 0 };
+  NAV.n = st.n || 0;
+  if (!top && st.aba && st.aba !== abaAberta() && porId('aba-' + st.aba)) {
+    NAV.restaurando = true; try { abrirAba(st.aba, st.secao); } finally { NAV.restaurando = false; }
+  }
+  if (!top) document.dispatchEvent(new CustomEvent('nav-passo', { detail: st }));
+  atualizarVoltar();
+});
+{ const b = porId('btnVoltar'); if (b) b.addEventListener('click', () => { if (NAV.n > 0) history.back(); }); }
 $$('.aba').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
 montarMenu();
 
@@ -921,7 +975,7 @@ document.addEventListener('click', () => setTimeout(obs, 0));
 /* utilitários compartilhados com a área de colaboradores ativos */
 // a guia aparece em alguma seção do menu deste perfil?
 const abaVisivel = nome => secoesVisiveis().some(x => x.abas.includes(nome));
-window.APP = { abaVisivel, $, $$, norm, num, media, fmt, pct, esc, uid, hoje, dataBR, cmpTxt, toast, baixar, ler, gravar, autocomplete, abrirAba, abrirInicio, abrirSecao, montarMenu, signoDe,
+window.APP = { abaVisivel, passo, $, $$, norm, num, media, fmt, pct, esc, uid, hoje, dataBR, cmpTxt, toast, baixar, ler, gravar, autocomplete, abrirAba, abrirInicio, abrirSecao, montarMenu, signoDe,
   MUN, MUN_NORM, regiaoDe, bairrosDaCidade, aprenderBairro, acharBairro, nomeProprio, csvCel, parseCSV, dataISO, formacao: () => registros, formacaoFiltrada: () => aplicaFiltros(vista().map(enriquecer)), salvarFormacao: r => { const i = registros.findIndex(x => x.id === r.id); if (i >= 0) registros[i] = r; salvarRegistros(); }, notaCalculada, efetivo, mapaSup, vista, COMPORT, idadeDe, diasUteis, meta: () => meta(), regiaoDe };
 const inicial = (location.hash || '').slice(1);
 window.addEventListener('load-app', () => { if (inicial && F('aba-' + inicial) && podeAba(inicial)) abrirAba(inicial); else abrirInicio(); });

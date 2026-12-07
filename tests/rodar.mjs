@@ -170,6 +170,15 @@ try {
       ok(await pg.evaluate(() => (PESSOAS.achar('Zezinho Apelido') || {}).mat === '1004'), 'ligação feita à mão passa a valer');
       ok(await pg.$eval('#cfgSaude', e => e.textContent.includes('Acessos')), 'Configuração mostra a saúde do sistema');
       ok(await pg.$eval('#cfgImportacoes', e => e.textContent.includes('teste.xlsx')), 'Configuração mostra o histórico de importações');
+      // voltar: guias, ficha e janelas são etapas; o voltar do navegador e o botão do site desfazem a última
+      const aba = () => pg.evaluate(() => (document.querySelector('.painel.ativo') || { id: '' }).id.replace('aba-', ''));
+      await pg.evaluate(() => APP.abrirAba('monitorias')); await pg.evaluate(() => APP.abrirAba('desempenho'));
+      await pg.goBack(); await pg.waitForTimeout(300);
+      ok(await aba() === 'monitorias', 'voltar do navegador volta para a guia anterior');
+      await pg.click('#btnVoltar'); await pg.waitForTimeout(300);
+      ok(await aba() === 'config', 'botão Voltar do site volta mais uma etapa');
+      await pg.evaluate(() => APP.abrirAba('buscar')); await pg.evaluate(() => document.querySelector('dialog').showModal()); await pg.goBack(); await pg.waitForTimeout(300);
+      ok(await pg.evaluate(() => !document.querySelector('dialog[open]')) && await aba() === 'buscar', 'voltar com uma janela aberta só fecha a janela');
       await b.close();
     }
   }
