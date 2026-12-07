@@ -810,8 +810,13 @@ function dashboardMon(filtro, ant, mesesAsc, porMes) {
   // dados do Dash Qualidade (guia Qualidade): mesmos números da planilha, montados em outra tela
   const opsDQ = [...new Set(filtro.map(m => P.opDe(m)).filter(Boolean).map(rotOrg))].filter(o => o !== '—').sort(cmpTxt);
   const histOf = {}; falhas.forEach(f => f.oc.forEach(m => { const k = f.pec + '|' + norm(m.nome) + '|' + f.k; const x = histOf[k] = histOf[k] || { pec: f.pec, nome: m.nome, sup: m.supervisor, cel: rotOrg(P.opDe(m)), item: f.k, n: 0 }; x.n++; }));
+  // PEC por consultor: cada monitoria com os PECs sinalizados (uma vez por PEC) e os sub-PECs, nos meses do Dash
+  const pecMons = []; mesesAsc.forEach(k => (porMes[k] || []).forEach(m => { if (m._t === undefined) { m._t = P.tipoDe(m); m._fb = P.fbDe(m); m._fbN = P.fbN(m); }
+    const ps = {}; P.falha.forEach(f => { if ((m.crit || {})[f] >= .5) { const g = pecDoItem(f) || 'Outros'; (ps[g] = ps[g] || []).push(f); } });
+    P.pecCols.forEach(([g, k2]) => { if ((m.crit || {})[k2] === 1 && !ps[g]) ps[g] = []; });
+    pecMons.push({ nome: m.nome, sup: m.supervisor, cel: rotOrg(P.opDe(m)), mes: k, t: m._t, nota: m.nota, ps }); }));
   const dq = {
-    ultima, impEm, total: filtro.length, metaSup, metaMon, metaGeral, feitasSup, feitasMon, feitasGeral: M0.planilha && !M.filtrado ? filtro.length : feitasSup + feitasMon,
+    pecMons, ultima, impEm, total: filtro.length, metaSup, metaMon, metaGeral, feitasSup, feitasMon, feitasGeral: M0.planilha && !M.filtrado ? filtro.length : feitasSup + feitasMon,
     somaMetaSup: M.linhasSup.reduce((a, l) => a + l.meta, 0), somaMetaMon: M.linhasMon.reduce((a, l) => a + l.meta, 0),
     md, mdAnt, notaSup: media_(sup.map(m => m.nota)), notaMon: media_(mon.map(m => m.nota)), nSup: sup.length, nMon: mon.length, metaN,
     fb: { tot: fbs.length, ok: fbOk },
@@ -1061,6 +1066,49 @@ document.addEventListener('keydown', e => {
 });
 function filtroQ(tipo, v) { est.pilhaQ = (est.pilhaQ || []).filter(x => x !== tipo); const atual = tipo === 'sup' ? est.sup : est[tipo];
   if (atual === v || !v) { if (tipo === 'sup') est.sup = ''; else est[tipo] = ''; } else { if (tipo === 'sup') est.sup = v; else est[tipo] = v; est.pilhaQ.push(tipo); } render(); }
+/* PEC por consultor: notas por PEC e quantas vezes cada consultor figurou no mesmo PEC (mês, trimestre ou ano).
+   Sem PEC escolhido: matriz consultor × PEC. Com PEC: detalhe com os sub-PECs. */
+function pecConsultor(dq, org, pecF, card) {
+  if (!dq.pecMons || !dq.pecMons.length) return '';
+  const fp = v => v === null || v === undefined || !isFinite(v) ? '—' : fmt(v, 1) + '%';
+  const per = est.perPec || 'mes', avT = est.avPec || 'todos', soRein = !!est.reinPec;
+  const mesesD = (dq.meses || []).filter(k => k <= est.mes);
+  const mesesP = per === 'mes' ? [est.mes] : per === 'tri' ? mesesD.slice(-3) : mesesD.filter(k => k.slice(0, 4) === String(est.mes).slice(0, 4));
+  const base = dq.pecMons.filter(x => mesesP.includes(x.mes) && (!org || x.cel === org) && (avT === 'todos' || x.t === avT));
+  const ordem = PEC_COLS.map(([g]) => g).concat('Outros');
+  const nomes = ordem.filter(g => base.some(x => x.ps[g]));
+  // por PEC
+  const porPec = nomes.map(g => { const xs = base.filter(x => x.ps[g]), cs = {}; xs.forEach(x => { const k = norm(x.nome); cs[k] = (cs[k] || 0) + 1; });
+    return { g, n: xs.length, pct: base.length ? xs.length / base.length * 100 : null, cons: Object.keys(cs).length, rein: Object.values(cs).filter(v => v >= 2).length, nota: media_(xs.map(x => x.nota)) }; });
+  // itens do PEC escolhido
+  const itens = {}; if (pecF) base.forEach(x => (x.ps[pecF] || []).forEach(i => { itens[i] = (itens[i] || 0) + 1; }));
+  const itemF = pecF && est.itemPec && itens[est.itemPec] ? est.itemPec : '';
+  const tem = x => pecF ? (itemF ? (x.ps[pecF] || []).includes(itemF) : !!x.ps[pecF]) : false;
+  // por consultor
+  const pc = {}; base.forEach(x => { const k = norm(x.nome); const c = pc[k] = pc[k] || { nome: x.nome, sup: x.sup, cel: x.cel, n: 0, por: {}, notasP: [], itens: {}, meses: new Set() }; c.n++;
+    nomes.forEach(g => { if (x.ps[g]) c.por[g] = (c.por[g] || 0) + 1; });
+    if (tem(x)) { c.notasP.push(x.nota); c.meses.add(x.mes); (x.ps[pecF] || []).forEach(i => { c.itens[i] = (c.itens[i] || 0) + 1; }); } });
+  let lin = Object.values(pc);
+  if (pecF) { lin = lin.map(c => ({ ...c, v: c.notasP.length })).filter(c => c.v); if (soRein) lin = lin.filter(c => c.v >= 2); lin.sort((a, b) => b.v - a.v || cmpTxt(a.nome, b.nome)); }
+  else { lin = lin.map(c => ({ ...c, tot: Object.values(c.por).reduce((a, b) => a + b, 0), max: Math.max(0, ...Object.values(c.por)) })).filter(c => c.tot); if (soRein) lin = lin.filter(c => c.max >= 2); lin.sort((a, b) => b.max - a.max || b.tot - a.tot || cmpTxt(a.nome, b.nome)); }
+  const maxV = Math.max(1, ...lin.map(c => pecF ? c.v : c.max));
+  const hc = v => v ? ` class="pj-hc pc-n" style="--h:${Math.round(40 - 40 * Math.min(1, (v - 1) / Math.max(1, maxV - 1)))}"` : ' class="pc-z"';
+  const perTxt = per === 'mes' ? mesTxt(est.mes) : per === 'tri' ? 'trimestre ' + mesesP.map(mesTxt).join(', ') : 'ano ' + String(est.mes).slice(0, 4);
+  const pills = (attr, atual, ops) => ops.map(([k, t]) => `<button type="button" class="pj-pill${k === atual ? ' sel' : ''}" data-${attr}="${k}">${t}</button>`).join('');
+  const resumo = `<div class="pj-tabw pc-res"><table class="pj-tab pj-calor"><thead><tr><th>PEC</th><th>Monitorias com o PEC</th><th>% das monitorias</th><th>Consultores</th><th>Reincidentes (2+)</th><th>Nota média</th></tr></thead><tbody>${porPec.map(p_ => `<tr class="${p_.g === pecF ? 'sel' : ''}" data-pecq="${esc(p_.g)}" tabindex="0"><td><i class="q-pec-dot" style="background:${COR_PEC[p_.g] || '#8a96a8'}"></i>${esc(p_.g)}</td><td>${p_.n}</td><td>${fp(p_.pct)}</td><td>${p_.cons}</td><td>${p_.rein ? `<b class="pc-rein">${p_.rein}</b>` : '0'}</td><td><b class="qd-nota" style="--c:${corNota(p_.nota)}">${fp(p_.nota)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="dica">Nenhum PEC sinalizado no período.</td></tr>'}</tbody></table></div>`;
+  const tabela = pecF
+    ? `<table class="pj-tab pj-calor" id="pcTab"><thead><tr><th>Consultor</th><th>Supervisor</th><th>Célula</th><th>Monitorias no período</th><th>Vezes no PEC ${esc(pecF)}${itemF ? ' · item' : ''}</th><th>% das monitorias</th><th>Nota média com o PEC</th><th>Sub-PECs</th>${per !== 'mes' ? '<th>Meses</th>' : ''}</tr></thead><tbody>${lin.slice(0, 300).map(c => `<tr data-ficha="${esc(c.nome)}" data-sup="${esc(c.sup || '')}" tabindex="0"><td>${esc(tituloNome(c.nome))}</td><td>${esc(tituloNome(c.sup || ''))}</td><td>${esc(c.cel)}</td><td>${c.n}</td><td${hc(c.v)}>${c.v}×</td><td>${fmt(c.v / c.n * 100, 0)}%</td><td><b class="qd-nota" style="--c:${corNota(media_(c.notasP))}">${fp(media_(c.notasP))}</b></td><td class="qd-sub">${Object.entries(c.itens).sort((a, b) => b[1] - a[1]).map(([i, n]) => esc(i) + (n > 1 ? ` <b>(${n}×)</b>` : '')).join('; ') || '—'}</td>${per !== 'mes' ? `<td>${[...c.meses].sort().map(k => k.slice(5) + '/' + k.slice(0, 4)).join(', ')}</td>` : ''}</tr>`).join('') || `<tr><td colspan="9" class="dica">Nenhum consultor${soRein ? ' com 2 ou mais ocorrências' : ''} neste PEC no período.</td></tr>`}</tbody></table>`
+    : `<table class="pj-tab pj-calor" id="pcTab"><thead><tr><th>Consultor</th><th>Supervisor</th><th>Célula</th><th>Monitorias</th>${nomes.map(g => `<th><button type="button" class="pc-th" data-pecq="${esc(g)}" title="Ver o PEC ${esc(g)}"><i class="q-pec-dot" style="background:${COR_PEC[g] || '#8a96a8'}"></i>${esc(g)}</button></th>`).join('')}<th>Total</th></tr></thead><tbody>${lin.slice(0, 300).map(c => `<tr data-ficha="${esc(c.nome)}" data-sup="${esc(c.sup || '')}" tabindex="0"><td>${esc(tituloNome(c.nome))}</td><td>${esc(tituloNome(c.sup || ''))}</td><td>${esc(c.cel)}</td><td>${c.n}</td>${nomes.map(g => `<td${hc(c.por[g] || 0)}>${c.por[g] ? c.por[g] + '×' : '·'}</td>`).join('')}<td><b>${c.tot}</b></td></tr>`).join('') || `<tr><td colspan="${nomes.length + 5}" class="dica">Nenhum consultor${soRein ? ' com 2 ou mais ocorrências no mesmo PEC' : ' com PEC sinalizado'} no período.</td></tr>`}</tbody></table>`;
+  const corpo = `<div class="pc-ctl"><span class="pc-g"><small>Período</small>${pills('perpec', per, [['mes', 'Mês'], ['tri', 'Trimestre'], ['ano', 'Ano']])}</span>
+      <span class="pc-g"><small>Avaliador</small>${pills('avpec', avT, [['todos', 'Todos'], ['Monitor', 'Monitor'], ['Supervisor', 'Supervisor']])}</span>
+      ${pecF && Object.keys(itens).length ? `<label class="pc-g"><small>Sub-PEC</small><select id="pcItem"><option value="">Todos os itens</option>${Object.entries(itens).sort((a, b) => b[1] - a[1]).map(([i, n]) => `<option value="${esc(i)}"${i === itemF ? ' selected' : ''}>${esc(i)} (${n})</option>`).join('')}</select></label>` : ''}
+      <label class="pc-chk"><input type="checkbox" id="pcRein"${soRein ? ' checked' : ''}> Só reincidentes (2+ no mesmo PEC)</label>
+      <input type="search" id="pcBusca" class="pc-busca" placeholder="Buscar consultor ou supervisor" value="${esc(est.buscaPec || '')}"></div>
+    ${resumo}
+    <h4 class="pc-h">${pecF ? `PEC ${esc(pecF)}${itemF ? ' · ' + esc(itemF) : ''} · ${lin.length} consultor(es)` : `Consultor × PEC · ${lin.length} consultor(es) · clique no PEC para ver os sub-PECs`} <small>${esc(perTxt)} · ${base.length} monitoria(s)</small></h4>
+    <div class="pj-tabw qd-hist pc-tab">${tabela}</div>${lin.length > 300 ? `<p class="dica">Mostrando 300 de ${lin.length} consultores.</p>` : ''}`;
+  return card('qdPecCons', 12, 'users', 'PEC por consultor', 'Nota média e quantas vezes cada consultor figurou no mesmo PEC · clique no PEC para filtrar, na linha para abrir a ficha', corpo);
+}
 function qualDash(dq, meses, porMes, sups) {
   const fp = (v, d = 2) => v === null || v === undefined || !isFinite(v) ? '—' : fmt(v, d) + '%';
   const at = (a, b) => b ? a / b * 100 : null;
@@ -1094,6 +1142,7 @@ function qualDash(dq, meses, porMes, sups) {
     ${card('qdAt', 6, 'target', 'Atingimento', 'Monitorias lançadas ÷ meta (como no Dash Qualidade)', `<div class="qd-aneis">${anelQ('Geral', dq.feitasGeral, atGer, 'var(--marca)')}${anelQ('Supervisor', dq.feitasSup, atSup, COR_SUP)}${anelQ('Monitor', dq.feitasMon, atMon, COR_MON)}</div>`)}
     ${card('qdOrg', 6, 'layers', 'Nota · Supervisor × Monitor', 'Por organização · clique na organização para filtrar rankings, fechamentos e ofensores', `<div class="pj-gr" id="qdOrgG"></div>`)}
     ${dq.pecs.length ? card('qdPec', 12, 'chart', 'PEC', 'Média da nota final das monitorias com o PEC = "Sim" (sem nenhuma, 100%) · clique no PEC para ver o histórico de ofensores', `<div class="qd-pecg">${dq.pecs.map(p_ => { const v = p_.v * 100, cor = COR_PEC[p_.k] || '#8a96a8', oc = pecsTot[p_.k] || 0; return `<button type="button" class="qd-pec${pecF === p_.k ? ' sel' : ''}" style="--c:${cor}" data-pecq="${esc(p_.k)}"><span class="qd-pec-n">PEC ${esc(p_.k)}</span>${DB.anel({ pct: Math.min(1, v / 100), centro: fmt(v, 1) + '%', cor: v >= 90 ? 'var(--s3)' : v >= 80 ? cor : '#d03b3b' })}<span class="qd-pec-i">${p_.n !== undefined ? `<b>${p_.n}</b> Sim · <b>${p_.nao}</b> Não` : ''}</span><span class="qd-pec-o">${oc ? `${oc} ocorrência(s) no mês` : 'sem ocorrências'}</span></button>`; }).join('')}</div>`) : ''}
+    ${pecConsultor(dq, org, pecF, card)}
     ${card('qdSupFb', 6, 'users', 'Supervisor × Feedback', 'Monitorias lançadas e feedbacks realizados por supervisor', `<div class="pj-gr" id="qdSupFbG"></div>`)}
     ${card('qdEq', 6, 'award', 'Média por equipe · Supervisor', 'Nota média de todas as monitorias da equipe · clique para filtrar', `<div class="pj-gr" id="qdEqG"></div>`)}
     ${card('qdMonFb', 4, 'headset', 'Monitorias × Feedback', 'Por monitor', `<div class="pj-gr" id="qdMonFbG"></div>`)}
@@ -1129,6 +1178,11 @@ function qualDash(dq, meses, porMes, sups) {
       est.compQ = sel; render(); });
     raiz.querySelectorAll('[data-ficha]').forEach(x => { const ir = () => A.abrirFicha && A.abrirFicha(x.dataset.ficha); x.onclick = ir; x.onkeydown = e => { if (e.key === 'Enter') ir(); }; });
     raiz.querySelectorAll('[data-pecq]').forEach(x => x.onclick = () => filtroQ('pecQ', x.dataset.pecq));
+    raiz.querySelectorAll('[data-perpec]').forEach(x => x.onclick = () => { est.perPec = x.dataset.perpec; render(); });
+    raiz.querySelectorAll('[data-avpec]').forEach(x => x.onclick = () => { est.avPec = x.dataset.avpec; render(); });
+    if (el('pcRein')) el('pcRein').onchange = e => { est.reinPec = e.target.checked; render(); };
+    if (el('pcItem')) el('pcItem').onchange = e => { est.itemPec = e.target.value; render(); };
+    if (el('pcBusca')) { el('pcBusca').oninput = e => { const q = norm(e.target.value); est.buscaPec = e.target.value; raiz.querySelectorAll('#pcTab tbody tr[data-ficha]').forEach(tr => { tr.hidden = q && !norm(tr.dataset.ficha + ' ' + (tr.dataset.sup || '')).includes(q); }); }; if (est.buscaPec) el('pcBusca').oninput({ target: el('pcBusca') }); }
     raiz.querySelectorAll('[data-tiraq]').forEach(x => x.onclick = () => filtroQ(x.dataset.tiraq, ''));
     el('qdMes').onchange = e => { est.mes = e.target.value; est.mesManual = true; render(); };
     el('qdSup').onchange = e => filtroQ('sup', e.target.value);

@@ -2428,3 +2428,20 @@ body[data-secao="qualidade"] #aba-monitorias .q-q4,body[data-secao="qualidade"] 
 .aviso-mudanca>div{background:var(--superficie);border-radius:16px;padding:22px;max-width:420px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
 .aviso-mudanca b{font-size:18px;color:var(--marca-escura)}.aviso-mudanca p{margin:0;color:var(--tinta-2)}.aviso-mudanca small{color:var(--tinta-3)}
 @media (max-width:720px){.cfg-srv-g{grid-template-columns:1fr}}
+/* PEC por consultor (guia Qualidade) */
+.pc-ctl{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 18px;margin:0 0 12px}
+.pc-g{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.pc-g small{font-size:11px;font-weight:700;color:var(--tinta-3);text-transform:uppercase;letter-spacing:.04em;margin-right:2px}
+.pc-g select{max-width:320px}
+.pc-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--tinta-2);cursor:pointer}
+.pc-busca{margin-left:auto;min-width:220px;padding:6px 10px;border:1px solid var(--borda);border-radius:8px;background:var(--sup);color:var(--tinta);font:inherit;font-size:13px}
+.pc-res{max-height:none;margin-bottom:14px}.pc-res tbody tr{cursor:pointer}.pc-res td,.pc-res th{text-align:left}
+.pc-rein{color:#d03b3b}
+.pc-h{margin:6px 0 8px;font-size:14px;color:var(--marca-escura)}.pc-h small{font-weight:500;color:var(--tinta-3);margin-left:6px}
+.pc-tab td.pc-n{text-align:center}.pc-tab td.pc-z{text-align:center;color:var(--tinta-3)}
+.pc-th{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-weight:700}.pc-th:hover{color:var(--marca)}
+@media (max-width:700px){.pc-busca{margin-left:0;min-width:0;width:100%}}
+.pc-ctl .pc-chk{display:inline-flex;flex-direction:row;align-items:center;margin:0;white-space:nowrap}
+.pc-ctl .pc-chk input{width:16px;height:16px;min-width:0;flex:none;margin:0;padding:0;accent-color:var(--marca)}
+.pc-ctl label.pc-g{display:inline-flex;flex-direction:row;margin:0}.pc-ctl .pc-g select{width:auto;min-width:200px}
+.pc-ctl .pc-busca{width:auto;flex:0 1 260px}
+.pc-tab .qd-sub{min-width:280px;white-space:normal}.pc-tab td:nth-child(n+4){white-space:nowrap}.pc-tab td.qd-sub{white-space:normal}
