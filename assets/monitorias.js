@@ -1960,12 +1960,12 @@ function conferir(arq, aba, iCab, cab, m) {
       ${r.cls.fora.length ? `<p class="dica">Texto livre não guardado (deixa o site leve): ${r.cls.fora.slice(0, 10).map(esc).join(', ')}${r.cls.fora.length > 10 ? '…' : ''}</p>` : ''}
       <div id="miComp"></div>
       ${r.duplicadas || r.ignoradas ? `<p class="dica">${r.duplicadas ? `${r.duplicadas.toLocaleString('pt-BR')} linha(s) repetida(s) no arquivo entraram uma vez só. ` : ''}${r.ignoradas ? `${r.ignoradas.toLocaleString('pt-BR')} linha(s) de quem não é consultor ficaram de fora.` : ''}</p>` : ''}
-      ${r.fora.length ? `<div class="ps-box"><p class="aviso-fluxo">${G.ic('alert', '')} <b>${r.fora.length} nome(s) do arquivo não foram encontrados no BD.</b> Escolha a pessoa de cada um — a ligação fica guardada e as próximas importações já encontram sozinhas.</p><div id="miPessoas"></div></div>` : ''}
+      ${r.fora.length ? `<div class="ps-box"><p class="aviso-fluxo">${G.ic('alert', '')} <b>${r.fora.length} nome(s) do arquivo não foram encontrados no BD.</b> Se quiser, escolha a pessoa de cada um (a ligação fica guardada para as próximas importações). Não é obrigatório: dá para salvar assim e ligar depois em Configuração → Cadastro de pessoas.</p><div id="miPessoas"></div></div>` : ''}
       <p class="dica">Nota na escala ${r.escala === 100 ? '0 a 1 (convertida para %)' : r.escala === 10 ? '0 a 10 (convertida para %)' : '0 a 100'} · <span id="miTam">${lotes.length} pacote(s) · ${fmt(tam / 1024, 0)} KB</span>. Importar de novo um arquivo com o mesmo nome substitui os meses dele.</p>
       <div class="dlg-rod"><small class="msg" id="miMsg"></small><span><button type="button" class="btn btn-sec" id="miVoltar2">Voltar</button> <button type="button" class="btn btn-pri" id="miSalvar"${r.regs.length ? '' : ' disabled'}>${G.ic('check')}Salvar ${r.regs.length.toLocaleString('pt-BR')} monitoria(s)</button></span></div>`;
     G.icones(f);
     let uiP = null;
-    if (r.fora.length && window.PESSOAS) uiP = PESSOAS.resolverUI(document.getElementById('miPessoas'), r.fora, falta => { const b = document.getElementById('miSalvar'); if (b) { b.dataset.falta = falta; b.title = falta ? `Escolha a pessoa dos ${falta} nome(s) não encontrado(s)` : ''; } const x = document.getElementById('miMsg'); if (x) { x.textContent = falta ? `Falta escolher ${falta} pessoa(s).` : ''; x.className = 'msg' + (falta ? ' erro' : ''); } });
+    if (r.fora.length && window.PESSOAS) uiP = PESSOAS.resolverUI(document.getElementById('miPessoas'), r.fora, falta => { const b = document.getElementById('miSalvar'); if (b) { b.dataset.falta = falta; b.title = falta ? `Escolha a pessoa dos ${falta} nome(s) não encontrado(s)` : ''; } const x = document.getElementById('miMsg'); if (x) { x.textContent = falta ? `${falta} nome(s) sem pessoa escolhida: entram como estão no arquivo (dá para ligar depois em Configuração → Cadastro de pessoas).` : ''; x.className = 'msg'; } });
     // o que muda em relação ao que já está no site (nos meses que serão substituídos)
     const comparar = () => { const el = document.getElementById('miComp'); if (!el) return; const sel = new Set(meses);
       const kM = x => (x.atendimento ? 'a:' + String(x.atendimento).replace(/\D/g, '') : 'p:' + norm(x.nome) + '|' + x.data + '|' + norm(String(x.avaliador || ''))) ;
@@ -1978,11 +1978,10 @@ function conferir(arq, aba, iCab, cab, m) {
     document.getElementById('miVoltar2').onclick = () => mapear(arq, arq.abas.indexOf(aba));
     const atualizarSel = () => { const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel)); const n = meses.reduce((a, k) => a + contaMes[k], 0); document.getElementById('miTam').textContent = `${lotes.length} pacote(s) · ${fmt(JSON.stringify(lotes).length / 1024, 0)} KB`; document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar ${n.toLocaleString('pt-BR')} monitoria(s)`; document.getElementById('miSalvar').disabled = !n && !(metaAba.sup.length + metaAba.mon.length && mesMeta()) && !(fbsArq && fbsArq.length); if (!n && metaAba.sup.length + metaAba.mon.length && mesMeta()) document.getElementById('miSalvar').innerHTML = `${G.ic('check', '')}Salvar só as metas`; };
     f.querySelectorAll('.mi-meses input').forEach(i => i.onchange = () => { atualizarSel(); comparar(); });
-    if (arq.auto && !r.fora.length) setTimeout(() => { const b = document.getElementById('miSalvar'); if (b) b.click(); }, 80);
+    if (arq.auto) setTimeout(() => { const b = document.getElementById('miSalvar'); if (b) b.click(); }, 80);
     if (todosMeses.length > 1) atualizarSel();
     document.getElementById('miSalvar').onclick = async () => {
       const bS = document.getElementById('miSalvar');
-      if (uiP && uiP.faltando()) { const x = document.getElementById('miMsg'); x.textContent = `Escolha a pessoa dos ${uiP.faltando()} nome(s) não encontrado(s) antes de salvar.`; x.className = 'msg erro'; document.getElementById('miPessoas').scrollIntoView({ block: 'center' }); return; }
       if (uiP) { uiP.gravar(); r = processarMon(arq, aba, iCab, cab, m); const sel = [...f.querySelectorAll('.mi-meses input:checked')].map(i => i.value); ({ lotes, chaveArq, meses } = montarLotes(arq, r, sel.length ? sel : padrao)); }
       bS.disabled = true;
       lista = ler(KEY, []) || [];

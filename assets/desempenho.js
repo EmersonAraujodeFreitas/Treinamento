@@ -361,10 +361,10 @@ function passoConsolidado(partes, op, avisos) {
     document.getElementById('dsResumo').innerHTML = `<div class="an-chips"><span><small>Arquivos</small><b>${ok.length}</b></span><span><small>Meses</small><b>${meses.map(mesTxt).join(', ') || '—'}</b></span><span><small>Consultores</small><b>${tot}</b></span><span><small>Fora do BD</small><b>${fora}</b></span></div>
       ${ja.length ? `<p class="dica"><b>${op} já tem:</b> ${ja.map(mesTxt).join(', ')} — estes meses de ${op} serão substituídos. ${op === 'Admissão' ? 'Serviços' : 'Admissão'} não é alterado.</p>` : `<p class="dica">Entra só em ${op}. ${op === 'Admissão' ? 'Serviços' : 'Admissão'} não é alterado.</p>`}
       ${partes.some(p => !p.mes) ? '<p class="aviso-fluxo">Informe o mês dos arquivos sem mês no nome.</p>' : ''}
-      ${fora ? `<div class="ps-box"><p class="aviso-fluxo">${G.ic('alert', '')} <b>${fora} consultor(es) do relatório não foram encontrados no BD.</b> Escolha a pessoa de cada um — a ligação fica guardada para as próximas importações.</p><div id="dsPessoas"></div></div>` : ''}`;
+      ${fora ? `<div class="ps-box"><p class="aviso-fluxo">${G.ic('alert', '')} <b>${fora} consultor(es) do relatório não foram encontrados no BD.</b> Se quiser, escolha a pessoa de cada um (fica guardado para as próximas importações). Não é obrigatório para salvar.</p><div id="dsPessoas"></div></div>` : ''}`;
     G.icones(document.getElementById('dsResumo'));
     const itensF = []; const vf = new Set(); ok.forEach(x => x.r.fora.forEach(o => { const k = o.texto + '|' + o.mat; if (!vf.has(k)) { vf.add(k); itensF.push(o); } }));
-    uiPes = itensF.length && window.PESSOAS ? PESSOAS.resolverUI(document.getElementById('dsPessoas'), itensF, falta => { const m_ = document.getElementById('dsMsg'); if (m_) { m_.textContent = falta ? `Falta escolher ${falta} pessoa(s).` : ''; m_.className = 'msg' + (falta ? ' erro' : ''); } }) : null;
+    uiPes = itensF.length && window.PESSOAS ? PESSOAS.resolverUI(document.getElementById('dsPessoas'), itensF, falta => { const m_ = document.getElementById('dsMsg'); if (m_) { m_.textContent = falta ? `${falta} sem pessoa escolhida: entram como estão (dá para ligar depois em Configuração → Cadastro de pessoas).` : ''; m_.className = 'msg'; } }) : null;
     document.getElementById('dsSalvarC').disabled = !tot || partes.some(p => !p.mes);
     return ok;
   };
@@ -384,7 +384,6 @@ function passoConsolidado(partes, op, avisos) {
   desenhar();
   document.getElementById('dsSalvarC').onclick = async () => {
     const nomeF = fonte, msg = document.getElementById('dsMsg');
-    if (uiPes && uiPes.faltando()) { msg.textContent = `Escolha a pessoa dos ${uiPes.faltando()} consultor(es) não encontrado(s) antes de salvar.`; msg.className = 'msg erro'; document.getElementById('dsPessoas').scrollIntoView({ block: 'center' }); return; }
     if (uiPes) { uiPes.gravar(); uiPes = null; }
     let rs = desenhar(); if (!rs.length) { msg.textContent = 'Nenhum arquivo com consultores para importar.'; msg.className = 'msg erro'; return; }
     const btS = document.getElementById('dsSalvarC'); btS.disabled = true;
@@ -1414,10 +1413,9 @@ function passo3(modelo, r, reprocessar) {
     <p class="dica">Os dados de <b>${esc(modelo.fonte)}</b> dos meses acima serão substituídos por estes. O modelo de colunas fica salvo para a próxima vez.</p>
     <div class="dlg-rod"><small class="msg" id="dsMsg"></small><span><button type="button" class="btn btn-sec" id="dsVoltar2">Voltar</button> <button type="button" class="btn btn-pri" id="dsSalvar"${casados ? '' : ' disabled'}>${G.ic('check')}Salvar</button></span></div>`;
   G.icones(f);
-  if (r.naoAchados.length && window.PESSOAS) { const box = document.createElement('div'); box.className = 'ps-box'; box.innerHTML = `<p class="aviso-fluxo"><b>Escolha a pessoa do BD de cada nome não encontrado</b> — a ligação fica guardada para as próximas importações.</p><div></div>`; f.querySelector('.dlg-rod').before(box); f._uiP = PESSOAS.resolverUI(box.lastElementChild, r.naoAchados.map(([t, n]) => ({ texto: t, n })), falta => { const m_ = document.getElementById('dsMsg'); m_.textContent = falta ? `Falta escolher ${falta} pessoa(s).` : ''; m_.className = 'msg' + (falta ? ' erro' : ''); }); }
+  if (r.naoAchados.length && window.PESSOAS) { const box = document.createElement('div'); box.className = 'ps-box'; box.innerHTML = `<p class="aviso-fluxo"><b>Se quiser, escolha a pessoa do BD de cada nome não encontrado</b> — a ligação fica guardada para as próximas importações. Não é obrigatório para salvar.</p><div></div>`; f.querySelector('.dlg-rod').before(box); f._uiP = PESSOAS.resolverUI(box.lastElementChild, r.naoAchados.map(([t, n]) => ({ texto: t, n })), falta => { const m_ = document.getElementById('dsMsg'); m_.textContent = falta ? `${falta} sem pessoa escolhida: ficam de fora deste relatório até serem ligados.` : ''; m_.className = 'msg'; }); }
   document.getElementById('dsVoltar2').onclick = () => passo2(0);
   document.getElementById('dsSalvar').onclick = async () => {
-    if (f._uiP && f._uiP.faltando()) { const m_ = document.getElementById('dsMsg'); m_.textContent = `Escolha a pessoa dos ${f._uiP.faltando()} nome(s) antes de salvar.`; m_.className = 'msg erro'; return; }
     if (f._uiP) { f._uiP.gravar(); f._uiP = null; if (reprocessar) r = reprocessar(); }
     if (A.registrarImport) await A.registrarImport('desempenho', arq.nome, [], meses, r.total, `${modelo.fonte} · ${meses.map(mesTxt).join(', ')}`);
     D = Object.assign(vazio(), ler(KEY, {}) || {});
