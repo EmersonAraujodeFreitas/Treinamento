@@ -23,6 +23,7 @@ Cadastre o endereço `https://<seu-worker>.workers.dev/saude` num monitor gratui
 ### O que mudou na v24
 
 - Plano de ação da coordenação: só a Gerência (ou o Administrador) exclui. A coordenação não apaga nem o próprio plano; o servidor recusa.
+- IA do plano de ação mais rigorosa: começa de 0 e só soma pelo que está escrito de forma concreta. No site, a nota da IA nunca passa do teto da avaliação por regras.
 
 ### O que mudou na v23
 - Posição no ranking mais robusta: quando o quartil não aponta a coluna de referência, usa o indicador do mesmo grupo; aceita números e horas em texto.

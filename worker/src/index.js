@@ -795,7 +795,7 @@ Causa raiz informada: ${lim(p.causa, 1200)}
 Ações: ${lim(p.acoes, 2500)}
 Responsável: ${lim(p.resp, 80)} · prazo: ${lim(p.prazo, 20)} (hoje ${agora().slice(0, 10)})
 Acompanhamento: ${lim(p.acomp, 800)}
-Responda SOMENTE com JSON: {"taxa": número de 0 a 100 com a chance estimada de o plano atingir a meta no prazo, "fortes": [até 3 frases curtas], "riscos": [até 3 frases curtas], "sugestoes": [até 3 frases curtas]}. Português do Brasil. Seja realista: metas muito acima do histórico, ações vagas, sem dono ou sem acompanhamento reduzem a taxa.`;
+Responda SOMENTE com JSON: {"taxa": número de 0 a 100 com a chance estimada de o plano atingir a meta no prazo, "fortes": [até 3 frases curtas], "riscos": [até 3 frases curtas], "sugestoes": [até 3 frases curtas]}. Português do Brasil. Seja rigoroso: comece de 0 e só some pelo que está escrito de forma concreta. Sem causa raiz com dados, sem ações com prazo e responsável ou sem acompanhamento com frequência, a taxa fica abaixo de 20. Meta que não melhora o indicador fica abaixo de 10. Textos curtos, genéricos ou sem sentido valem 0. Só passe de 70 com causa apoiada em números, 3 ou mais ações específicas e acompanhamento semanal.`;
   const r = await env.AI.run(env.MODELO_IA || '@cf/meta/llama-3.1-8b-instruct', { messages: [{ role: 'user', content: prompt }], max_tokens: 500 });
   const bruto = String((r && (r.response || r.result || '')) || ''), m = bruto.match(/\{[\s\S]*\}/);
   let j = null; try { j = m ? JSON.parse(m[0]) : null; } catch (e) { j = null; }

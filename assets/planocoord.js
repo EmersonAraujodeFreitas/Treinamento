@@ -24,35 +24,82 @@ const num = t => { const m = String(t ?? '').replace(/\./g, '').replace(',', '.'
 const dias = d => d ? Math.round((new Date(d + 'T12:00') - new Date(hoje() + 'T12:00')) / 864e5) : null;
 let est = { aberto: '', ind: '' };
 
-/* ---------- avaliação por regras (sempre calculada; é a base quando a IA não está ligada) ---------- */
+/* ---------- avaliação por regras (rigorosa; sempre calculada e serve de teto para a IA) ----------
+   O que mais pesa é o conteúdo: causa raiz com dados, ações concretas (o quê, quem, quando, quanto)
+   e acompanhamento com frequência. Plano sem conteúdo fica em até 15%, meta no sentido errado em até 8%,
+   prazo vencido em até 30%, menos de 3 ações em até 45% e nenhum plano passa de 90%. */
+const semAcento = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+// texto sem conteúdo: curto, letras repetidas, teclado ("asdf"), palavras de enchimento
+function vazio(t, min = 12) {
+  const x = semAcento(t).replace(/\s+/g, ' ').trim();
+  if (x.length < min) return true;
+  const letras = x.replace(/[^a-z]/g, '');
+  if (letras.length < min * 0.6) return true;
+  if (new Set(letras).size < 6) return true;
+  if (/(.)\1{3,}/.test(letras) || /asd|qwe|sdf|jkl|xxx|zzz|kkk|lorem|bla ?bla/.test(x) || /\b(teste|nada|n\/a|sei la|qualquer coisa|melhorar|ok)\b/.test(x) && x.length < 40) return true;
+  const pal = x.split(' ').filter(w => w.length > 2);
+  return pal.length < 3 || new Set(pal).size / pal.length < 0.5;
+}
+const temNumero = t => /\d/.test(String(t || ''));
+const temQuando = t => /\b(ate|dia|diari|semana|seman|quinzen|mensal|segunda|terca|quarta|quinta|sexta|sabado|todo|toda|cada|\d{1,2}\/\d{1,2}|prazo|hoje|amanha)/.test(semAcento(t));
+const temQuem = t => /\b(supervis|coordena|consultor|equipe|qualidade|treinamento|planejamento|eu |gestor|analista|monitor)/.test(semAcento(t));
 function avaliarRegras(p) {
-  let pts = 0; const fortes = [], riscos = [], sug = [];
+  let pts = 0, teto = 90; const fortes = [], riscos = [], sug = [];
   const meta = num(p.meta), atual = p.ctx ? p.ctx.v : null, ant = p.ctx ? p.ctx.a : null, pct = p.ctx && p.ctx.tipo === 'pct', sent = p.ctx ? p.ctx.sentido : 1;
-  if (p.indicador && meta !== null) { pts += 15; fortes.push('Indicador e meta definidos.'); } else { riscos.push('Meta sem número claro.'); sug.push('Defina a meta em número (ex.: ABS 8% ou 300 matrículas).'); }
+  // meta (até 15)
+  if (p.indicador && meta !== null) pts += 5; else { riscos.push('Meta sem número claro.'); sug.push('Defina a meta em número (ex.: ABS 8% ou 300 matrículas).'); teto = Math.min(teto, 20); }
   if (meta !== null && atual !== null && isFinite(atual)) {
     const m = pct && meta > 1.5 ? meta / 100 : meta, gap = pct ? Math.abs(m - atual) * 100 : Math.abs(m - atual) / (Math.abs(atual) || 1) * 100;
     const certo = sent < 0 ? m <= atual : m >= atual;
-    if (!certo) { riscos.push('A meta está no sentido contrário de melhorar o indicador.'); }
-    else if (gap <= (pct ? 3 : 10)) { pts += 15; fortes.push('Meta realista em relação ao resultado atual.'); }
-    else if (gap <= (pct ? 6 : 25)) { pts += 10; } else if (gap <= (pct ? 10 : 40)) { pts += 5; riscos.push('Meta ousada para o prazo.'); } else { riscos.push('Meta muito distante do resultado atual.'); sug.push('Divida a meta em etapas mensais.'); }
+    if (!certo || m === atual) { riscos.push(m === atual ? 'A meta é igual ao resultado atual: não há melhora.' : 'A meta piora o indicador em vez de melhorar.'); sug.push(`Revise a meta: para ${p.indicador} melhorar, ela precisa ser ${sent < 0 ? 'menor' : 'maior'} que o atual (${p.ctx.txt}).`); teto = Math.min(teto, 8); }
+    else if (gap <= (pct ? 3 : 10)) { pts += 10; fortes.push('Meta realista em relação ao resultado atual.'); }
+    else if (gap <= (pct ? 6 : 25)) pts += 6;
+    else if (gap <= (pct ? 10 : 40)) { pts += 2; riscos.push('Meta ousada para o prazo.'); }
+    else { riscos.push('Meta muito distante do resultado atual.'); sug.push('Divida a meta em etapas mensais.'); teto = Math.min(teto, 35); }
   }
+  // causa raiz (até 25): precisa explicar, e com dados vale mais
   const causa = String(p.causa || '').trim();
-  if (causa.length >= 60) { pts += 15; fortes.push('Causa raiz explicada.'); } else if (causa.length >= 25) pts += 8; else { riscos.push('Causa raiz pouco explicada.'); sug.push('Descreva o que está causando o resultado (dados, equipe, processo).'); }
-  const acoes = String(p.acoes || '').split(/\n|;/).map(x => x.trim()).filter(x => x.length >= 15);
-  if (acoes.length >= 3) { pts += 20; fortes.push(`${acoes.length} ações concretas.`); } else if (acoes.length === 2) pts += 14; else if (acoes.length === 1) { pts += 7; sug.push('Inclua mais de uma ação, cada uma em uma linha.'); } else { riscos.push('Ações vagas ou ausentes.'); sug.push('Liste as ações, uma por linha, com o que será feito.'); }
-  if (String(p.resp || '').trim()) pts += 10; else { riscos.push('Sem responsável.'); sug.push('Defina quem responde pelo plano.'); }
+  if (vazio(causa, 25)) { riscos.push('Causa raiz não explicada.'); sug.push('Explique o que está causando o resultado, com números do painel (quem, quanto, desde quando).'); teto = Math.min(teto, 15); }
+  else { pts += causa.length >= 140 ? 17 : causa.length >= 70 ? 11 : 5; if (temNumero(causa)) { pts += 8; fortes.push('Causa raiz apoiada em dados.'); } else { teto = Math.min(teto, 60); } if (!temNumero(causa)) sug.push('Coloque números na causa raiz (ex.: 12 consultores em Q4, ABS de 11%).'); }
+  // ações (até 30): cada ação concreta conta; o quê + quando/quanto + quem
+  const acoes = String(p.acoes || '').split(/\n|;|•/).map(x => x.trim()).filter(x => !vazio(x, 20));
+  if (!acoes.length) { riscos.push('Sem ações concretas.'); sug.push('Liste as ações, uma por linha: o que será feito, por quem e até quando.'); teto = Math.min(teto, 15); }
+  else {
+    pts += acoes.length >= 3 ? 16 : acoes.length === 2 ? 10 : 4;
+    const espec = acoes.filter(a => temQuando(a) || temNumero(a)).length / acoes.length, dono = acoes.filter(temQuem).length / acoes.length;
+    pts += Math.round(espec * 9 + dono * 5);
+    if (acoes.length >= 3 && espec >= 0.6) fortes.push(`${acoes.length} ações concretas, com prazo ou quantidade.`);
+    if (acoes.length < 3) { sug.push('Inclua pelo menos 3 ações, cada uma em uma linha.'); teto = Math.min(teto, 45); }
+    if (espec < 0.6) { riscos.push('Ações sem prazo nem quantidade.'); sug.push('Diga quando e quanto em cada ação (ex.: "até 15/12", "10 consultores").'); teto = Math.min(teto, 50); }
+    if (acoes.length === 1) teto = Math.min(teto, 40);
+  }
+  if (vazio(causa, 25) && !acoes.length) teto = Math.min(teto, 5); // sem causa e sem ações: não há plano
+  // responsável (até 5)
+  const rsp = semAcento(p.resp).trim();
+  if (rsp.length >= 3 && new Set(rsp.replace(/[^a-z]/g, '')).size >= 3 && !/teste|nada|xxx|asd|qwe/.test(rsp)) pts += 5;
+  else { riscos.push('Sem responsável.'); sug.push('Defina quem responde pelo plano.'); teto = Math.min(teto, 40); }
+  // prazo (até 10)
   const d = dias(p.prazo);
-  if (d === null) { riscos.push('Sem prazo.'); sug.push('Defina o prazo.'); } else if (d < 0) riscos.push('Prazo já vencido.'); else if (d < 7) pts += 4; else if (d <= 60) { pts += 10; fortes.push('Prazo adequado.'); } else pts += 6;
+  if (d === null) { riscos.push('Sem prazo.'); sug.push('Defina o prazo.'); teto = Math.min(teto, 30); }
+  else if (d < 0) { riscos.push('Prazo já vencido.'); teto = Math.min(teto, 30); }
+  else if (d < 7) { pts += 3; riscos.push('Prazo curto demais para ver efeito.'); }
+  else if (d <= 60) { pts += 10; fortes.push('Prazo adequado.'); } else pts += 5;
+  // acompanhamento (até 15)
   const ac = String(p.acomp || '').trim();
-  if (ac.length >= 20) { pts += 7; if (/diari|semana|seman|quinzen|mensal|toda/i.test(ac.normalize('NFD').replace(/[̀-ͯ]/g, ''))) { pts += 3; fortes.push('Acompanhamento com frequência definida.'); } } else { riscos.push('Sem forma de acompanhamento.'); sug.push('Diga como e com que frequência o resultado será acompanhado.'); }
+  if (vazio(ac, 15)) { riscos.push('Sem forma de acompanhamento.'); sug.push('Diga como e com que frequência o resultado será acompanhado (ex.: checkpoint semanal com o painel).'); teto = Math.min(teto, 45); }
+  else { pts += 7; if (temQuando(ac)) { pts += 5; fortes.push('Acompanhamento com frequência definida.'); } else { sug.push('Defina a frequência do acompanhamento.'); teto = Math.min(teto, 60); } if (temNumero(ac) || /indicador|painel|relatorio|quartil|resultado/.test(semAcento(ac))) pts += 3; }
+  // tendência (até 5)
   if (atual !== null && ant !== null && isFinite(ant) && atual !== ant) { if ((atual - ant) * sent > 0) { pts += 5; fortes.push('O indicador já vem melhorando.'); } else riscos.push('O indicador vem piorando no último mês.'); }
-  return { taxa: Math.max(5, Math.min(95, Math.round(5 + pts * 0.9))), fortes: fortes.slice(0, 3), riscos: riscos.slice(0, 3), sugestoes: sug.slice(0, 3) };
+  const taxa = Math.max(3, Math.min(teto, Math.round(pts * 0.95)));
+  return { taxa, teto, fortes: fortes.slice(0, 3), riscos: riscos.slice(0, 3), sugestoes: sug.slice(0, 3) };
 }
 async function avaliar(p) {
   const regras = avaliarRegras(p);
   try {
     const r = await NUVEM.avaliarPlano({ plano: { indicador: p.indicador, op: p.op, meta: p.meta, causa: p.causa, acoes: p.acoes, resp: p.resp, prazo: p.prazo, acomp: p.acomp }, contexto: { atual: p.ctx ? p.ctx.txt : '', anterior: p.ctx ? p.ctx.txtA : '' } });
-    return { ...r, fonte: 'ia', regras: regras.taxa, em: new Date().toISOString() };
+    // a IA não passa do teto das regras: plano sem conteúdo não ganha nota alta por otimismo do modelo
+    const taxa = Math.min(+r.taxa || 0, regras.teto, regras.taxa + 20);
+    return { ...r, taxa, riscos: [...new Set([...(regras.taxa < 30 ? regras.riscos : []), ...(r.riscos || [])])].slice(0, 3), fonte: 'ia', regras: regras.taxa, em: new Date().toISOString() };
   } catch (e) { return { ...regras, fonte: 'regras', aviso: e.status === 501 ? 'IA não ligada no servidor: avaliação por regras.' : 'IA indisponível agora: avaliação por regras.', em: new Date().toISOString() }; }
 }
 
@@ -64,7 +111,7 @@ const avalHtml = a => !a ? '<p class="dica">Ainda não avaliado.</p>' : `<div cl
 const cartao = (p, ger) => `<article class="pc-card" data-id="${p.id}">
   <header><div><small>${esc(p.op)} · ${esc(p.indicador)}${p.ctx ? ` · atual ${esc(p.ctx.txt)}` : ''}</small><h4>Meta: ${esc(p.meta || '—')}</h4><span>${esc(tit(p.autorNome || p.autor || ''))} · prazo ${p.prazo ? dataBR(p.prazo) : '—'} · resp. ${esc(p.resp || '—')}</span></div>
     <div class="pc-tags"><span class="pc-st">${esc(p.status || 'Em análise')}</span><span class="pc-dec ${p.decisao ? 'd-' + p.decisao.toLowerCase() : ''}">${esc((DECISOES.find(d => d[0] === (p.decisao || '')) || [])[1] || '')}</span></div></header>
-  ${avalHtml(p.aval)}
+  ${avalHtml(p.aval && p.aval.fonte !== 'ia' ? { ...p.aval, ...avaliarRegras(p) } : p.aval && p.aval.fonte === 'ia' ? { ...p.aval, taxa: Math.min(p.aval.taxa, avaliarRegras(p).teto) } : p.aval)}
   <details><summary>Ver o plano</summary><dl><dt>Causa raiz</dt><dd>${esc(p.causa || '—')}</dd><dt>Ações</dt><dd>${esc(p.acoes || '—').replace(/\n/g, '<br>')}</dd><dt>Acompanhamento</dt><dd>${esc(p.acomp || '—')}</dd></dl></details>
   ${p.obsGerencia ? `<p class="pc-obs"><b>Gerência:</b> ${esc(p.obsGerencia)}</p>` : ''}
   <footer>${ger ? `<label>Decisão <select data-dec>${DECISOES.map(([v, t]) => `<option value="${v}"${(p.decisao || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label><input data-obs placeholder="Comentário para a coordenação" value="${esc(p.obsGerencia || '')}"><button type="button" class="btn btn-pri btn-mini" data-salvar-dec>Salvar decisão</button><button type="button" class="btn btn-perigo btn-mini" data-excluir title="Só a gerência pode excluir">${G.ic('trash', '')} Excluir</button>`
@@ -109,6 +156,9 @@ function render() {
         ctx: o ? { v: o.v, a: o.a, tipo: o.tipo, sentido: o.sentido, txt: o.txt, txtA: o.txtA } : null,
         meta: f.querySelector('#pcMeta').value.trim(), prazo: f.querySelector('#pcPrazo').value, causa: f.querySelector('#pcCausa').value.trim(), acoes: f.querySelector('#pcAcoes').value.trim(),
         resp: f.querySelector('#pcResp').value.trim(), acomp: f.querySelector('#pcAcomp').value.trim(), status: 'Em análise', decisao: '', autor: eu.usuario, autorNome: eu.nome, criadoEm: new Date().toISOString() };
+      const falta = [vazio(rec.causa, 25) && 'a causa raiz', !String(rec.acoes).split(/\n|;/).some(x => !vazio(x, 20)) && 'pelo menos uma ação concreta', vazio(rec.acomp, 15) && 'o acompanhamento'].filter(Boolean);
+      if (falta.length) { msg.textContent = `Escreva ${falta.join(', ')} antes de enviar: o plano precisa explicar o porquê, o que será feito e como será acompanhado.`; msg.classList.add('erro'); return; }
+      msg.classList.remove('erro');
       msg.textContent = 'Avaliando o plano…'; f.querySelector('button[type=submit]').disabled = true;
       rec.aval = await avaliar(rec); rec.atualizadoEm = new Date().toISOString();
       salvarPlano(rec); est.ind = ''; toast(`Plano enviado · taxa de sucesso estimada ${rec.aval.taxa}%`); render();
