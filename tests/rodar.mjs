@@ -63,7 +63,7 @@ try {
       admissao: { salvar: [{ id: 'f1', treinandoId: 'f1', nome: 'MARIA FICTICIA SOUZA', itens: {}, atualizadoEm: t0 }, { id: 'f2', treinandoId: 'f2', nome: 'ANA EXEMPLO ROCHA', itens: {}, atualizadoEm: t0 }] }
     }
   });
-  for (const [u, nome, perfil] of [['SUP.ALFA', 'Supervisor Alfa', 'Supervisão'], ['1001', 'Maria Ficticia Souza', 'Consultor'], ['QUAL.TESTE', 'Qualidade Teste', 'Qualidade'], ['COORD.TESTE', 'Coord Teste', 'Coordenação']])
+  for (const [u, nome, perfil] of [['SUP.ALFA', 'Supervisor Alfa', 'Supervisão'], ['1001', 'Maria Ficticia Souza', 'Consultor'], ['QUAL.TESTE', 'Qualidade Teste', 'Qualidade'], ['COORD.TESTE', 'Coord Teste', 'Coordenação'], ['GER.TESTE', 'Ger Teste', 'Gerência']])
     await api(adm, 'POST', '/admin/usuarios', { usuario: u, nome, perfil, senha: 'Provisoria2026' });
 
   /* ---------- separação por perfil (no servidor) ---------- */
@@ -93,6 +93,14 @@ try {
   const eq = (await api(qual, 'GET', '/estado')).datasets;
   ok(eq.quadro.itens.length === 4 && eq.quadro.itens.every(c => !c.nascimento && !c.email && !c.bairro), 'qualidade vê todas as equipes, sem dados pessoais');
   ok(eq.formacao === null, 'qualidade não recebe a formação');
+
+  // plano de ação da coordenação: só a gerência exclui
+  const coord = await entrar('COORD.TESTE', 'Provisoria2026', 'Coordenacao2026x'), ger = await entrar('GER.TESTE', 'Provisoria2026', 'Gerencia2026xx');
+  await api(coord, 'POST', '/sincronizar', { listas: { acoes: { salvar: [{ id: 'pc1', tipo: 'coord', indicador: 'Aceite', meta: '8', criadoEm: t0, atualizadoEm: t0 }] } } });
+  const rc = await api(coord, 'POST', '/sincronizar', { listas: { acoes: { apagar: ['pc1'] } } });
+  ok((rc.recusados || []).some(r => r.id === 'pc1') && ((await api(ger, 'GET', '/estado')).datasets.acoes || []).some(a => a.id === 'pc1'), 'coordenação não exclui plano de ação');
+  const rg = await api(ger, 'POST', '/sincronizar', { listas: { acoes: { apagar: ['pc1'] } } });
+  ok(!(rg.recusados || []).length && !((await api(ger, 'GET', '/estado')).datasets.acoes || []).some(a => a.id === 'pc1'), 'gerência exclui plano de ação');
 
   /* ---------- posição no ranking (Top 5) calculada no servidor ---------- */
   console.log('\nRanking');

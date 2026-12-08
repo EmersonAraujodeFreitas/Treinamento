@@ -67,7 +67,7 @@ const cartao = (p, ger) => `<article class="pc-card" data-id="${p.id}">
   ${avalHtml(p.aval)}
   <details><summary>Ver o plano</summary><dl><dt>Causa raiz</dt><dd>${esc(p.causa || '—')}</dd><dt>Ações</dt><dd>${esc(p.acoes || '—').replace(/\n/g, '<br>')}</dd><dt>Acompanhamento</dt><dd>${esc(p.acomp || '—')}</dd></dl></details>
   ${p.obsGerencia ? `<p class="pc-obs"><b>Gerência:</b> ${esc(p.obsGerencia)}</p>` : ''}
-  <footer>${ger ? `<label>Decisão <select data-dec>${DECISOES.map(([v, t]) => `<option value="${v}"${(p.decisao || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label><input data-obs placeholder="Comentário para a coordenação" value="${esc(p.obsGerencia || '')}"><button type="button" class="btn btn-pri btn-mini" data-salvar-dec>Salvar decisão</button>`
+  <footer>${ger ? `<label>Decisão <select data-dec>${DECISOES.map(([v, t]) => `<option value="${v}"${(p.decisao || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label><input data-obs placeholder="Comentário para a coordenação" value="${esc(p.obsGerencia || '')}"><button type="button" class="btn btn-pri btn-mini" data-salvar-dec>Salvar decisão</button><button type="button" class="btn btn-perigo btn-mini" data-excluir title="Só a gerência pode excluir">${G.ic('trash', '')} Excluir</button>`
     : `<label>Status <select data-st>${STATUS.map(s => `<option${(p.status || 'Em análise') === s ? ' selected' : ''}>${s}</option>`).join('')}</select></label><button type="button" class="btn btn-sec btn-mini" data-reav>${G.ic('sparkles', '')} Avaliar de novo</button>`}</footer></article>`;
 
 function render() {
@@ -119,6 +119,12 @@ function render() {
     const p = planos().find(x => x.id === c.dataset.id); if (!p) return;
     const st = c.querySelector('[data-st]'); if (st) st.onchange = () => { salvarPlano({ ...p, status: st.value, atualizadoEm: new Date().toISOString() }); toast('Status atualizado.'); render(); };
     const rv = c.querySelector('[data-reav]'); if (rv) rv.onclick = async () => { rv.disabled = true; const aval = await avaliar(p); salvarPlano({ ...p, aval, atualizadoEm: new Date().toISOString() }); toast(`Nova estimativa: ${aval.taxa}%`); render(); };
+    // excluir: só a gerência (o servidor também recusa para os outros perfis)
+    const ex = c.querySelector('[data-excluir]'); if (ex) ex.onclick = () => {
+      if (!['Gerência', 'Administrador'].includes(perfil())) return;
+      if (!confirm(`Excluir o plano de ${tit(p.autorNome || p.autor || 'coordenação')} (${p.indicador} · meta ${p.meta || '—'})? Não dá para desfazer.`)) return;
+      gravar(KEY, (ler(KEY, []) || []).filter(r => r.id !== p.id)); toast('Plano excluído.'); render();
+    };
     const sd = c.querySelector('[data-salvar-dec]'); if (sd) sd.onclick = () => { salvarPlano({ ...p, decisao: c.querySelector('[data-dec]').value, obsGerencia: c.querySelector('[data-obs]').value.trim(), decididoEm: new Date().toISOString(), atualizadoEm: new Date().toISOString() }); toast('Decisão salva.'); render(); };
   });
 }

@@ -472,6 +472,15 @@ async function rotaSincronizar(env, u, req) {
     for (const id of (l.apagar || [])) {
       const atual = existentes.get(String(id));
       if (!atual || atual.apagado) continue;
+      // plano de ação da coordenação: só a gerência (ou o administrador) exclui; a coordenação não apaga nem o próprio
+      if (ds === 'acoes') {
+        const a0 = await um(env, 'SELECT dados FROM registros WHERE dataset = ? AND id = ?', ds, String(id)); let reg = null; try { reg = JSON.parse(a0.dados); } catch (e) { reg = null; }
+        if (reg && reg.tipo === 'coord') {
+          if (!['Gerência', 'Administrador'].includes(u.perfil)) { recusados.push({ ds, id, motivo: 'só a gerência exclui plano de ação' }); continue; }
+          escritas.push(env.DB.prepare("UPDATE registros SET apagado = 1, dados = '{}', atualizado_em = ?, por = ? WHERE dataset = ? AND id = ?").bind(agora(), u.usuario, ds, String(id)));
+          continue;
+        }
+      }
       const podeEsc = ds === 'analises' ? ac.escrever.analises.includes(atual.tipo) : ac.escrever[ds];
       if (!podeEsc || !ac.excluir) { recusados.push({ ds, id, motivo: 'sem permissão para excluir' }); continue; }
       escritas.push(env.DB.prepare("UPDATE registros SET apagado = 1, dados = '{}', atualizado_em = ?, por = ? WHERE dataset = ? AND id = ?").bind(agora(), u.usuario, ds, String(id)));
@@ -742,7 +751,7 @@ async function rotaSaude(env) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v23', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v24', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {
