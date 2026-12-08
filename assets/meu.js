@@ -33,13 +33,14 @@ function quem() {
 
 function seletor() {
   if (ehConsultor()) return '';
-  return `<div class="cartao meu-sel"><span class="meu-sel-t">Ver como o consultor</span><div class="auto meu-auto" id="meuAuto">${G.ic('search', '')}<input id="meuAlvo" placeholder="Digite o nome, matrícula ou login do consultor…" autocomplete="off" spellcheck="false" value="${esc(alvo ? (quem().nome ? tit(quem().nome) : alvo) : '')}"><ul class="auto-lista" hidden></ul></div><small>Esta é exatamente a tela que o consultor enxerga: só o resultado individual dele.</small></div>`;
+  return `<div class="cartao meu-sel"><span class="meu-sel-t">Ver como o consultor</span><div class="auto meu-auto" id="meuAuto">${G.ic('search', '')}<input id="meuAlvo" placeholder="Digite o nome, matrícula ou login do consultor…" autocomplete="off" spellcheck="false" value="${esc(alvo ? (quem().nome ? tit(quem().nome) : alvo) : '')}"><ul class="auto-lista" hidden></ul></div><small>Esta é exatamente a tela que o consultor enxerga: só o resultado individual dele.${(() => { const q = ler('inovacao_treinamento_quadro_v1', {}) || {}; const n = (q.itens || []).filter(c => c && c.nome && c.status !== 'Desligado' && !c.supForaQuadro).length; return n ? ` Lista do BD atual${q.arquivo ? ' (' + esc(q.arquivo) + (q.importadoEm ? ', importado em ' + dataBR(String(q.importadoEm).slice(0, 10)) : '') + ')' : ''}: ${n} consultores ativos.` : ''; })()}</small></div>`;
 }
 // mesma busca do "Buscar consultor": nome, matrícula, supervisor e situação de cada consultor do BD
 function ligarSeletor() {
   const inp = document.getElementById('meuAlvo'); if (!inp) return;
   const ul = document.querySelector('#meuAuto ul'), q0 = ler('inovacao_treinamento_quadro_v1', {}) || {};
-  const todos = (q0.itens || []).concat(q0.saidas || []).filter((c, i, a) => c && c.nome && a.findIndex(x => (x.mat || x.nome) === (c.mat || c.nome)) === i);
+  // só quem está no BD atual (o mais recente importado) e ativo: sem desligados nem bases antigas
+  const todos = (q0.itens || []).filter((c, i, a) => c && c.nome && c.status !== 'Desligado' && !c.supForaQuadro && a.findIndex(x => (x.mat || x.nome) === (c.mat || c.nome)) === i);
   let itens = [], ativo = -1;
   const escolher = c => { alvo = c.mat ? String(c.mat) : c.nome; ul.hidden = true; render(); };
   const marcar = () => ul.querySelectorAll('li[data-i]').forEach((li, i) => { li.classList.toggle('ativo', i === ativo); if (i === ativo) li.scrollIntoView({ block: 'nearest' }); });
