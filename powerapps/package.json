@@ -1,0 +1,16 @@
+{
+  "name": "painel-casa-powerapps",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Empacota o Painel de Controle como app de código (code app) do Power Apps",
+  "scripts": {
+    "build": "node montar.mjs",
+    "build:gerente": "node montar.mjs gerente",
+    "push:gerente": "node montar.mjs gerente && pa app push",
+    "push": "node montar.mjs && pa app push"
+  },
+  "devDependencies": {
+    "@microsoft/power-apps-cli": "^1.0.1"
+  }
+}

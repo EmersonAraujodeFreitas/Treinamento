@@ -2,9 +2,9 @@
 
 O servidor confere usuário e senha, entrega a cada perfil **só** os dados que ele pode ver e recusa gravações sem permissão. Nenhum dado fica no GitHub.
 
-## Atualizar o Worker (versão 2026-12-07-v24)
+## Atualizar o Worker (versão 2026-12-09-v25)
 
-Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-12-07-v24`.
+Worker → **Edit code** → apague tudo → cole o conteúdo novo de `src/index.js` → **Deploy**. Não precisa mexer no banco nem nos segredos. Confira em `/saude`: `versao_codigo` deve mostrar `2026-12-09-v25`.
 
 ### Cópia de segurança diária e limpeza automática (recomendado)
 
@@ -19,6 +19,11 @@ Sem o R2, a cópia pode ser baixada à mão em Configuração → Cópia de segu
 ### Aviso se o servidor cair (opcional)
 
 Cadastre o endereço `https://<seu-worker>.workers.dev/saude` num monitor gratuito (ex.: UptimeRobot, a cada 5 minutos, aviso por e-mail). Se o servidor parar de responder, você recebe o aviso antes dos usuários reclamarem.
+
+### O que mudou na v25
+
+- `ORIGENS` aceita curinga no começo do domínio (ex.: `https://*.powerplatformusercontent.com`) para o painel publicado como app do Power Apps (pasta `powerapps/`).
+- A mensagem "Origem não permitida" mostra o endereço recusado.
 
 ### O que mudou na v24
 

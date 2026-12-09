@@ -187,6 +187,9 @@ try {
       ok(await aba() === 'config', 'botão Voltar do site volta mais uma etapa');
       await pg.evaluate(() => APP.abrirAba('buscar')); await pg.evaluate(() => document.querySelector('dialog').showModal()); await pg.goBack(); await pg.waitForTimeout(300);
       ok(await pg.evaluate(() => !document.querySelector('dialog[open]')) && await aba() === 'buscar', 'voltar com uma janela aberta só fecha a janela');
+      // app do Power Apps por etapas: com PA_ETAPA só a seção liberada aparece
+      const et = await pg.evaluate(() => { window.PA_ETAPA = ['gerente']; APP.montarMenu(); APP.abrirInicio(); const r = [[...document.querySelectorAll('#menuSecoes .sec')].map(b => b.dataset.secao).join(','), document.querySelector('.painel.ativo').id]; delete window.PA_ETAPA; APP.montarMenu(); return r; });
+      ok(et[0] === 'gerente' && et[1] === 'aba-resumo', 'etapa gerente do Power Apps: menu só com a visão gerencial');
       await pg.click('#marcaInicio'); await pg.waitForTimeout(300);
       ok(await pg.$eval('#menuSecoes .sec.ativa', e => e.dataset.secao) === await pg.$eval('#menuSecoes .sec:not([data-secao="buscar"])', e => e.dataset.secao), 'clicar na logo abre a página inicial do perfil');
       await b.close();

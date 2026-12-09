@@ -174,7 +174,9 @@ function secoesVisiveis() {
   const u = window.NUVEM && NUVEM.ativo && NUVEM.ativo() && NUVEM.usuario ? NUVEM.usuario() : null;
   const ids = u ? (SECOES_DO_PERFIL[u.perfil] || ['buscar', 'config']) : SECOES.filter(x => x.id !== 'consultor').map(x => x.id);
   const consultor = (u ? u.perfil : '') === 'Consultor';
-  return SECOES.filter(x => ids.includes(x.id)).map(x => ({ ...x, abas: x.abas.filter(a => podeAba(a) && (x.id !== 'consultor' || consultor || a === 'meu')) })).filter(x => x.abas.length);
+  // publicação por etapas (app do Power Apps): só as seções liberadas nesta etapa aparecem no menu
+  const etapa = Array.isArray(window.PA_ETAPA) && window.PA_ETAPA.length ? window.PA_ETAPA : null;
+  return SECOES.filter(x => ids.includes(x.id) && (!etapa || etapa.includes(x.id))).map(x => ({ ...x, abas: x.abas.filter(a => podeAba(a) && (x.id !== 'consultor' || consultor || a === 'meu')) })).filter(x => x.abas.length);
 }
 const ULTIMA = {};
 let secaoAtual = '';

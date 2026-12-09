@@ -7,7 +7,7 @@
    Variáveis (Settings → Variables and Secrets):
      SEGREDO_SESSAO  (secret) texto longo aleatório para assinar sessões
      PIMENTA         (secret) texto longo aleatório misturado às senhas
-     ORIGENS         (text)   endereços que podem usar a API, separados por vírgula
+     ORIGENS         (text)   endereços que podem usar a API, separados por vírgula (aceita https://*.dominio)
    Banco D1 ligado com o nome DB
    ========================================================= */
 
@@ -278,6 +278,16 @@ function posicoesServidor(des, d, memo) {
   return memo.get(k).get(d) || {};
 }
 /* dados pessoais que só o Treinamento, a Gestão e o Administrador precisam ver */
+// origens permitidas: lista separada por vírgula; aceita curinga só no começo do domínio
+// (ex.: https://*.powerplatformusercontent.com para o site publicado como app do Power Apps)
+function origemPermitida(env, origem) {
+  const lista = String(env.ORIGENS || 'https://emersonaraujodefreitas.github.io').split(',').map(s => s.trim()).filter(Boolean);
+  return lista.some(p => {
+    if (p === origem) return true;
+    const m = /^(https:\/\/)\*\.([a-z0-9.-]+)$/i.exec(p);
+    return !!(m && origem.startsWith(m[1]) && origem.toLowerCase().endsWith('.' + m[2].toLowerCase()) && /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*$/i.test(origem));
+  });
+}
 const CAMPOS_PESSOAIS = ['email', 'telefone', 'nascimento', 'signo', 'signoManual', 'signoBD', 'cidade', 'bairro', 'endereco', 'cep', 'cpf', 'rg', 'deslocamento', 'transporte', 'escolaridade', 'experiencia', 'expVendas', 'origemVaga', 'equipamento', 'estadoCivil', 'filhos', 'pcd', 'contatoEmergencia'];
 const semPessoais = o => { if (!o || typeof o !== 'object') return o; const c = { ...o }; CAMPOS_PESSOAIS.forEach(k => { delete c[k]; }); return c; };
 // quem está no BD em outra equipe (para a supervisão não receber treinandos de outro supervisor)
@@ -751,7 +761,7 @@ async function rotaSaude(env) {
 
 /* ---------------- diagnóstico (não mostra nenhum valor secreto) ---------------- */
 async function diagnostico(env) {
-  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-07-v24', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
+  const d = { servico: 'treinamento-inovacao-casa', versao_codigo: '2026-12-09-v25', interno: !!env.INTERNO, ia_ligada: !!(env.AI && env.AI.run), banco_ligado: !!(env.DB && env.DB.prepare), tabelas: [], segredo_sessao: !!(env.SEGREDO_SESSAO && env.SEGREDO_SESSAO.length >= 20), pimenta: !!env.PIMENTA, origens: String(env.ORIGENS || '') };
   if (d.banco_ligado) {
     try { await garantirTabelas(env); } catch (e) { d.erro_criar_tabelas = String(e.message || e).slice(0, 200); }
     for (const t of ['usuarios', 'registros', 'valores', 'tentativas', 'log']) {
@@ -774,8 +784,8 @@ async function diagnostico(env) {
 function cors(env, req) {
   const origem = req.headers.get('Origin') || '';
   const permitidas = String(env.ORIGENS || 'https://emersonaraujodefreitas.github.io').split(',').map(s => s.trim()).filter(Boolean);
-  const ok = permitidas.includes(origem);
-  return { 'Access-Control-Allow-Origin': ok ? origem : permitidas[0] || '', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type,X-Dispositivo', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+  const ok = !!origem && origemPermitida(env, origem);
+  return { 'Access-Control-Allow-Origin': ok ? origem : (permitidas.find(p => !p.includes('*')) || ''), 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type,X-Dispositivo', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
 }
 const resposta = (env, req, corpo, status = 200) => new Response(corpo && corpo.__bruto ? corpo.__bruto : JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Cross-Origin-Resource-Policy': 'cross-origin', ...cors(env, req) } });
 
@@ -867,8 +877,8 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, req) });
     try {
       const origem = req.headers.get('Origin');
-      const permitidas = String(env.ORIGENS || 'https://emersonaraujodefreitas.github.io').split(',').map(s => s.trim());
-      if (origem && !permitidas.includes(origem)) throw new Erro(403, 'Origem não permitida.');
+      // a mensagem mostra a origem recusada para facilitar incluir o endereço novo em ORIGENS
+      if (origem && !origemPermitida(env, origem)) throw new Erro(403, 'Origem não permitida: ' + origem.slice(0, 120) + '. Inclua esse endereço na variável ORIGENS do Worker.');
       // corpo grande demais é recusado antes de ler (o maior envio legítimo é o histórico do desempenho)
       if (+(req.headers.get('Content-Length') || 0) > 45e6) throw new Erro(413, 'Envio grande demais.');
       if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) throw new Erro(405, 'Método não permitido.');
