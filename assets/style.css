@@ -2304,7 +2304,7 @@ body[data-secao="qualidade"] #aba-monitorias .q-q4,body[data-secao="qualidade"] 
 .gd{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:6px 14px}
 .gd-i{display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:7px 10px;border-radius:10px;background:var(--sup-2)}
 .gd-i .ic{font-size:16px;flex:0 0 auto;margin-top:1px}.gd-i.ruim .ic{color:var(--ruim)}.gd-i.bom .ic{color:var(--bom-txt)}
-#gMapa tr[data-gsup]{cursor:pointer}
+tr.pj-link{cursor:pointer}
 @media (max-width:720px){.g-grupo{grid-template-columns:1fr}.gp{grid-template-columns:repeat(2,1fr)}}
 @media print{.pj-hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pj-filtros{display:none}.pj-c{break-inside:avoid}}
 .g-col{display:flex;flex-direction:column;gap:12px;min-width:0}.g-col>.pj-c{flex:0 0 auto}.g-col>.pj-c:last-child{flex:1}

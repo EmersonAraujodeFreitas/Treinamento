@@ -155,11 +155,12 @@ const SECOES = [
   { id: 'consultor', nome: 'Consultor', ic: 'user', sub: 'O seu resultado e o seu cadastro', abas: ['meu', 'meusdados'] },
   { id: 'config', nome: 'Configuração', ic: 'settings', sub: 'Importações, metas, backups e administração do site', abas: ['config', 'at-base', 'at-gestao'] }
 ];
+// quem vê cada seção (hierarquia). A guia Planejamento fica só para o administrador.
 // quem vê cada seção (hierarquia): a gerência vê tudo abaixo dela; a coordenação vê coordenador, treinamento, qualidade e supervisão
 const SECOES_DO_PERFIL = {
   'Administrador': ['buscar', 'gerente', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'consultor', 'config'],
-  'Gerência': ['buscar', 'gerente', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'consultor', 'config'],
-  'Coordenação': ['buscar', 'coordenador', 'treinamento', 'planejamento', 'qualidade', 'supervisao', 'consultor', 'config'],
+  'Gerência': ['buscar', 'gerente', 'coordenador', 'treinamento', 'qualidade', 'supervisao', 'consultor', 'config'],
+  'Coordenação': ['buscar', 'coordenador', 'treinamento', 'qualidade', 'supervisao', 'consultor', 'config'],
   'Consulta': ['buscar', 'coordenador'],
   'Treinamento': ['buscar', 'treinamento', 'config'], 'Qualidade': ['buscar', 'qualidade', 'config'], 'Supervisão': ['buscar', 'supervisao', 'consultor', 'config'], 'Consultor': ['consultor']
 };
@@ -979,7 +980,8 @@ document.addEventListener('click', () => setTimeout(obs, 0));
 /* utilitários compartilhados com a área de colaboradores ativos */
 // a guia aparece em alguma seção do menu deste perfil?
 const abaVisivel = nome => secoesVisiveis().some(x => x.abas.includes(nome));
-window.APP = { abaVisivel, passo, $, $$, norm, num, media, fmt, pct, esc, uid, hoje, dataBR, cmpTxt, toast, baixar, ler, gravar, autocomplete, abrirAba, abrirInicio, abrirSecao, montarMenu, signoDe,
+const secaoVisivel = id => secoesVisiveis().some(x => x.id === id);
+window.APP = { abaVisivel, secaoVisivel, passo, $, $$, norm, num, media, fmt, pct, esc, uid, hoje, dataBR, cmpTxt, toast, baixar, ler, gravar, autocomplete, abrirAba, abrirInicio, abrirSecao, montarMenu, signoDe,
   MUN, MUN_NORM, regiaoDe, bairrosDaCidade, aprenderBairro, acharBairro, nomeProprio, csvCel, parseCSV, dataISO, formacao: () => registros, formacaoFiltrada: () => aplicaFiltros(vista().map(enriquecer)), salvarFormacao: r => { const i = registros.findIndex(x => x.id === r.id); if (i >= 0) registros[i] = r; salvarRegistros(); }, notaCalculada, efetivo, mapaSup, vista, COMPORT, idadeDe, diasUteis, meta: () => meta(), regiaoDe };
 const inicial = (location.hash || '').slice(1);
 window.addEventListener('load-app', () => { if (inicial && F('aba-' + inicial) && podeAba(inicial)) abrirAba(inicial); else abrirInicio(); });

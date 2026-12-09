@@ -459,6 +459,7 @@ const fmtTipo = (mt, v) => v === null || v === undefined ? '—' : valorTxt(mt, 
 const curtoN = v => v >= 1e4 ? fmt(v / 1000, 0) + 'k' : v >= 1e3 ? fmt(v / 1000, 1) + 'k' : fmt(v, 0);
 const GUIAS = [['geral', 'Visão geral', 'chart'], ['consultores', 'Consultores', 'users'], ['quartis', 'Quartis · Pit Stop', 'trophy'], ['supervisores', 'Supervisores', 'award'], ['organizacao', 'Organização', 'layers'], ['tempos', 'Tempos e pausas', 'clock'], ['evolucao', 'Evolução', 'activity'], ['analise', 'Análise completa', 'search'], ['tabela', 'Tabela', 'clipboard']];
 // na seção Planejamento só ficam os painéis de gráficos (sem análise em texto e sem tabela)
+const podePj = () => !A.secaoVisivel || A.secaoVisivel('planejamento');
 const soGraficos = () => ['planejamento', 'supervisao'].includes(document.body.dataset.secao); // a supervisão vê o mesmo painel, só com a equipe dela
 const guiasVis = () => soGraficos() ? GUIAS.filter(g => !['analise', 'tabela'].includes(g[0])) : GUIAS;
 const mediaA = xs => { const v = xs.filter(x => x !== null && x !== undefined && isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -1153,7 +1154,7 @@ A.renderGerencial = (el, extra = {}) => {
       : [['Chamadas', M('Chamadas', 'total'), 1], ['Efetividade', M('Chamadas', 'efetividade'), 1], ['Aceites', o.AC, 1], ['Matrículas', o.MA, 1], ['ABS', M('Ponto', 'abs'), -1], ['C-SAT', M('C-SAT', 'c-sat final'), 1], ['Nota monitor', M('Qualidade', 'nota monitor'), 1], ['Aderência', M('Aderência', 'aderencia'), 1]]).filter(c => c[1] && o.ag(c[1], x.l) !== null);
     if (rows.length) { const vals = CM.map(([, m]) => rows.map(r => o.ag(m, r.l))), q4 = rows.map(r => o.qg ? r.l.filter(d => qn(d, o.qg) === 4).length / (r.l.filter(d => qn(d, o.qg)).length || 1) : null);
       const cal = (vs, v, sent) => { const ok = vs.filter(y => y !== null && isFinite(y)); if (v === null || ok.length < 2) return ''; const mn = Math.min(...ok), mx = Math.max(...ok); if (mx === mn) return ''; let t = (v - mn) / (mx - mn); if (sent < 0) t = 1 - t; return ` class="pj-hc" style="--h:${Math.round(t * 120)}"`; };
-      card('gMapa' + id, 12, 'award', 'Mapa das equipes · ' + o.op, 'Como a Performance Supervisores dos gerenciais · verde = melhor, vermelho = pior · clique para abrir no Planejamento', `<div class="pj-tabw"><table class="pj-tab pj-calor"><thead><tr><th>Supervisor</th><th>IES</th><th>Cons.</th>${CM.map(c => `<th>${c[0]}</th>`).join('')}${o.qg ? '<th>% Q4 geral</th>' : ''}</tr></thead><tbody>${rows.map((r, i) => `<tr data-gsup="${esc(r.s)}" data-gop="${o.op}" tabindex="0"><td>${esc(tituloN(r.s))}</td><td>${esc(r.ies === 'UJ' ? 'Unijorge' : r.ies)}</td><td>${r.l.length}</td>${CM.map(([, m, sent], k2) => `<td${cal(vals[k2], vals[k2][i], sent)}>${txt(m, vals[k2][i])}</td>`).join('')}${o.qg ? `<td${cal(q4, q4[i], -1)}>${q4[i] === null ? '—' : fmt(q4[i] * 100, 0) + '%'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`); }
+      card('gMapa' + id, 12, 'award', 'Mapa das equipes · ' + o.op, 'Como a Performance Supervisores dos gerenciais · verde = melhor, vermelho = pior' + (podePj() ? ' · clique para abrir no Planejamento' : ''), `<div class="pj-tabw"><table class="pj-tab pj-calor"><thead><tr><th>Supervisor</th><th>IES</th><th>Cons.</th>${CM.map(c => `<th>${c[0]}</th>`).join('')}${o.qg ? '<th>% Q4 geral</th>' : ''}</tr></thead><tbody>${rows.map((r, i) => `<tr data-gsup="${esc(r.s)}" data-gop="${o.op}" tabindex="0"><td>${esc(tituloN(r.s))}</td><td>${esc(r.ies === 'UJ' ? 'Unijorge' : r.ies)}</td><td>${r.l.length}</td>${CM.map(([, m, sent], k2) => `<td${cal(vals[k2], vals[k2][i], sent)}>${txt(m, vals[k2][i])}</td>`).join('')}${o.qg ? `<td${cal(q4, q4[i], -1)}>${q4[i] === null ? '—' : fmt(q4[i] * 100, 0) + '%'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`); }
   });
   if (K.length) cards.push(`<div class="pj-s12 g-sec"><h2>Qualidade e pessoas<small>Monitorias, auditoria da IA e BD</small></h2><span>${mesTxt(mes)}</span></div>`);
   // qualidade
@@ -1195,7 +1196,8 @@ A.renderGerencial = (el, extra = {}) => {
   el.querySelectorAll('.ia-ficha[data-nome]').forEach(x => x.onclick = () => A.abrirFicha && A.abrirFicha(x.dataset.nome));
   el.querySelectorAll('[data-gies]').forEach(b => b.onclick = () => { estG.ies = estG.ies === b.dataset.gies ? '' : b.dataset.gies; A.renderGerencial(el, extra); });
   // linha do mapa: abre o Planejamento já filtrado no supervisor
-  el.querySelectorAll('tr[data-gsup]').forEach(tr => { const ir = () => { Object.assign(estP, { op: tr.dataset.gop, sup: tr.dataset.gsup, cons: '', q: null, foco: '', pilha: ['sup'], ies: estG.ies }); est.mes = mes; if (A.abrirSecao) A.abrirSecao('planejamento'); };
+  // só quem vê o Planejamento (administrador) tem a linha clicável
+  if (podePj()) el.querySelectorAll('tr[data-gsup]').forEach(tr => { tr.classList.add('pj-link'); const ir = () => { Object.assign(estP, { op: tr.dataset.gop, sup: tr.dataset.gsup, cons: '', q: null, foco: '', pilha: ['sup'], ies: estG.ies }); est.mes = mes; if (A.abrirSecao) A.abrirSecao('planejamento'); };
     tr.onclick = ir; tr.onkeydown = e => { if (e.key === 'Enter') ir(); }; });
 };
 
