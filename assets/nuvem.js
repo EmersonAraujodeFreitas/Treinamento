@@ -369,7 +369,7 @@ function encerrar(msg) {
 }
 
 /* ---------------- carregar o site ---------------- */
-const SCRIPTS = ['assets/comum.js', 'assets/pessoas.js', 'assets/graficos.js', 'assets/app.js', 'assets/xlsx-leitor.js', 'assets/ativos.js', 'assets/analises.js', 'assets/buscar.js', 'assets/painel.js', 'assets/dash.js', 'assets/desempenho.js', 'assets/monitorias.js', 'assets/resumo.js', 'assets/meu.js', 'assets/ajustes.js', 'assets/plano.js', 'assets/planocoord.js', 'assets/configuracao.js', 'assets/agenda.js', 'assets/relatorio.js'];
+const SCRIPTS = ['assets/comum.js', 'assets/pessoas.js', 'assets/graficos.js', 'assets/app.js', 'assets/xlsx-leitor.js', 'assets/ativos.js', 'assets/analises.js', 'assets/buscar.js', 'assets/painel.js', 'assets/dash.js', 'assets/desempenho.js', 'assets/monitorias.js', 'assets/resumo.js', 'assets/meu.js', 'assets/ajustes.js', 'assets/plano.js', 'assets/planocoord.js', 'assets/exportar.js', 'assets/configuracao.js', 'assets/agenda.js', 'assets/relatorio.js'];
 function carregarApp() {
   return new Promise(res => {
     let i = 0;

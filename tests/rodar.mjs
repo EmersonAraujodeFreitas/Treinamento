@@ -187,6 +187,10 @@ try {
       ok(await aba() === 'config', 'botão Voltar do site volta mais uma etapa');
       await pg.evaluate(() => APP.abrirAba('buscar')); await pg.evaluate(() => document.querySelector('dialog').showModal()); await pg.goBack(); await pg.waitForTimeout(300);
       ok(await pg.evaluate(() => !document.querySelector('dialog[open]')) && await aba() === 'buscar', 'voltar com uma janela aberta só fecha a janela');
+      // exportação para o Power Apps: planilha xlsx sem dados pessoais
+      const ex = await pg.evaluate(async () => { const { abas } = EXPORTAR_PA.bases(); const b = EXPORTAR_PA.xlsx(abas); const u = new Uint8Array(await b.arrayBuffer()); const txt = new TextDecoder().decode(u); return { n: abas.map(a => a.linhas.length), pk: u[0] === 80 && u[1] === 75, email: /@[a-z0-9-]+\.[a-z]/i.test(txt), b64: btoa(String.fromCharCode(...u.slice(0, 200000))), tam: u.length }; });
+      ok(ex.pk && !ex.email && ex.n[1] > 0, `exportação Power Apps: xlsx gerado sem e-mail (${ex.n.join('/')} linhas)`);
+      if (process.env.SALVAR_XLSX) (await import('node:fs')).writeFileSync(process.env.SALVAR_XLSX, Buffer.from(ex.b64, 'base64'));
       // app do Power Apps por etapas: com PA_ETAPA só a seção liberada aparece
       const et = await pg.evaluate(() => { window.PA_ETAPA = ['gerente']; APP.montarMenu(); APP.abrirInicio(); const r = [[...document.querySelectorAll('#menuSecoes .sec')].map(b => b.dataset.secao).join(','), document.querySelector('.painel.ativo').id]; delete window.PA_ETAPA; APP.montarMenu(); return r; });
       ok(et[0] === 'gerente' && et[1] === 'aba-resumo', 'etapa gerente do Power Apps: menu só com a visão gerencial');

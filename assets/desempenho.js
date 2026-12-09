@@ -1655,6 +1655,23 @@ function posicoesGrupo(D0, d) {
   return cacheRank.m.get(k).get(d) || {};
 }
 /* consultores do relatório mais recente de cada operação (para a lista de conquistas em Configuração) */
+// exportação para o Power Apps: indicadores (definição) e resultados (consultor × mês × indicador), sem dados pessoais
+window.DES_EXPORTAR = () => {
+  const D0 = lerRes(), tipoTxt = t => t === 'pct' ? 'Percentual' : t === 'tempo' ? 'Tempo' : t === 'quartil' ? 'Quartil' : t === 'texto' ? 'Texto' : 'Número';
+  const indicadores = [], resultados = [], ops = {};
+  (D0.dados || []).forEach(d => { (ops[d.fonte] = ops[d.fonte] || new Set()).add(opDaLinha(d)); });
+  Object.keys(D0.modelos || {}).filter(f => D0.modelos[f].consolidado || (D0.dados || []).some(d => d.fonte === f)).forEach(f => {
+    const ms = comIndice(D0.modelos[f]);
+    ms.forEach((m, i) => indicadores.push({ nome: m.rotulo, grupo: m.grupo || '', coluna: m.sub || '', operacao: [...(ops[f] || [])].sort().join(', '), tipo: tipoTxt(m.tipo), soma: m.tipo === 'somar' || m.tipo === 'contar' ? 'Soma' : 'Média', sentido: m.sentido > 0 ? 'Sim' : m.sentido < 0 ? 'Não' : 'Neutro', ordem: i + 1, fonte: f }));
+    (D0.dados || []).filter(d => d.fonte === f).forEach(d => {
+      const op = opDaLinha(d);
+      ms.forEach(m => { const v = V(d, m); if (v === null || v === undefined || v === '') return;
+        const n = typeof v === 'number' ? v : (typeof v === 'string' && /^-?\d+([.,]\d+)?$/.test(v.trim()) ? +v.replace(',', '.') : null);
+        resultados.push({ mat: d.mat || '', nome: d.nome || '', supervisor: d.supervisor || '', operacao: op, mes: d.mes, indicador: m.rotulo, valor: n, texto: n === null ? String(v) : '', fonte: f }); });
+    });
+  });
+  return { indicadores, resultados, importacoes: (D0.importacoes || []).length };
+};
 window.DES_CONSULTORES = () => { try { const D0 = lerRes(), ult = {}; (D0.dados || []).forEach(d => { const op = opDaLinha(d); if (!ult[op] || d.mes > ult[op]) ult[op] = d.mes; });
   const vistos = new Set(); return (D0.dados || []).filter(d => d.mes === ult[opDaLinha(d)]).map(d => ({ mat: d.mat || '', nome: d.nome, supervisor: d.supervisor || '', op: opDaLinha(d), mes: d.mes })).filter(x => { const k = x.mat || norm(x.nome); if (vistos.has(k)) return false; vistos.add(k); return true; }); } catch (e) { return []; } };
 window.DES_PESSOA = quem => {
