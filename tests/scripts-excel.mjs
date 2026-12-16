@@ -25,7 +25,7 @@ function planilha(abas) {
 }
 const ser = d => (Date.UTC(...d.split('-').map((x, i) => i === 1 ? x - 1 : +x)) - Date.UTC(1899, 11, 30)) / 864e5;
 const bd = {
-  'BD GERAL': [['BD CASA - DEZEMBRO - 2026'], [], ['MATRÍCULA', 'NOME', 'SUPERVISOR', 'GERENTE', 'GRUPO', 'OPERAÇÃO', 'STATUS', 'ESCALA', 'TURNO', 'ADMISSÃO', 'CPF', 'TELEFONE', 'DATA DE NASCIMENTO'],
+  'DB GERAL': [['BD CASA - DEZEMBRO - 2026'], [], ['MATRÍCULA', 'NOME', 'SUPERVISOR', 'GERENTE', 'GRUPO', 'OPERAÇÃO', 'STATUS', 'ESCALA', 'TURNO', 'ADMISSÃO', 'CPF', 'TELEFONE', 'DATA DE NASCIMENTO'],
     ['1001', 'Maria Ficticia Souza', 'ANA SUP TESTE - TARDE', 'Gerente X', 'Admissão', 'UVA', 'Ativo', '6x1', 'Tarde', ser('2025-03-10'), '000.000.000-00', '71999999999', ser('2000-01-01')],
     ['1002', 'Joao Ficticio Lima', 'ANA SUP TESTE', 'Gerente X', 'Serviços', 'UJ', 'Afastado', '', '', '05/06/2024', '', '', ''],
     ['1003', 'Pedro Ficticio Alves', 'BETA FORA QUADRO', 'Gerente X', 'Admissão', 'UVA', 'Ativo', '', '', '', '', '', ''],

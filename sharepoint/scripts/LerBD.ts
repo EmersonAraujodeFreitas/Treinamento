@@ -14,7 +14,7 @@ function main(workbook: ExcelScript.Workbook, nomeArquivo: string): string {
   const abas: Aba[] = [], diag: string[] = [];
   for (const ws of workbook.getWorksheets()) {
     const n = norm(ws.getName());
-    if (/pausa|log|ferias|escala/.test(n) && !/^bd geral/.test(n)) { diag.push(`${ws.getName()}: pulada`); continue; }
+    if (/pausa|log|ferias|escala/.test(n) && !/^(bd|db) geral/.test(n)) { diag.push(`${ws.getName()}: pulada`); continue; }
     const r = ws.getUsedRange(true); if (!r) { diag.push(`${ws.getName()}: vazia`); continue; }
     const linhas = r.getRowCount(), cols = Math.min(r.getColumnCount(), 80);
     // confere o cabeçalho nas 15 primeiras linhas antes de ler a aba inteira
@@ -57,7 +57,7 @@ function operacaoDe(grupo: string, nomeAba: string): string {
 
 function lerPessoas(abas: Aba[]): Map<string, Consultor> {
   const pessoas = new Map<string, Consultor>();
-  const bdConsultores = abas.filter(x => /^bd geral/.test(norm(x.nome)));
+  const bdConsultores = abas.filter(x => /^(bd|db) geral/.test(norm(x.nome)));
   const usar = bdConsultores.length ? bdConsultores : abas.filter(x => !/pausa|ferias|deslig|log|adm$/.test(norm(x.nome)));
   for (const aba of usar) {
     const iCab = aba.linhas.findIndex(l => l.some(v => limpaCab(v) === 'nome') && l.some(v => limpaCab(v) === 'supervisor') && l.some(v => limpaCab(v) === 'matricula'));
@@ -104,7 +104,7 @@ function lerDesligamentos(abas: Aba[]): Map<string, string> {
 function lerGestao(abas: Aba[]): Gestor[] {
   const out: Gestor[] = [];
   for (const aba of abas) {
-    const n = norm(aba.nome), abaGestao = /adm|gestao|lideranca/.test(n) && !/^bd geral/.test(n);
+    const n = norm(aba.nome), abaGestao = /adm|gestao|lideranca/.test(n) && !/^(bd|db) geral/.test(n);
     // aba de gestão: tem NOME e CARGO (ou FUNÇÃO); a aba "ADM" vale mesmo sem a coluna de cargo
     const iCab = aba.linhas.findIndex(l => { const c = l.map(limpaCab); return c.some(ehNome) && (c.some(ehCargo) || abaGestao); });
     if (iCab < 0) continue;
