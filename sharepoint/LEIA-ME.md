@@ -21,3 +21,17 @@ O BD atual é o de **mês mais recente** (o mês vem do nome do arquivo). Um BD 
 ## Testes
 
 `node tests/scripts-excel.mjs`: roda os scripts com uma imitação da API do Excel e um BD fictício.
+
+## Relatório gerencial (LerRelatorio)
+
+Pastas `Bases/Relatorio gerencial/Admissao` e `.../Servicos`: um arquivo por mês, com o mês no nome (ex.: `Relatorio Admissao Novembro 2026.xlsx`).
+
+O fluxo roda o `LerRelatorio` (parâmetros: nome do arquivo e pasta) e depois o `GravarDados` com tipo `desempenho`. Na Dados.xlsx ficam três Tabelas:
+
+| Tabela | Linhas | Conteúdo |
+|---|---|---|
+| Indicadores | Uma por operação e mês | Lista dos indicadores do relatório em JSON: rótulo, grupo, tipo, sentido e ordem |
+| ResumoOperacao | Uma por operação e mês | Total da operação em JSON: soma nas contagens, média ponderada em tempos e percentuais, e [Q1, Q2, Q3, Q4] nos quartis |
+| ResumoSupervisor | Uma por operação, mês e supervisor | O mesmo resumo da equipe e, na coluna Equipe, cada consultor com os valores na ordem dos indicadores |
+
+O app de tela lê esses JSON com `ParseJSON`. Por isso cada Tabela fica com poucas linhas, dentro do limite de 2.000 linhas do conector do Excel.

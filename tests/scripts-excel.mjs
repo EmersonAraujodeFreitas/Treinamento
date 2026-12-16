@@ -10,9 +10,9 @@ const carregar = async arq => { const js = esbuild.transformSync(readFileSync(jo
 let ok = 0, falha = 0; const t = (c, n) => { if (c) { ok++; console.log('  ✔ ' + n); } else { falha++; console.log('  ✘ ' + n); } };
 
 // imitação mínima da API do Excel
-function planilha(abas) {
+function planilha(abas, fmts = {}) {
   const tabelas = new Map(), folhas = new Map(Object.entries(abas));
-  const faixa = nome => { const v = folhas.get(nome); const nc = Math.max(0, ...v.map(l => l.length)); return { getValues: () => v, getRowCount: () => v.length, getColumnCount: () => nc, getAbsoluteResizedRange: (nl, c) => ({ getValues: () => v.slice(0, nl).map(l => { const x = l.slice(0, c); while (x.length < c) x.push(''); return x; }) }) }; };
+  const faixa = nome => { const v = folhas.get(nome); const nc = Math.max(0, ...v.map(l => l.length)); return { getValues: () => v, getRowCount: () => v.length, getColumnCount: () => nc, getAbsoluteResizedRange: (nl, c) => ({ getValues: () => v.slice(0, nl).map(l => { const x = l.slice(0, c); while (x.length < c) x.push(''); return x; }), getNumberFormats: () => v.slice(0, nl).map((l, r) => Array.from({ length: c }, (_, j) => (fmts[nome] || {})[j] || 'General')) }) }; };
   const folha = nome => ({ getName: () => nome, getUsedRange: () => folhas.get(nome).length ? faixa(nome) : undefined, getRangeByIndexes: (r, c, nl, nc) => ({ setValues: v => { folhas.set(nome, v); }, _cab: () => folhas.get(nome)[0] }) });
   return {
     tabelas,
@@ -53,4 +53,29 @@ const msg2 = Gravar(dados, 'bd', JSON.stringify(antigo));
 t(/histórico/.test(msg2) && dados.tabelas.get('Consultores')._linhas().length === 3 && dados.tabelas.get('BDs')._linhas().length === 2, 'BD de mês anterior não substitui o atual');
 Gravar(dados, 'bd', JSON.stringify(r));
 t(dados.tabelas.get('BDs')._linhas().length === 2 && dados.tabelas.get('BDs')._linhas().filter(l => l[5] === 'Sim').length === 1, 'reenviar o mesmo arquivo não duplica');
+console.log('LerRelatorio + GravarDados (desempenho)');
+const LerRel = await carregar('LerRelatorio.ts');
+const rel = { 'Performance Agentes - ADM NOV': [
+  ['RELATÓRIO GERENCIAL'],
+  ['', '', '', '', '', '', 'VIEW GERAL', 'CHAMADAS ATENDIDAS', '', '', 'TEMPO MÉDIO DE ATENDIMENTO - TMA', 'ACEITE', '', 'FORPONTO', 'CARGA HORÁRIA', '', ''],
+  ['MATRÍCULA', 'ID', 'CONSULTOR', 'SUPERVISOR', 'IES', 'STATUS', 'QUARTIL GERAL', 'TOTAL', 'OUTBOUND', 'EFETIVIDADE', 'OUTBOUND', 'TOTAL', 'QUARTIL', 'ABS', 'MÉDIA', 'TOTAL', 'ESPERADO'],
+  ['1001', '11', 'Maria Ficticia Souza', 'ANA SUP TESTE', 'UVA', 'Ativo', 'Q1', 300, 200, 0.5, 0.004, 30, 'Q1', 0.02, 0.3, 6, 8],
+  ['1003', '13', 'Pedro Ficticio Alves', '', 'UVA', 'Ativo', 'Q3', 100, 100, 0.3, 0.006, 10, 'Q3', 0.1, 0.3, 5, 8],
+  ['9999', '99', 'Fulano Fora Bd', 'OUTRO SUP', 'UJ', 'Ativo', 'Q2', 50, 50, '40%', '00:09:00', 5, 'Q2', '5%', 0.3, 4, 8],
+  ['TOTAL', '', '', '', '', '', '', 450, 350, 0.4, 0.005, 45, '', 0.05, 0.3, 15, 24]
+] };
+const fm = { 'Performance Agentes - ADM NOV': { 9: '0%', 10: '[h]:mm:ss', 13: '0%' } };
+const R = JSON.parse(LerRel(planilha(rel, fm), 'Relatorio Admissao Novembro 2026.xlsx', '/Bases/Relatorio gerencial/Admissao'));
+const rot = R.indicadores.map(i => i.r);
+t(R.op === 'Admissão' && R.mes === '2026-11' && R.linhas.length === 3, 'acha a aba, a operação pela pasta e o mês pelo nome; ignora a linha TOTAL');
+t(rot.includes('Chamadas · Total') && rot.includes('Aceite · Quartil') && rot.includes('Quartil geral') && R.indicadores.find(i => i.r === 'Chamadas · Efetividade').t === 'pct', `indicadores reconhecidos pelo modelo (${rot.length}: ${rot.slice(0, 5).join(', ')}…)`);
+const ma = R.linhas.find(l => l.mat === '1001'), fu = R.linhas.find(l => l.mat === '9999');
+t(ma.v['TMA · Outbound'] === 346 && fu.v['TMA · Outbound'] === 540 && fu.v['Chamadas · Efetividade'] === 0.4 && fu.v['Ponto · ABS'] === 0.05, 'tempos em segundos e percentuais convertidos (número, texto e "%")');
+const msgD = Gravar(dados, 'desempenho', JSON.stringify(R));
+const rs = dados.tabelas.get('ResumoSupervisor')._linhas(), ro = dados.tabelas.get('ResumoOperacao')._linhas();
+const tot = JSON.parse(ro[0][6]);
+t(ro.length === 1 && tot['Chamadas · Total'] === 450 && tot['Aceite · Quartil'].join() === '1,1,1,0' && Math.abs(tot['Chamadas · Efetividade'] - (0.5 * 200 + 0.3 * 100 + 0.4 * 50) / 350) < 1e-4, 'total da operação: soma, média ponderada e quartis');
+t(rs.some(l => l[4] === 'BETA FORA QUADRO') && rs.some(l => l[4] === 'ANA SUP TESTE') && /1 fora do BD/.test(msgD), 'supervisor vem do BD quando o relatório não traz; conta quem está fora do BD');
+Gravar(dados, 'desempenho', JSON.stringify(R));
+t(dados.tabelas.get('ResumoOperacao')._linhas().length === 1 && dados.tabelas.get('ResumoSupervisor')._linhas().length === rs.length, 'reenviar o mesmo mês substitui, sem duplicar');
 console.log(`\n${ok} ok · ${falha} falha(s)`); process.exit(falha ? 1 : 0);
