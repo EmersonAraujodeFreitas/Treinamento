@@ -1,0 +1,23 @@
+# Painel CASA no SharePoint (Power Automate + Scripts do Excel + Power Apps)
+
+Tudo dentro do Microsoft 365 da Unijorge, sem licença extra:
+- **Arquivos originais** no site https://unijorge.sharepoint.com/sites/PainelCASA, biblioteca **Bases**: `BD`, `Relatorio gerencial/Admissao`, `Relatorio gerencial/Servicos`, `Monitorias`, `Auditoria IA`.
+- **Scripts do Excel** (pasta `scripts/`):
+  - os de leitura (`LerBD`, …) leem o arquivo original com as mesmas regras do painel e devolvem os dados sem informações pessoais;
+  - o `GravarDados` grava esses dados na planilha **Bases/Dados/Dados.xlsx**, em Tabelas que o app lê.
+- **Power Automate:** um fluxo por pasta. Quando chega um arquivo novo, ele roda o script de leitura e depois o `GravarDados`. São 3 passos por fluxo, sem laços, e cabe no limite diário da licença comum.
+- **Power Apps (app de tela):** lê as Tabelas da Dados.xlsx pelo conector Excel Online (Business), que é padrão.
+
+## Tabelas da Dados.xlsx
+
+| Tabela | Conteúdo |
+|---|---|
+| Consultores | O BD atual: Matrícula, Nome, Supervisor, Gerente, Grupo, IES, Operação, Situação, Escala, Turno, Admissão, Desligamento, ForaDoQuadro e MesDoBD |
+| Gestao | A gestão do BD atual (BD ADM): Nome, Cargo, Situação e Superior |
+| BDs | Cada BD lido e qual é o atual |
+
+O BD atual é o de **mês mais recente** (o mês vem do nome do arquivo). Um BD de mês anterior entra só no histórico. Reenviar o mesmo arquivo substitui, sem duplicar.
+
+## Testes
+
+`node tests/scripts-excel.mjs`: roda os scripts com uma imitação da API do Excel e um BD fictício.
