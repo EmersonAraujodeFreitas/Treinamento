@@ -12,7 +12,8 @@ let ok = 0, falha = 0; const t = (c, n) => { if (c) { ok++; console.log('  ✔ '
 // imitação mínima da API do Excel
 function planilha(abas) {
   const tabelas = new Map(), folhas = new Map(Object.entries(abas));
-  const folha = nome => ({ getName: () => nome, getUsedRange: () => ({ getValues: () => folhas.get(nome) }), getRangeByIndexes: (r, c, nl, nc) => ({ setValues: v => { folhas.set(nome, v); }, _cab: () => folhas.get(nome)[0] }) });
+  const faixa = nome => { const v = folhas.get(nome); const nc = Math.max(0, ...v.map(l => l.length)); return { getValues: () => v, getRowCount: () => v.length, getColumnCount: () => nc, getAbsoluteResizedRange: (nl, c) => ({ getValues: () => v.slice(0, nl).map(l => { const x = l.slice(0, c); while (x.length < c) x.push(''); return x; }) }) }; };
+  const folha = nome => ({ getName: () => nome, getUsedRange: () => folhas.get(nome).length ? faixa(nome) : undefined, getRangeByIndexes: (r, c, nl, nc) => ({ setValues: v => { folhas.set(nome, v); }, _cab: () => folhas.get(nome)[0] }) });
   return {
     tabelas,
     getWorksheets: () => [...folhas.keys()].map(folha),
@@ -30,6 +31,7 @@ const bd = {
     ['1003', 'Pedro Ficticio Alves', 'BETA FORA QUADRO', 'Gerente X', 'Admissão', 'UVA', 'Ativo', '', '', '', '', '', ''],
     ['', 'Sozinho', 'X', '', '', '', 'Ativo']],
   'DESLIGADOS': [['MATRÍCULA', 'NOME', 'DATA DE DESLIGAMENTO'], ['1002', 'Joao Ficticio Lima', ser('2026-12-05')]],
+  'PAUSAS': Array.from({ length: 50 }, () => ['x', 'y']),
   'BD ADM': [['NOME', 'CARGO', 'STATUS', 'SUPERVISOR'], ['ANA SUP TESTE', 'SUPERVISOR', 'Ativo', 'COORD Y'], ['COORD Y', 'COORDENADOR', 'Ativo', '']]
 };
 const LerBD = await carregar('LerBD.ts'), Gravar = await carregar('GravarDados.ts');

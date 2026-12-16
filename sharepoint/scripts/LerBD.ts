@@ -10,10 +10,19 @@ type Celula = string | number | boolean;
 interface Aba { nome: string; linhas: Celula[][]; }
 
 function main(workbook: ExcelScript.Workbook, nomeArquivo: string): string {
-  const abas: Aba[] = workbook.getWorksheets().map(ws => {
-    const r = ws.getUsedRange(true);
-    return { nome: ws.getName(), linhas: r ? r.getValues() : [] };
-  });
+  // lê só as abas que interessam (BD GERAL, desligados e a da gestão): abas grandes de pausas e logs deixariam o script lento
+  const abas: Aba[] = [];
+  for (const ws of workbook.getWorksheets()) {
+    const n = norm(ws.getName());
+    if (/pausa|log|ferias|escala/.test(n) && !/^bd geral/.test(n)) continue;
+    const r = ws.getUsedRange(true); if (!r) continue;
+    const linhas = r.getRowCount(), cols = Math.min(r.getColumnCount(), 80);
+    // confere o cabeçalho nas 15 primeiras linhas antes de ler a aba inteira
+    const topo = r.getAbsoluteResizedRange(Math.min(15, linhas), cols).getValues();
+    const temCab = topo.some(l => { const c = l.map(limpaCab); return c.includes('nome') && (c.includes('matricula') || c.includes('cargo') || c.includes('data de desligamento')); });
+    if (!temCab) continue;
+    abas.push({ nome: ws.getName(), linhas: r.getAbsoluteResizedRange(linhas, cols).getValues() });
+  }
   const pessoas = lerPessoas(abas);
   if (!pessoas.size) throw new Error('Não encontrei as colunas MATRÍCULA, NOME e SUPERVISOR em nenhuma aba do BD.');
   const desl = lerDesligamentos(abas);
