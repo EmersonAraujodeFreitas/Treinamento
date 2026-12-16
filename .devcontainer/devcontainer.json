@@ -1,11 +1,17 @@
 {
   "name": "Painel CASA – publicar no Power Apps",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
-  "postCreateCommand": "cd powerapps && npm install --no-audit --no-fund",
+  "postCreateCommand": "sudo apt-get update -qq && sudo apt-get install -y -qq gnome-keyring libsecret-1-0 dbus-x11 >/dev/null && cd powerapps && npm install --no-audit --no-fund",
   "customizations": {
     "vscode": {
-      "settings": { "terminal.integrated.cwd": "${containerWorkspaceFolder}/powerapps" }
+      "settings": {
+        "terminal.integrated.cwd": "${containerWorkspaceFolder}/powerapps"
+      }
     },
-    "codespaces": { "openFiles": ["powerapps/LEIA-ME.md"] }
+    "codespaces": {
+      "openFiles": [
+        "powerapps/LEIA-ME.md"
+      ]
+    }
   }
 }

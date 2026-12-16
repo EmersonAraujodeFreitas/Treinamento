@@ -38,7 +38,12 @@ Os perfis **liberados na etapa inicial** são:
 
 1. No GitHub do projeto: **Code** › **Codespaces** › **Create codespace on main**. A pasta `.devcontainer` já prepara tudo: Node.js 22 e `npm install`.
 2. No terminal de baixo, que já abre na pasta `powerapps`, rode os comandos abaixo a partir do `npx pa auth login`.
-3. Não apague o Codespace: o `power.config.json` e a pasta `.power` ficam guardados nele e não vão para o repositório.
+3. O login da Microsoft guarda o acesso num "chaveiro" do Linux. No Codespace, antes do `npx pa auth login --device-code`, abra o chaveiro (sempre no mesmo terminal):
+   ```
+   dbus-run-session -- bash
+   echo 'codespace' | gnome-keyring-daemon --unlock
+   ```
+4. Não apague o Codespace: o `power.config.json` e a pasta `.power` ficam guardados nele e não vão para o repositório.
 
 ## Publicar (no computador, uma vez)
 
