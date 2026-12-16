@@ -6,6 +6,8 @@
   "description": "Empacota o Painel de Controle como app de código (code app) do Power Apps",
   "scripts": {
     "build": "node montar.mjs",
+    "build:inicial": "node montar.mjs inicial",
+    "push:inicial": "node montar.mjs inicial && pa app push",
     "build:gerente": "node montar.mjs gerente",
     "push:gerente": "node montar.mjs gerente && pa app push",
     "push": "node montar.mjs && pa app push"

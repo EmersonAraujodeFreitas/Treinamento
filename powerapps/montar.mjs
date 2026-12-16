@@ -7,8 +7,8 @@ import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync, existsSync, rea
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// etapa: quais seções vão no app. "node montar.mjs gerente" = etapa 1; sem nada = site inteiro
-const ETAPAS = { gerente: ['gerente'], coordenador: ['gerente', 'coordenador'], tudo: [] };
+// etapa: quais seções vão no app. "node montar.mjs inicial" = etapa 1 (Gerente, Treinamento, Qualidade); sem nada = site inteiro
+const ETAPAS = { inicial: ['gerente', 'treinamento', 'qualidade'], gerente: ['gerente'], coordenador: ['gerente', 'coordenador'], tudo: [] };
 const etapa = process.argv[2] || 'tudo';
 if (!ETAPAS[etapa]) { console.error(`Etapa desconhecida: ${etapa}. Use uma de: ${Object.keys(ETAPAS).join(', ')}`); process.exit(1); }
 const aqui = dirname(fileURLToPath(import.meta.url));

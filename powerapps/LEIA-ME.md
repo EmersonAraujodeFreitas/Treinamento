@@ -8,7 +8,7 @@ Quem abre o app precisa de licença **Power Apps Premium**.
 
 | Etapa | Comando | O que aparece no app |
 |---|---|---|
-| 1 | `npm run push:gerente` | Só a visão **Gerente** (as fichas dos consultores abrem ao clicar) |
+| 1 | `npm run push:inicial` | **Gerente, Treinamento e Qualidade** (as fichas dos consultores abrem ao clicar) |
 | 2 | `node montar.mjs coordenador && pa app push` | Gerente + Coordenador |
 | Final | `npm run push` | O site inteiro (conforme o perfil de cada usuário) |
 
@@ -35,7 +35,7 @@ cd Treinamento/powerapps
 npm install
 npx pa auth login
 npx pa app init --environment-id <ID do ambiente unijorge> --display-name "Painel de Controle CASA"
-npm run push:gerente
+npm run push:inicial
 ```
 
 - O `pa app init` só é feito uma vez e cria o `power.config.json`. O `montar.mjs` acerta nele a pasta de publicação (`./dist`).
