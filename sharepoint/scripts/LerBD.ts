@@ -11,16 +11,17 @@ interface Aba { nome: string; linhas: Celula[][]; }
 
 function main(workbook: ExcelScript.Workbook, nomeArquivo: string): string {
   // lê só as abas que interessam (BD GERAL, desligados e a da gestão): abas grandes de pausas e logs deixariam o script lento
-  const abas: Aba[] = [];
+  const abas: Aba[] = [], diag: string[] = [];
   for (const ws of workbook.getWorksheets()) {
     const n = norm(ws.getName());
-    if (/pausa|log|ferias|escala/.test(n) && !/^bd geral/.test(n)) continue;
-    const r = ws.getUsedRange(true); if (!r) continue;
+    if (/pausa|log|ferias|escala/.test(n) && !/^bd geral/.test(n)) { diag.push(`${ws.getName()}: pulada`); continue; }
+    const r = ws.getUsedRange(true); if (!r) { diag.push(`${ws.getName()}: vazia`); continue; }
     const linhas = r.getRowCount(), cols = Math.min(r.getColumnCount(), 80);
     // confere o cabeçalho nas 15 primeiras linhas antes de ler a aba inteira
     const topo = r.getAbsoluteResizedRange(Math.min(15, linhas), cols).getValues();
     const temCab = topo.some(l => { const c = l.map(limpaCab); return c.includes('nome') && (c.includes('matricula') || c.includes('cargo') || c.includes('data de desligamento')); });
-    if (!temCab) continue;
+    if (!temCab) { diag.push(`${ws.getName()}: sem cabeçalho NOME + MATRÍCULA/CARGO nas 15 primeiras linhas`); continue; }
+    diag.push(`${ws.getName()}: lida (${linhas} linhas)`);
     abas.push({ nome: ws.getName(), linhas: r.getAbsoluteResizedRange(linhas, cols).getValues() });
   }
   const pessoas = lerPessoas(abas);
@@ -30,7 +31,7 @@ function main(workbook: ExcelScript.Workbook, nomeArquivo: string): string {
   pessoas.forEach((c, k) => { const d = desl.get(k); if (d) { c.status = 'Desligado'; c.desligamento = d || c.desligamento; } });
   const itens = Array.from(pessoas.values()).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   ajustarSupervisores(itens, gestao);
-  return JSON.stringify({ arquivo: nomeArquivo, periodo: periodoDoArquivo(nomeArquivo || ''), lidoEm: new Date().toISOString(), consultores: itens, gestao });
+  return JSON.stringify({ arquivo: nomeArquivo, periodo: periodoDoArquivo(nomeArquivo || ''), lidoEm: new Date().toISOString(), consultores: itens, gestao, abas: diag });
 }
 
 const norm = (t: Celula | null | undefined): string => String(t === null || t === undefined ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
