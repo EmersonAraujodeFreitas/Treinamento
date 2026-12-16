@@ -19,7 +19,7 @@ function main(workbook: ExcelScript.Workbook, nomeArquivo: string): string {
     const linhas = r.getRowCount(), cols = Math.min(r.getColumnCount(), 80);
     // confere o cabeçalho nas 15 primeiras linhas antes de ler a aba inteira
     const topo = r.getAbsoluteResizedRange(Math.min(15, linhas), cols).getValues();
-    const temCab = topo.some(l => { const c = l.map(limpaCab); return c.includes('nome') && (c.includes('matricula') || c.includes('cargo') || c.includes('data de desligamento')); });
+    const temCab = topo.some(l => { const c = l.map(limpaCab); return c.some(ehNome) && (c.includes('matricula') || c.some(ehCargo) || c.includes('data de desligamento') || /adm|gestao|lideranca/.test(n)); });
     if (!temCab) { diag.push(`${ws.getName()}: sem cabeçalho NOME + MATRÍCULA/CARGO nas 15 primeiras linhas`); continue; }
     diag.push(`${ws.getName()}: lida (${linhas} linhas)`);
     abas.push({ nome: ws.getName(), linhas: r.getAbsoluteResizedRange(linhas, cols).getValues() });
@@ -43,6 +43,9 @@ function dataExcel(v: Celula | null): string {
   if (typeof v === 'string') { const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10); }
   return '';
 }
+// nomes de coluna aceitos (o BD ADM às vezes usa "NOME COMPLETO", "FUNÇÃO", "SITUAÇÃO")
+const ehNome = (c: string): boolean => c === 'nome' || c === 'nome completo' || c === 'colaborador' || c === 'nome do colaborador';
+const ehCargo = (c: string): boolean => c === 'cargo' || c === 'funcao' || c === 'cargo/funcao' || c === 'cargo atual';
 const vazio = (v: Celula | null | undefined): boolean => v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '-';
 function leitor(cab: string[], l: Celula[]) {
   return (...nomes: string[]): Celula | null => { for (const n of nomes) { const i = cab.indexOf(n); if (i >= 0 && !vazio(l[i])) return l[i]; } return null; };
@@ -101,13 +104,18 @@ function lerDesligamentos(abas: Aba[]): Map<string, string> {
 function lerGestao(abas: Aba[]): Gestor[] {
   const out: Gestor[] = [];
   for (const aba of abas) {
-    const iCab = aba.linhas.findIndex(l => l.some(v => limpaCab(v) === 'cargo') && l.some(v => limpaCab(v) === 'nome'));
+    const n = norm(aba.nome), abaGestao = /adm|gestao|lideranca/.test(n) && !/^bd geral/.test(n);
+    // aba de gestão: tem NOME e CARGO (ou FUNÇÃO); a aba "ADM" vale mesmo sem a coluna de cargo
+    const iCab = aba.linhas.findIndex(l => { const c = l.map(limpaCab); return c.some(ehNome) && (c.some(ehCargo) || abaGestao); });
     if (iCab < 0) continue;
     const cab = aba.linhas[iCab].map(limpaCab);
+    if (!cab.some(ehCargo) && !abaGestao) continue;
+    const iNome = cab.findIndex(ehNome), iCargo = cab.findIndex(ehCargo);
     for (const l of aba.linhas.slice(iCab + 1)) {
       const pega = leitor(cab, l);
-      const nome = titulo(pega('nome')).toUpperCase(); if (!nome || nome.split(' ').length < 2) continue;
-      out.push({ nome, cargo: titulo(pega('cargo')).toUpperCase(), status: /deslig/.test(norm(pega('status'))) ? 'Desligado' : titulo(pega('status')) || 'Ativo', superior: titulo(pega('supervisor')).toUpperCase(), grupo: titulo(pega('grupo')), ies: iesDe(pega('operacao')), turno: titulo(pega('turno')) });
+      const nome = titulo(l[iNome]).toUpperCase(); if (!nome || nome.split(' ').length < 2) continue;
+      const st = pega('status', 'situacao');
+      out.push({ nome, cargo: iCargo >= 0 ? titulo(l[iCargo]).toUpperCase() : '', status: /deslig/.test(norm(st)) ? 'Desligado' : titulo(st) || 'Ativo', superior: titulo(pega('supervisor', 'superior', 'gestor', 'coordenador')).toUpperCase(), grupo: titulo(pega('grupo')), ies: iesDe(pega('operacao')), turno: titulo(pega('turno')) });
     }
   }
   return out;

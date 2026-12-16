@@ -32,7 +32,7 @@ const bd = {
     ['', 'Sozinho', 'X', '', '', '', 'Ativo']],
   'DESLIGADOS': [['MATRÍCULA', 'NOME', 'DATA DE DESLIGAMENTO'], ['1002', 'Joao Ficticio Lima', ser('2026-12-05')]],
   'PAUSAS': Array.from({ length: 50 }, () => ['x', 'y']),
-  'BD ADM': [['NOME', 'CARGO', 'STATUS', 'SUPERVISOR'], ['ANA SUP TESTE', 'SUPERVISOR', 'Ativo', 'COORD Y'], ['COORD Y', 'COORDENADOR', 'Ativo', '']]
+  'ADM': [['Quadro de gestão'], ['NOME COMPLETO', 'FUNÇÃO', 'SITUAÇÃO', 'SUPERVISOR'], ['ANA SUP TESTE', 'SUPERVISOR', 'Ativo', 'COORD Y'], ['COORD Y', 'COORDENADOR', 'Ativo', '']]
 };
 const LerBD = await carregar('LerBD.ts'), Gravar = await carregar('GravarDados.ts');
 console.log('LerBD');
