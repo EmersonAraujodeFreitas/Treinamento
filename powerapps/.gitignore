@@ -2,3 +2,4 @@ node_modules/
 dist/
 ponte/.worker-gerado.js
 .power/
+power.config.json

@@ -34,6 +34,12 @@ Os perfis **liberados na etapa inicial** são:
 
 **Supervisão e Consultor** entram numa etapa seguinte. Antes disso, a separação "cada um só vê a própria equipe" precisa ir para as regras do Dataverse.
 
+## Publicar pelo GitHub Codespaces (sem instalar nada)
+
+1. No GitHub do projeto: **Code** › **Codespaces** › **Create codespace on main**. A pasta `.devcontainer` já prepara tudo: Node.js 22 e `npm install`.
+2. No terminal de baixo, que já abre na pasta `powerapps`, rode os comandos abaixo a partir do `npx pa auth login`.
+3. Não apague o Codespace: o `power.config.json` e a pasta `.power` ficam guardados nele e não vão para o repositório.
+
 ## Publicar (no computador, uma vez)
 
 Precisa do Node.js 22 ou mais novo. Baixe o projeto (Code › Download ZIP), extraia e abra a pasta `powerapps`. Na barra de endereço, digite `cmd` e tecle Enter. Depois rode:
