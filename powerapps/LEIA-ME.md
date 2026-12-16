@@ -1,62 +1,72 @@
-# Painel de Controle no Power Apps (por etapas)
+# Painel de Controle no Power Apps
 
-O site vira um **app de código (code app)** do Power Apps no ambiente **unijorge**.
-O código é o mesmo do site. Os dados continuam no servidor atual (Cloudflare Worker), e o login continua o do painel.
-Quem abre o app precisa de licença **Power Apps Premium**.
+O painel é publicado como **app de código (code app)** no ambiente **Painel CASA | UVA e UJ**:
+- o código e as telas são os mesmos do site;
+- os dados ficam nas tabelas do **Dataverse** da solução **Painel CASA**;
+- a entrada é pela **conta Microsoft** da Unijorge, sem senha própria.
+
+Quem abre o app precisa de licença **Power Apps Premium** e de uma linha na tabela **Acesso**.
+
+## Tabelas (solução Painel CASA, prefixo `casa_`)
+
+| Tabela | Nome interno | Guarda |
+|---|---|---|
+| Registro | `casa_registro` | Listas do painel: monitorias, treinamentos, ocorrências, planos de ação etc. Uma linha por item, com o JSON em `casa_dados`. |
+| Valor | `casa_valor` | Bases grandes: BD, relatório gerencial, metas etc. Cada base é dividida em partes de até 1 MB (`casa_parte` / `casa_totaldepartes`). |
+| Acesso | `casa_acesso` | Quem entra: `casa_email`, `casa_nome`, `casa_perfil`, `casa_equipe`, `casa_ativo` |
+
+**Nada é apagado de verdade:** ao excluir no painel, a linha do Registro fica com `casa_apagado = Sim`.
 
 ## Etapas
 
-| Etapa | Comando | O que aparece no app |
+| Etapa | Comando | O que aparece |
 |---|---|---|
-| 1 | `npm run push:inicial` | **Gerente, Treinamento e Qualidade** (as fichas dos consultores abrem ao clicar) |
-| 2 | `node montar.mjs coordenador && pa app push` | Gerente + Coordenador |
-| Final | `npm run push` | O site inteiro (conforme o perfil de cada usuário) |
+| 1 (inicial) | `npm run push:inicial` | Gerente, Treinamento, Qualidade e Configuração (só o administrador) |
+| Final | `npm run push` | O painel inteiro |
 
-Cada etapa publica uma versão nova do **mesmo app**. Quem já tem o app recebe a atualização sem precisar fazer nada.
+Os perfis **liberados na etapa inicial** são:
+- Administrador
+- Gerência
+- Coordenação
+- Qualidade
+- Treinamento
+- Planejamento (entra como Consulta)
 
-## O que a TI precisa liberar antes (uma vez)
+**Supervisão e Consultor** entram numa etapa seguinte. Antes disso, a separação "cada um só vê a própria equipe" precisa ir para as regras do Dataverse.
 
-1. **Ligar os apps de código no ambiente unijorge.**
-   No Power Platform admin center, vá em **Ambientes** › unijorge › **Configurações** › **Produto** › **Recursos** e ligue **Enable code apps**.
-2. **Liberar o servidor do painel na política de conteúdo (CSP).**
-   Em **Ambientes** › unijorge › **Configurações** › **Produto** › **Privacidade + Segurança** › **Política de segurança de conteúdo**, aba **App**: no `connect-src`, inclua
-   `https://treinamento-inovacao-casa.emerson-freitas.workers.dev`.
-   Opcional, para a fonte do título: inclua `https://fonts.googleapis.com` em `style-src` e `https://fonts.gstatic.com` em `font-src`.
-3. **Licenças:** Power Apps Premium para os usuários da gestão que vão abrir o app.
-4. **Permissão de criador (Maker)** no ambiente para quem for publicar.
+## Publicar (no computador, uma vez)
 
-## Publicar a etapa 1 (quem tem a permissão de criador)
+Precisa do Node.js 22 ou mais novo. Baixe o projeto (Code › Download ZIP), extraia e abra a pasta `powerapps`. Na barra de endereço, digite `cmd` e tecle Enter. Depois rode:
 
-Precisa de Node.js 22 ou mais novo e do Git.
-
-```bash
-git clone https://github.com/EmersonAraujodeFreitas/Treinamento.git
-cd Treinamento/powerapps
+```
 npm install
 npx pa auth login
-npx pa app init --environment-id <ID do ambiente unijorge> --display-name "Painel de Controle CASA"
+npx pa app init --environment-id ID-DO-AMBIENTE --display-name "Painel de Controle CASA"
+npx pa app add data-source --connector dataverse --table casa_registro
+npx pa app add data-source --connector dataverse --table casa_valor
+npx pa app add data-source --connector dataverse --table casa_acesso
 npm run push:inicial
 ```
 
-- O `pa app init` só é feito uma vez e cria o `power.config.json`. O `montar.mjs` acerta nele a pasta de publicação (`./dist`).
-- O ID do ambiente fica no Power Platform admin center, em **Ambientes** › unijorge (campo "ID do ambiente").
-- No fim, o `pa app push` mostra o endereço do app. Compartilhe o app com a gestão em make.powerapps.com › **Aplicativos** › Painel de Controle CASA › **Compartilhar**.
+- **ID do ambiente:** em make.powerapps.com, com o ambiente **Painel CASA | UVA e UJ** selecionado, clique em ⚙ › **Detalhes da sessão**.
+- O `pa app init` e os três `pa app add data-source` só são feitos uma vez. Eles criam o `power.config.json` e a pasta `.power`. **Guarde os dois:** ao baixar uma versão nova do projeto, copie-os para a pasta `powerapps` nova e rode só `npm install` e `npm run push:inicial`.
+- O `montar.mjs` confere se as três tabelas estão ligadas ao app. Se faltar alguma, ele avisa qual comando rodar.
 
-## Liberar o app no servidor do painel (Cloudflare, uma vez)
+## Levar os dados do site para o app
 
-O Worker só responde para endereços autorizados. No Cloudflare, abra o Worker › **Settings** › **Variables** e acrescente na variável `ORIGENS`, separado por vírgula:
+1. **No site atual**, como Administrador: Configuração › **Cópia de segurança** › **Baixar cópia completa**. Escolha uma senha.
+2. **No app**, como Administrador: Configuração › **Restaurar cópia** › escolha o arquivo › digite a senha › confirme com `RESTAURAR`.
+3. As bases (BD, relatório gerencial, metas) e todos os registros vão para o Dataverse. Os usuários e senhas do site **não** vão: quem entra no app é definido pela tabela **Acesso**.
 
-```
-https://*.powerplatformusercontent.com
-```
+## Como foi testado
 
-O Worker precisa estar na versão `2026-12-09-v25` ou mais nova, que aceita o `*`.
-Se o app mostrar "Origem não permitida: …", a mensagem traz o endereço exato: inclua esse endereço em `ORIGENS`.
+- `node tests/ponte.mjs`: 21 testes da ponte com um banco em memória no lugar do Dataverse. Cobrem:
+  - entrada pela conta Microsoft;
+  - bloqueio de quem não está na tabela Acesso ou está desativado;
+  - bases grandes divididas em partes;
+  - BD sem dados pessoais para a Qualidade;
+  - regras do plano de ação;
+  - exportar e restaurar a cópia do site.
+- O app montado abriu no navegador com a ponte e o banco em memória: entrou direto como administrador, mostrou só as seções da etapa e gravou uma alteração no banco.
 
-## Como foi testado aqui
-
-- `node montar.mjs gerente` monta a pasta `dist/`.
-- O site abre dentro de uma moldura de outro endereço, como no Power Apps, sem erros, e mostra o login.
-- Com a etapa `gerente`, o menu mostra só a visão Gerente (teste automático em `tests/rodar.mjs`).
-
-**Ainda não testado (depende do ambiente da Unijorge):** o envio com `pa app push`, a abertura dentro do apps.powerapps.com e o download de arquivos (cópia de segurança, planilhas) de dentro do app.
+**Ainda não testado (depende do ambiente da Unijorge):** o `pa app push` real, a leitura e gravação no Dataverse de verdade e o tempo de carga com o volume real de dados.

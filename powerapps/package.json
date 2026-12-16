@@ -13,6 +13,10 @@
     "push": "node montar.mjs && pa app push"
   },
   "devDependencies": {
-    "@microsoft/power-apps-cli": "^1.0.1"
+    "@microsoft/power-apps-cli": "^1.5.0",
+    "esbuild": "^0.24.0"
+  },
+  "dependencies": {
+    "@microsoft/power-apps": "^1.6.1"
   }
 }

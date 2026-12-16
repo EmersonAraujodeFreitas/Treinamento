@@ -9,7 +9,9 @@
 (function () {
 'use strict';
 
-const API = String(window.TREINAMENTO_API || localStorage.getItem('inovacao_api_url') || '').replace(/\/+$/, '');
+// app do Power Apps: os dados vêm do Dataverse pela ponte (powerapps/ponte), e a entrada é pela conta Microsoft
+const PONTE = window.PONTE_DV || null;
+const API = PONTE ? 'power-apps' : String(window.TREINAMENTO_API || localStorage.getItem('inovacao_api_url') || '').replace(/\/+$/, '');
 const VERSAO_APP = document.currentScript ? (document.currentScript.src.split('?v=')[1] || '') : '';
 const DS = {
   formacao: 'inovacao_treinamento_registros_v1', ativos: 'inovacao_treinamento_ativos_v1', analises: 'inovacao_treinamento_analises_v1', ocorrencias: 'inovacao_treinamento_ocorrencias_v1', monitorias: 'inovacao_treinamento_monitorias_v1', agenda: 'inovacao_treinamento_agenda_v1', admissao: 'inovacao_treinamento_admissao_v1', desempenho: 'inovacao_treinamento_desempenho_v1', acoes: 'inovacao_treinamento_acoes_v1', ajustes: 'inovacao_treinamento_ajustes_v1', motivos: 'inovacao_treinamento_motivos_v1',
@@ -64,6 +66,10 @@ const modoLocal = () => !API;
 /* ---------------- servidor ---------------- */
 async function api(metodo, caminho, corpo) {
   if (!API) throw new Error('Servidor não configurado.');
+  if (PONTE) {
+    try { return await PONTE.chamar(metodo, caminho, corpo); }
+    catch (e) { const x = new Error(e.message || 'Erro no Dataverse'); x.status = e.status || 500; if (!e.status) x.rede = true; throw x; }
+  }
   let r;
   try {
     r = await fetch(API + caminho, { method: metodo, headers: { 'Content-Type': 'application/json', 'X-Dispositivo': dispositivo(), ...(sessao && sessao.token ? { Authorization: 'Bearer ' + sessao.token } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined, cache: 'no-store' });
@@ -322,7 +328,7 @@ function vigiarInatividade() {
   setInterval(renovarSessao, 15 * 6e4);
 }
 function verificarInatividade() {
-  if (!sessao) return;
+  if (!sessao || PONTE) return; // no Power Apps quem cuida da sessão é a conta Microsoft
   const parado = Date.now() - ultimaAtividade();
   if (parado >= INATIVO_MS) { encerrar('Você foi desconectado por inatividade (2 horas sem uso).'); return; }
   if (parado >= INATIVO_MS - AVISO_MS && !document.getElementById('avisoInativo')) {
@@ -359,6 +365,7 @@ function sair() {
   location.reload();
 }
 function encerrar(msg) {
+  if (PONTE) { toastN(msg || 'Sessão encerrada.'); setTimeout(() => location.reload(), 1500); return; }
   sessionStorage.removeItem(K_SESSAO); localStorage.removeItem(K_SESSAO); localStorage.removeItem(K_ATIV);
   // sessão caiu sozinha com alterações ainda não enviadas (ex.: relatórios importados): não apaga nada;
   // ao entrar de novo, o que ficou pendente é enviado ao servidor
@@ -449,6 +456,24 @@ function telaLogin() {
     finally { btn.disabled = false; btn.firstChild.textContent = 'Entrar'; }
   });
   document.getElementById('loginUsuario').focus();
+}
+// Power Apps: entra direto com a conta Microsoft; o perfil vem da tabela Acesso
+async function entrarPowerApps() {
+  carregando('Entrando com a sua conta Microsoft…', 20);
+  try {
+    const r = await api('POST', '/login', {});
+    const anterior = lerJ('inovacao_ultimo_usuario', '');
+    if (anterior && anterior !== r.usuario.usuario) limparDadosLocais();
+    gravarJ('inovacao_ultimo_usuario', r.usuario.usuario);
+    sessao = { token: r.token, usuario: r.usuario, permissoes: r.permissoes, manter: true };
+    setOrig.call(localStorage, K_ATIV, String(Date.now())); salvarSessao();
+    await entrarNoSite();
+  } catch (e) {
+    console.error(e); fimCarregamento();
+    const f = document.getElementById('loginForm'); if (!f) return;
+    f.querySelectorAll('label.campo, button, .login-aviso').forEach(el => { el.hidden = true; });
+    const msg = document.getElementById('loginMsg'); if (msg) msg.textContent = e.message || 'Não foi possível entrar.';
+  }
 }
 async function entrarNoSite() {
   // primeira entrada do administrador neste navegador: envia ao servidor o que já existia aqui
@@ -774,7 +799,7 @@ function ligarCasca() {
 
 // site mudou para o servidor interno da empresa: quem abrir pelo endereço antigo é levado para o novo
 function conferirMudanca() {
-  if (!API) return;
+  if (!API || PONTE) return;
   fetch(API + '/saude', { cache: 'no-store' }).then(r => r.json()).then(j => {
     const d = j && j.migrado_para; if (!d) return;
     let alvo; try { alvo = new URL(d); } catch (e) { return; }
@@ -792,6 +817,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('#admAbas button').forEach(b => b.onclick = () => renderAdmin(b.dataset.t));
   ligarTrocaSenha();
   // espera os dados do navegador (IndexedDB) ficarem prontos antes de qualquer leitura
+  if (PONTE) { (window.ARMAZEM ? window.ARMAZEM.pronto : Promise.resolve()).then(entrarPowerApps); return; }
   (window.ARMAZEM ? window.ARMAZEM.pronto : Promise.resolve()).then(() => retomarSessao()).then(ok => { if (!ok) telaLogin(); }).catch(e => { console.error(e); telaLogin(); });
 });
 })();
