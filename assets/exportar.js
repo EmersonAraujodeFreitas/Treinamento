@@ -30,7 +30,7 @@
   const col = i => { let s = ''; i++; while (i) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
   // data 'aaaa-mm-dd' ou 'aaaa-mm' vira número de série do Excel (mostrado como dd/mm/aaaa)
   const serial = v => { const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(String(v || '')); if (!m) return null; return Math.round((Date.UTC(+m[1], +m[2] - 1, +(m[3] || 1)) - Date.UTC(1899, 11, 30)) / 864e5); };
-  function folha(cab, linhas) {
+  function folha(cab, linhas, comTabela) {
     // cada coluna: [título, tipo] com tipo 't' texto, 'n' número, 'd' data
     const lin = [`<row r="1">${cab.map(([t], j) => `<c r="${col(j)}1" t="inlineStr" s="1"><is><t>${xml(t)}</t></is></c>`).join('')}</row>`];
     linhas.forEach((l, i) => {
@@ -44,12 +44,22 @@
       }).join('')}</row>`);
     });
     const larg = cab.map((c, j) => `<col min="${j + 1}" max="${j + 1}" width="${Math.min(45, Math.max(12, c[0].length + 4))}" customWidth="1"/>`).join('');
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${larg}</cols><sheetData>${lin.join('')}</sheetData><autoFilter ref="A1:${col(cab.length - 1)}${Math.max(1, linhas.length + 1)}"/></worksheet>`;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${larg}</cols><sheetData>${lin.join('')}</sheetData>${comTabela ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : `<autoFilter ref="A1:${col(cab.length - 1)}${Math.max(1, linhas.length + 1)}"/>`}</worksheet>`;
+  }
+  // cada aba vira uma "Tabela" do Excel: é o que o Microsoft Lists / SharePoint pede para criar uma lista a partir do Excel
+  const nomeTabela = n => 'T_' + String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  function tabela(a, i) {
+    const ref = `A1:${col(a.cab.length - 1)}${Math.max(2, a.linhas.length + 1)}`, nm = nomeTabela(a.nome);
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="${i + 1}" name="${nm}" displayName="${nm}" ref="${ref}" headerRowCount="1"><autoFilter ref="${ref}"/><tableColumns count="${a.cab.length}">${a.cab.map(([t], j) => `<tableColumn id="${j + 1}" name="${xml(t)}"/>`).join('')}</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`;
   }
   function xlsx(abas) {
-    const ws = abas.map((a, i) => [`xl/worksheets/sheet${i + 1}.xml`, folha(a.cab, a.linhas)]);
+    const ws = abas.flatMap((a, i) => [
+      [`xl/worksheets/sheet${i + 1}.xml`, folha(a.cab, a.linhas, true)],
+      [`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table${i + 1}.xml"/></Relationships>`],
+      [`xl/tables/table${i + 1}.xml`, tabela(a, i)]
+    ]);
     return zip([
-      ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${abas.map((a, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+      ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${abas.map((a, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/tables/table${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`).join('')}</Types>`],
       ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
       ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${abas.map((a, i) => `<sheet name="${xml(a.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
       ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((a, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
@@ -79,13 +89,33 @@
     const supervisores = [...sup.entries()].map(([k, s]) => { const o = opsSup[k] || {}; const op = Object.keys(o).sort((a, b) => o[b] - o[a])[0] || ''; return [s.nome, op, s.ies, s.coord, s.sit]; }).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'));
     const des = window.DES_EXPORTAR ? DES_EXPORTAR() : { indicadores: [], resultados: [] };
     const nomeMat = new Map(cons.map(c => [norm(c.nome), String(c.mat || '')]));
+    // resumos prontos: o Power Apps não soma milhares de linhas de uma lista do SharePoint,
+    // então a operação e cada supervisor já vão com o total/média do mês por indicador e o % da equipe em Q1
+    const meta = new Map(des.indicadores.map(i => [i.fonte + '|' + i.nome, i]));
+    const grupos = new Map();
+    des.resultados.forEach(r => { if (typeof r.valor !== 'number' || !isFinite(r.valor)) return; const k = [r.operacao, r.mes, r.fonte, r.indicador].join('|'); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
+    const mesTxt = m => { const x = /^(\d{4})-(\d{2})/.exec(m || ''); return x ? `${x[2]}/${x[1]}` : ''; };
+    const resumo = [], porSup = [];
+    for (const [k, rs] of grupos) {
+      const [op, mes, fonte, ind] = k.split('|'), m = meta.get(fonte + '|' + ind) || {}, soma = m.soma === 'Soma';
+      const agreg = vs => { const t = vs.reduce((a, r) => a + r.valor, 0); return soma ? t : t / vs.length; };
+      const sent = m.sentido === 'Não' ? -1 : 1, ord = [...rs].sort((a, b) => (b.valor - a.valor) * sent), corte = Math.ceil(ord.length / 4), q1 = new Set(m.sentido === 'Neutro' ? [] : ord.slice(0, corte));
+      resumo.push([op, mes, mesTxt(mes), ind, m.grupo || '', m.tipo || '', m.soma || '', m.sentido || '', m.ordem || null, +agreg(rs).toFixed(4), rs.length, fonte]);
+      const sups = new Map(); rs.forEach(r => { const s = tit(r.supervisor) || '(sem supervisor)'; if (!sups.has(s)) sups.set(s, []); sups.get(s).push(r); });
+      for (const [s, vs] of sups) porSup.push([op, mes, mesTxt(mes), s, ind, +agreg(vs).toFixed(4), vs.length, m.sentido === 'Neutro' ? null : +(vs.filter(r => q1.has(r)).length / vs.length * 100).toFixed(1), m.ordem || null, fonte]);
+    }
+    const ordena = (a, b, i) => String(a[i]).localeCompare(String(b[i]), 'pt-BR');
+    resumo.sort((a, b) => ordena(b, a, 1) || ordena(a, b, 0) || (a[8] || 0) - (b[8] || 0));
+    porSup.sort((a, b) => ordena(b, a, 1) || ordena(a, b, 0) || ordena(a, b, 3) || (a[8] || 0) - (b[8] || 0));
     return {
       q,
       abas: [
         { nome: 'Supervisores', cab: [['Nome', 't'], ['Operação', 't'], ['IES', 't'], ['Coordenador', 't'], ['Situação', 't']], linhas: supervisores },
         { nome: 'Consultores', cab: [['Nome', 't'], ['Matrícula', 't'], ['Operação', 't'], ['IES', 't'], ['Supervisor', 't'], ['Situação', 't'], ['Data de admissão', 'd'], ['Data de desligamento', 'd'], ['Cargo', 't']], linhas: consultores },
         { nome: 'Indicadores', cab: [['Nome', 't'], ['Grupo', 't'], ['Coluna no relatório', 't'], ['Operação', 't'], ['Tipo', 't'], ['Agregação', 't'], ['Maior é melhor', 't'], ['Ordem', 'n'], ['Fonte', 't']], linhas: des.indicadores.map(i => [i.nome, i.grupo, i.coluna, i.operacao, i.tipo, i.soma, i.sentido, i.ordem, i.fonte]) },
-        { nome: 'Resultado mensal', cab: [['Matrícula', 't'], ['Consultor', 't'], ['Supervisor', 't'], ['Operação', 't'], ['Mês', 'd'], ['Indicador', 't'], ['Valor', 'n'], ['Valor em texto', 't'], ['Fonte', 't']], linhas: des.resultados.map(r => [r.mat || nomeMat.get(norm(r.nome)) || '', tit(r.nome), tit(r.supervisor), r.operacao, r.mes, r.indicador, r.valor, r.texto, r.fonte]) }
+        { nome: 'Resultado mensal', cab: [['Matrícula', 't'], ['Consultor', 't'], ['Supervisor', 't'], ['Operação', 't'], ['Mês', 'd'], ['Indicador', 't'], ['Valor', 'n'], ['Valor em texto', 't'], ['Fonte', 't']], linhas: des.resultados.map(r => [r.mat || nomeMat.get(norm(r.nome)) || '', tit(r.nome), tit(r.supervisor), r.operacao, r.mes, r.indicador, r.valor, r.texto, r.fonte]) },
+        { nome: 'Resumo mensal', cab: [['Operação', 't'], ['Mês', 'd'], ['Mês texto', 't'], ['Indicador', 't'], ['Grupo', 't'], ['Tipo', 't'], ['Agregação', 't'], ['Maior é melhor', 't'], ['Ordem', 'n'], ['Valor', 'n'], ['Consultores', 'n'], ['Fonte', 't']], linhas: resumo },
+        { nome: 'Resumo por supervisor', cab: [['Operação', 't'], ['Mês', 'd'], ['Mês texto', 't'], ['Supervisor', 't'], ['Indicador', 't'], ['Valor', 'n'], ['Consultores', 'n'], ['Percentual em Q1', 'n'], ['Ordem', 'n'], ['Fonte', 't']], linhas: porSup }
       ]
     };
   }
